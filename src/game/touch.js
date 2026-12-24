@@ -17,7 +17,7 @@ const BUTTONS = [
   { id: 'rolle', t: 'Rolle', at: [1.3, 1.1, 0.95], code: 'KeyC', when: s => s.land }, { id: 'schritt', t: 'Schritt', at: [2.55, 0.2, 0.85], code: () => 'KeyE', when: s => s.land && canStep },
   { id: 'sprung', t: 'Sprung', at: [0.15, 1.45, 0.95], code: 'Space', when: s => s.land || s.swim }, { id: 'waffe', t: 'Waffe', at: [2.35, 1.2, 0.8], tap: 'weapon', when: s => s.land && s.weapons > 1 }, { id: 'beere', t: 'Essen', at: [1.25, 2.15, 0.8], code: 'KeyR', when: s => s.land && s.food > 0 },
   { id: 'auf', t: 'Segel auf', at: [0, 1.15, 1.1], code: 'KeyW', when: s => s.sail }, { id: 'ab', t: 'Segel ab', at: [0, 0, 1.05], code: 'KeyS', when: s => s.sail },
-  { id: 'schub', t: 'Proviant', at: [1.2, 2.12, 0.95], code: 'Space', when: s => s.sail && s.proviant > 0 && s.schub },
+  { id: 'schub', t: 'Proviant', at: [1.22, 2.1, 0.88], code: 'Space', when: s => s.sail && s.proviant > 0 && s.schub },
   { id: 'lehnen', t: 'Lehnen', at: [1.2, 0, 1], code: 'ShiftLeft', when: s => s.sail || s.gast }, { id: 'schoepfen', t: 'Schöpfen', at: [1.2, 1.1, 1], code: 'KeyC', when: s => s.sail && s.water || s.gast },
   { id: 'dicht', t: 'Schot dicht', at: [2.35, 0, 0.9], code: 'KeyZ', when: s => s.sail && s.trim }, { id: 'fieren', t: 'Schot auf', at: [2.35, 1, 0.9], code: 'KeyX', when: s => s.sail && s.trim },
   { id: 'trommel', t: 'Trommel', at: [3.4, 0, 1.15], code: 'KeyQ', when: s => s.sail || s.ride }, { id: 'gesang', t: 'Gesang', at: [3.4, 1.25, 1.15], code: 'KeyE', when: s => s.sail || s.ride },

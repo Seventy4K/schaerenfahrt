@@ -23,6 +23,7 @@ export class Vorrat {
   // Anzeige beim Segel
   get line() {
     const S = this.ctx.boat.schub; if (S.on) return `<b class="schub">Schub noch ${Math.ceil(S.left)} s</b><i class="schubB"><i style="width:${Math.min(100, S.left / P.time * 100).toFixed(1)}%"></i></i>${S.ready && this.n ? 'Leertaste: nachlegen<br>' : ''}`;
+    if (this.ctx.input?.touch) return ''; // steht dort auf dem Knopf
     return this.n ? `Leertaste: Proviant (${this.n})<br>` : 'Kein Proviant<br>';
   }
 }
