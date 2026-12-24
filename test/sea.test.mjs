@@ -42,7 +42,8 @@ section('Polare 7 m/s', () => {
 section('Krängung', () => {
   for (const [w, st] of [[10, 2], [14, 1]]) { let m = 0, cap = false; for (const h of [50, 70, 90, 110, 130]) { const s = sim({ wind: w, heading: h, stage: st }); s.b.autoTrim = false; s.run(40, () => { s.steerTo(h); s.b.sheet = s.b.tel.best; }); m = Math.max(m, s.maxHeel); cap ||= s.b.capsized; }
     ok(!cap && m < 35 && m > 12, `${w} m/s, Segel ${st === 2 ? 'voll' : 'halb'}: beherrschbar`, f1(m) + '°'); }
-  const s = sim({ wind: 14, heading: 90 }); let cap = 0; s.b.autoTrim = false; s.run(40, t => { s.steerTo(90); s.b.sheet = s.b.tel.best; if (s.b.capsized && !cap) cap = t; }); ok(cap > 0, 'Sturm, volles Segel, halber Wind: kentert', f1(cap) + ' s');
+  const s = sim({ wind: 14, heading: 90 }); let cap = 0; s.b.autoTrim = false; s.run(40, t => { s.steerTo(90); s.b.sheet = s.b.tel.best; if (s.b.capsized && !cap) cap = t; }); ok(!cap, 'Sturm, volles Segel, geradeaus: kentert nicht', f1(s.maxHeel) + '°');
+  s.run(10, () => { s.steerTo(110); s.b.sheet = s.b.tel.best; }); s.maxHeel = 0; s.b.steer = 1; s.run(4, t => { s.b.sheet = s.b.tel.best; if (s.b.capsized && !cap) cap = t; }); ok(s.maxHeel > 45, 'danach hart anluven: legt sich gefährlich weit über', f1(s.maxHeel) + '°' + (cap ? ', kentert' : ''));
   const r = sim({ wind: 14, heading: 90 }); r.b.autoTrim = false; r.b.sheet = 86; r.run(20, () => r.steerTo(90)); ok(!r.b.capsized, 'Sturm: Schot auf rettet', f1(r.maxHeel) + '°');
 });
 section('Ruder und Riemen', () => {

@@ -48,6 +48,7 @@
     "rudder": {"coef": 518, "z": 6.25},
     "sail": {"area": 31, "ceHeight": 1.8, "forceScale": 4.1, "square": true, "minAngle": 24, "luffFrom": 5, "luffTo": 19, "gybe": 0},
     "oars": {"maxSpeed": 3.3, "force": 1460, "reverseForce": 743, "turn": 5910},
+    "steady": {"arm": 0.2, "stiff": 0.75},
     "breaker": {"force": 1890, "y": 0.74},
     "flood": {"rail": 0.74, "rate": 185, "max": 1630, "capsize": 709, "reach": 0.994, "bail": 28.1, "drain": 4.63, "moored": 18.5, "drag": 0.12},
     "capsize": {"hold": 24900, "right": 24900},

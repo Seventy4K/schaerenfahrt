@@ -24,7 +24,7 @@ export class Boat {
     this.stage = 0; this.row = 0; this.sheet = 45; this.autoTrim = true; this.boom = 0; this.rudder = 0; this.steer = 0;
     this.schub = new Schub(); this.crew = true; this.moored = null; this.righting = 0; this.capsized = false; this.time = 0;
     this.water = 0; this.slosh = [0, 0]; this.hike = 0; this.bail = false; this.swing = 0; this.events = []; // Wasser im Boot (kg), Hinauslehnen 0..1, Ösfass; events: brecher, halse, kentern
-    this.hitWait = 0; this.capSide = 1;
+    this.hitWait = 0; this.capSide = 1; this.turn = 0; this.risk = 0; // turn: geglättete Drehrate, risk: Kurve in Kipprichtung 0..1
     this.tel = { speed: 0, leeway: 0, heel: 0, pitch: 0, tw: 0, twa: 0, aw: 0, awa: 0, alpha: 0, luff: 0, drive: 0, side: 0, best: 45, grounded: false, water: 0, forces: [] };
     this._s = {}; this._w = {}; this.F = [0, 0, 0]; this.T = [0, 0, 0]; this.setShip(ship);
   }
@@ -41,7 +41,7 @@ export class Boat {
     this.area = A; this.n15 = s.length / 15; this.len6 = data.length / 6; this.heft = data.inertia.roll / 620; // Verhältnis zur Jolle
   }
   place(x, z, heading) {
-    this.schub.stop(); this.pos = [x, 0.05, z]; this.vel = [0, 0, 0]; this.w = [0, 0, 0]; this.capsized = false; this.righting = 0; this.water = 0; this.slosh = [0, 0]; this.hike = 0; this.bail = false; this.swing = 0; this.events.length = 0;
+    this.schub.stop(); this.pos = [x, 0.05, z]; this.vel = [0, 0, 0]; this.w = [0, 0, 0]; this.capsized = false; this.righting = 0; this.water = 0; this.slosh = [0, 0]; this.hike = 0; this.bail = false; this.swing = 0; this.turn = 0; this.risk = 0; this.events.length = 0;
     this.q = [0, Math.sin(heading / 2), 0, Math.cos(heading / 2)];
   }
   rot(v, o = [0, 0, 0]) {
@@ -179,6 +179,16 @@ export class Boat {
     // Beim Kentern liegt das Segel im Wasser: keine Kraft
     const live = this.capsized ? 0 : 1, reef = 0.72 + 0.28 * sl.stages[this.stage];
     if (area) this.addLocal(Fx * live, 0, Fz * live, 0, sl.ceHeight * reef, sl.ceZ, 'Segel');
+    // --- Kippen: geradeaus weht der Wind bei starker Krängung über das Segel hinweg und wirft das Boot allein nicht um.
+    // Eine Kurve, deren Fliehkraft in dieselbe Richtung kippt (Anluven), hebt diesen Schutz auf und drückt selbst mit ---
+    const st = d.steady; this.turn += (this.w[1] - this.turn) * (1 - Math.exp(-dt / st.lag)); const out = this.turn * Math.max(0, u), lean = Math.sign(Fx) || 1; // out > 0: Fliehkraft nach Steuerbord
+    this.risk = this.capsized ? 0 : smooth(st.from, st.to, out * lean); // 0 = geradeaus, 1 = scharfe Kurve in Kipprichtung
+    if (!this.capsized) {
+      const tilt = -Math.asin(clamp(this.rot([1, 0, 0])[1], -1, 1)) / D, over = smooth(st.heel[0], st.heel[1], tilt * lean), calm = 1 - this.risk; // over: Krängung nach Lee
+      this.T[2] += Fx * (sl.ceHeight * reef - d.cgHeight) * (area ? over * st.spill * calm : 0);
+      this.T[2] += Math.sign(tilt) * smooth(st.hold[0], st.hold[1], Math.abs(tilt)) * calm * st.stiff * d.capsize.right; // breiter Rumpf stützt sich ab, auch gegen Wellen von der Seite
+      this.T[2] -= mass * clamp(out, -st.max, st.max) * st.arm * d.beam / 2.1 * inWater * upright;
+    }
     // Im toten Winkel ohne Fahrt: Segel back halten drückt den Bug herum (sonst hinge man im Wind fest)
     if (area && live && this.crew) this.T[1] -= this.steer * Q * area * sl.backwind * (1 - smooth(0.35, 0.8, Math.abs(phi))) * (1 - smooth(1, 3, u)) * inWater;
     this.addLocal(Q * sl.windage * fxd * 1.5, 0, Q * sl.windage * fzd, 0, 0.4, 0);
