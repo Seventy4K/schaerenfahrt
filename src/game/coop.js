@@ -146,7 +146,7 @@ export class Coop {
     for (const r of m.e.slice(0, 80)) {
       if (!nums(r, FOE)) continue; const [id, type, x, z, h, st, hp, posture, atk, atkT, atkN, vx, vz, hx, hz, extra] = r, state = STATES[st] || 'wandern', spawn = byId(E.spawns, id, 'i'); seen.set(id, 1); let e = E.list.find(e => e.nid === id);
       if (state === 'tot') { if (spawn) spawn.dead = true; if (!e) continue; } else if (spawn?.dead) { this.op('aus', [id]); continue; }
-      if (e && !e.far && !e.dead) { if (!wins(mate.id, this.room.id)) continue; e.far = mate.id; e.attack = null; } if (e?.far && e.far !== mate.id) { if (!wins(mate.id, e.far)) continue; e.far = mate.id; }
+      if (e && !e.far && !e.dead) { if (!wins(mate.id, this.room.id)) continue; e.far = mate.id; e.attack = e.atkN = null; } if (e?.far && e.far !== mate.id) { if (!wins(mate.id, e.far)) continue; e.far = mate.id; e.atkN = null; } // jeder Besitzer zählt seine Angriffe selbst
       if (!e) { if (Math.hypot(x - P.x, z - P.z) > 118) continue; e = E.spawn(x, z, TYPES[type]); e.nid = id; e.far = mate.id; e.home = { x: hx, z: hz }; if (spawn) { e.src = spawn; spawn.live = true; } }
       if (!e.dead) e.net = { x, z, heading: h, state, hp, posture, atk, atkT, atkN, vx, vz, extra, age: 0, fresh: true };
     }

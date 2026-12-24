@@ -108,11 +108,14 @@ export class Wurzling {
   die(dir) { const fx = this.ctx.fx, P = this.pos; this.dead = true; this.ctx.loot?.drop(this.type, this.d.tier || 1, P.x, P.z, { sure: this.d.tier === 4 }); this.attack = null; this.set('tot'); this.sfx('zerfall'); for (let i = 0; i < 4; i++) { fx?.splinters(_a.set(P.x, P.y + 0.4 + i * 0.35, P.z), { n: 11, color: this.debris[2], color2: this.debris[i % 2], size: 1.7, speed: 3.1, dir }); if (!this.dry) fx?.leaves(_a, 6); } fx?.dust(_a.set(P.x, P.y + 0.3, P.z), 12, { size: 0.4, color: [0.42, 0.36, 0.26] }); if (this.model) this.model.bar.visible = false; }
 
   walkable(x, z) { const w = this.ctx.world; if (!w?.heightAt) return true; if (w.heightAt(x, z) < -0.5) return false; const n = w.normalAt?.(x, z); return !n || n[1] > 0.62; }
-  // gewünschte Geschwindigkeit; weicht Wasser und Steilhang seitlich aus
+  // Stamm, Fels oder Mauer an dieser Stelle?
+  solid(x, z, r) { const q = this.ctx.terrain?.collide?.(x, z, r); return !!q && Math.hypot(q[0] - x, q[1] - z) > 0.02; }
+  // gewünschte Geschwindigkeit; weicht Wasser, Steilhang und Stämmen seitlich aus
   move(dx, dz, sp, dt, face = null, turn = 7) {
     if (this.far) return;
     const l = Math.hypot(dx, dz); if (l > 1e-4) { dx /= l; dz /= l; } else sp = 0;
-    if (sp > 0) { const P = this.pos; let ok = this.walkable(P.x + dx * 1.1, P.z + dz * 1.1); if (!ok) for (const a of [0.8, -0.8, 1.5, -1.5]) { const c = Math.cos(a), s = Math.sin(a), x = dx * c - dz * s, z = dx * s + dz * c; if (this.walkable(P.x + x * 1.1, P.z + z * 1.1)) { dx = x; dz = z; ok = true; break; } } if (!ok) sp = 0; this.blocked = !ok; }
+    if (sp > 0) { const P = this.pos; let ok = this.walkable(P.x + dx * 1.1, P.z + dz * 1.1); if (!ok) for (const a of [0.8, -0.8, 1.5, -1.5]) { const c = Math.cos(a), s = Math.sin(a), x = dx * c - dz * s, z = dx * s + dz * c; if (this.walkable(P.x + x * 1.1, P.z + z * 1.1)) { dx = x; dz = z; ok = true; break; } } if (!ok) sp = 0; this.blocked = !ok;
+      if (ok && this.solid(P.x + dx, P.z + dz, 0.42)) for (const a of [0.5, 1, 1.5, -0.5, -1, -1.5]) { const c = Math.cos(a), s = Math.sin(a) * this.orbit, x = dx * c - dz * s, z = dx * s + dz * c; if (!this.solid(P.x + x, P.z + z, 0.42) && this.walkable(P.x + x * 1.1, P.z + z * 1.1)) { dx = x; dz = z; break; } } }
     for (const e of this.mgr.list) { if (e === this || e.dead) continue; const x = this.pos.x - e.pos.x, z = this.pos.z - e.pos.z, d = x * x + z * z; if (d < 1.7 && d > 1e-5) { const k = (1.3 - Math.sqrt(d)) * 5 * dt / Math.sqrt(d); this.vel.x += x * k; this.vel.z += z * k; } }
     const ax = dx * sp - this.vel.x, az = dz * sp - this.vel.z, al = Math.hypot(ax, az), k = Math.min(1, 16 * dt / (al || 1)); this.vel.x += ax * k; this.vel.z += az * k;
     const goal = face ?? (sp > 0.2 ? Math.atan2(-dx, -dz) : null); if (goal !== null) this.heading = wrapAngle(this.heading + wrapAngle(goal - this.heading) * (1 - Math.exp(-turn * dt)));
@@ -216,7 +219,9 @@ class Dornspucker extends Wurzling {
     super.build(); const m = this.model; m.mat.color.set(0xc3cf9c); const f = new THREE.Mesh(bloom(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide })); f.castShadow = true; m.head.add(f);
     m.seed = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.mgr.halo, color: 0xc8ff5a, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false })); m.seed.position.set(0, -0.2, -0.05); m.seed.visible = false; m.arms[0].hand.add(m.seed);
   }
-  sees() { const T = (this.T || this.ctx.player).pos, P = this.pos; for (let i = 1; i < 8; i++) { const u = i / 8; if (this.mgr.ground(lerp(P.x, T.x, u), lerp(P.z, T.z, u)) > lerp(P.y, T.y, u) + 1.25) return false; } return true; }
+  sees() { // freie Schusslinie: kein Hügel, kein Stamm; fünfmal je Sekunde geprüft
+    if (this.mgr.t < (this.seeT || 0)) return this.seen; this.seeT = this.mgr.t + 0.2; return this.seen = this.clearShot(); }
+  clearShot() { const T = (this.T || this.ctx.player).pos, P = this.pos, L = Math.hypot(T.x - P.x, T.z - P.z); for (let s = 0.9; s < L - 0.5; s += 0.4) if (this.solid(lerp(P.x, T.x, s / L), lerp(P.z, T.z, s / L), 0.25)) return false; for (let i = 1; i < 8; i++) { const u = i / 8; if (this.mgr.ground(lerp(P.x, T.x, u), lerp(P.z, T.z, u)) > lerp(P.y, T.y, u) + 1.25) return false; } return true; }
   think(dt) {
     if (this.state !== 'umkreisen' && this.state !== 'verfolgen') return super.think(dt);
     const T = this.mgr.target(this), P = this.pos, dx = T.pos.x - P.x, dz = T.pos.z - P.z, d = Math.hypot(dx, dz) || 1e-3, home = Math.hypot(P.x - this.home.x, P.z - this.home.z), t = this.mgr.t;
