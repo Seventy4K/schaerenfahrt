@@ -1,6 +1,6 @@
 // Zusammenbau: Zustand, Eingaben, Ablauf pro Bild, Menü und Testpanel.
 import * as THREE from 'three';
-import { Touch } from './touch.js';
+import { fitUi } from './ui.js'; import { Touch } from './touch.js';
 import { generateWorld } from '../core/worldgen.js'; import { Ocean } from '../core/ocean.js'; import { Wind } from '../core/wind.js'; import { Boat } from '../core/boat.js';
 import { Terrain, drawMap } from './terrain.js'; import { Water } from './water.js'; import { BoatView } from './boatView.js'; import { Sky } from './sky.js';
 import { Aboard } from './aboard.js'; import { Player } from './player.js'; import { Enemies } from './enemies.js'; import './foes.js'; import { Fx } from './fx.js'; import { Audio } from './audio.js';
@@ -33,7 +33,7 @@ let ctx = null, playing = false, god = false, showAll = false, gear = 0, fires =
 
 const touch = new Touch({ input, ctx: () => ctx, playing: () => playing, store });
 function toast(text, s = 4) { const p = document.createElement('p'); p.textContent = touch.say(text); $('toasts').append(p); while ($('toasts').children.length > (touch.on ? 1 : 3)) $('toasts').firstChild.remove(); setTimeout(() => p.style.opacity = 0, s * 1000); setTimeout(() => p.remove(), s * 1000 + 600); }
-function resize() { const w = innerWidth, h = innerHeight, q = store.quality; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q === 'niedrig' ? (touch.on ? 1 : 0.75) : q === 'hoch' ? 2 : 1.25)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() { fitUi(touch.on); const w = innerWidth, h = innerHeight, q = store.quality; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q === 'niedrig' ? (touch.on ? 1 : 0.75) : q === 'hoch' ? 2 : 1.25)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 
 function build(seed, save) {
   if (ctx) { ctx.shanty.dispose(); ctx.wandel.dispose(); ctx.sky.haze.dispose(); ctx.terrain.dispose(); ctx.scene.traverse(o => { o.geometry?.dispose?.(); for (const m of [].concat(o.material || [])) m.dispose?.(); }); }

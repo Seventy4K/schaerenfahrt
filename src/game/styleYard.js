@@ -27,7 +27,7 @@ export class StyleYard {
   get big() { return (this.ctx()?.boatView.shape?.hl || 3) / 3.06; }
 
   build() {
-    const tabs = make('div', { className: 'tabs' }), body = make('div', { className: 'body' }); body.style.cssText = 'display:grid;gap:14px'; this.tabs = TABS.map(([n], i) => { const b = make('button', { textContent: n, onclick: () => { this.tab = i; this.fill(); this.look(START[i]); } }); tabs.append(b); return b; }); this.body = body;
+    const tabs = make('div', { className: 'tabs' }), body = make('div', { className: 'body' }); body.style.cssText = 'display:grid;gap:.875rem'; this.tabs = TABS.map(([n], i) => { const b = make('button', { textContent: n, onclick: () => { this.tab = i; this.fill(); this.look(START[i]); } }); tabs.append(b); return b; }); this.body = body;
     this.far = make('p', { textContent: 'Dein Schiff liegt zu weit weg für den Rundumblick. Ruf es in deine Nähe (H).', hidden: true }); this.far.style.margin = 0;
     this.box.prepend(tabs, this.far); this.el.append(body, make('div', { className: 'wahl' }, make('button', { textContent: 'Zufällig', onclick: () => this.set(randomStyle()) }), make('button', { textContent: 'Zurücksetzen', onclick: () => this.set(stockStyle(this.id(this.ctx().boatView))) }))); this.fill();
   }

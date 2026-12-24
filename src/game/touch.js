@@ -1,6 +1,6 @@
 // Bedienung per Touch: linker Daumen Stick, rechter Daumen Blick und Knöpfe. Wird aktiv, sobald ein Finger den Bildschirm berührt,
 // und gibt bei einem Mausklick wieder an Maus und Tastatur ab. Knöpfe lösen dieselben Tasten aus wie die Tastatur, neue Aktionen brauchen also nur eine Zeile in BUTTONS oder MORE.
-import T from '../data/touch.json'; import W from '../data/weapons.json'; import combat from '../data/combat.json';
+import T from '../data/touch.json'; import W from '../data/weapons.json'; import combat from '../data/combat.json'; import { ui } from './ui.js';
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), KINDS = Object.keys(W.kinds).filter(k => k !== 'schild');
 const key = (code, on) => document.body.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, bubbles: true }));
 const P = { // Zeichen, 24er Raster
@@ -69,7 +69,7 @@ export class Touch {
     this.input.mdx += dx * T.look; this.input.mdy += dy * T.lookUp; if (Math.abs(dx) + Math.abs(dy) > 0.5) this.lookAt = this.t;
   }
   up(e) { const p = this.ptr.get(e.pointerId); if (!p) return; this.ptr.delete(e.pointerId); if (p.btn) this.lift(p.btn); if (p.kind === 'stick') this.center(); }
-  get radius() { return clamp(Math.min(innerWidth, innerHeight) * 0.14, 46, 70); }
+  get radius() { return clamp(Math.min(innerWidth, innerHeight) * 0.14, 46, 64 * ui.k); }
   steer(p) {
     const R = this.radius, dx = p.x - p.ox, dy = p.y - p.oy, l = Math.hypot(dx, dy) || 1, k = Math.min(1, R / l), q = l / R, sprint = q > T.sprint;
     this.knob.style.transform = `translate(${dx * k}px,${dy * k}px)`; this.stickEl.classList.toggle('lauf', sprint && !this.state?.boat);
