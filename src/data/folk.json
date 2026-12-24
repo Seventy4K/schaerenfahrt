@@ -1,0 +1,13 @@
+{
+  "_hinweis": "Gerettete Bewohner. wunsch = Platzart aus home.json, abstand = Entfernung des Lagers vom Start [mindestens, am liebsten], gabe = was sie nach dem Ausruhen tun. Entfernungen in Metern.",
+  "leute": [
+    { "id": "runa", "name": "Runa", "wunsch": "bucht", "abstand": [140, 160], "wachen": ["wurzling", "dornspucker"], "gabe": "beeren",
+      "look": { "design": 0, "tunika": 10179132, "saum": 14270586, "hose": 5262400, "haar": 13214554, "haar2": 14664300, "umhang": 4152428, "umhang2": 3030094, "umhang3": 14270586 } },
+    { "id": "eskil", "name": "Eskil", "wunsch": "ruine", "abstand": [220, 330], "wachen": ["wurzling", "dornspucker", "fahlwolf"], "gabe": "ausguck",
+      "look": { "design": 1, "tunika": 4874348, "saum": 12166730, "hose": 4867908, "haar": 9738634, "haar2": 12105395, "fell": 6907482, "fell2": 9013120, "umhang": 7093813, "umhang2": 4007456, "umhang3": 2827548 } }
+  ],
+  "lager": { "wache": [7, 13], "gefaelle": 1.1, "paar": 180, "plaetze": 32, "boss": 36, "rand": 30 },
+  "freieLuft": 22, "ruf": 75, "greifen": 2.3, "reden": 2.3, "weg": 34,
+  "beeren": 5, "ausguck": 110, "zeigen": 55, "tipp": 10,
+  "sicht": 130, "tempo": 1.35, "eile": 3.4, "nacht": 0.24
+}

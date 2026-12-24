@@ -169,3 +169,9 @@ Neue Taste im Spiel: eine Zeile in `BUTTONS` (Knopf rechts, mit Bedingung) oder 
 Reihenfolge in worldgen: Runen und Gegnerplätze werden VOR Steppe und Moor gewählt und bleiben dadurch gleich wie früher. Das Moor ebnet danach Gelände ein (nur im Inselinneren, nie an Küste, Fluss, Pfad, Rune). Alles, was danach Plätze sucht (Haus, Boss), sieht das neue Gelände; der Bossplatz meidet das Moor.
 Neue Bewuchsarten: schirmkiefer, dornbusch, felsturm, weide, latsche, gerippe, tuempel. Modelle in `MODELS2`.
 Bodenkacheln: vierter Farbwert = Steppengewicht (warmer Fels im Shader).
+
+## Bewohner – core/folk.js, game/folk.js, data/folk.json
+`findCamps(world, sites) -> [{x,z,heading}|null]` je Eintrag in `folk.json/leute`, allein aus dem Seed, immer neben einem vorhandenen Gegnerplatz (die Wache). `granted(f, home, sites)`: Wunschplatz erfüllt; fehlt die Platzart in der Welt, genügt jedes Haus.
+`ctx.folk = new Folk(ctx, gespeichert)` nach `ctx.home` und `ctx.boss`: `list` [{nr, f, camp, state, found, fig}], `interact(x,z)`, `update(dt)` nach `home.update`, `drawMap`, `save()`/`load(s)`. Zustände: 0 gefangen, 1 befreit (wartet am Steg), 2 eingezogen (bleibt auch nach einem Umzug). Spielstand-Feld `volk` (fehlt es, beginnt alles bei 0; Version bleibt 3).
+Figuren sind `Mensch extends Player` ohne Eingabe. Gaben nach dem Ausruhen: `gifts()` hängt an `home.rest`.
+Koop-Tat `volk`: [nr, Zustand]. Befreien darf jeder, den Einzug entscheidet der Gastgeber; sein Stand reist jede Sekunde in `x.volk` mit.
