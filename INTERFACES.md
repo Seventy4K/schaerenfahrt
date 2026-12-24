@@ -85,7 +85,6 @@ Bewusst einfach: Beeren, Wracks und erkundete Karte hat jeder für sich, niemand
 `player.wp` = Werte der Waffe in der Hand (damage, startup, active, recovery, range, arcs, moves, chop, long ...). `takeHit(hit)` bekommt zusätzlich `weapon`, `tier`; 'schwung' in audio.play ebenso.
 `loot.code` (0..79) = Waffe und Schild als eine Zahl, `ctx.dressGear(modell, code)` zieht sie einer Figur aus buildWanderer() an. Spielstand-Feld `gear`. `terrain.hitTree(..., power)`: Schläge je Treffer, 0 = nur nachsehen, ob ein Baum da ist.
 
-
 ## Wetter und Sturm – core/weather.js, core/wind.js, game/storm.js, data/weather.json
 Wetter ist eine reine Funktion von (Seed, ctx.time): gleiche Uhr = gleicher Wind, Böen, Seegang, Regen, Blitze. `ctx.time` steht im Spielstand (`time`).
 `new Wind(heightAt, prevailing, seed)`: Felder `speed, dir, gustAmp, squall, rain, dark, thunder (0..1), sea, seaDir, kind, coming, until`; `forecast()`; `save()`/`load(o)` nur nötig, wenn im Testpanel ein Wetter erzwungen ist, `load` darf oft kommen. `wind.local = (x, z, out) => {}` verändert den Wind örtlich (Wandelsturm).
@@ -93,3 +92,13 @@ Wetter ist eine reine Funktion von (Seed, ctx.time): gleiche Uhr = gleicher Wind
 Meer: 18 Wellen (`WAVE_N`), aktive zuerst im Uniform. `ocean.sample` liefert zusätzlich `br` (brechender Kamm 0..1).
 Örtliche Wellen: `ocean.setPackets([{x,z,dx,dz,v,amp,len,long,wide,curve,flow}])`, höchstens 6, je Bild vor der Bootsphysik setzen; wirken in Physik und Bild gleich (`uPacket`).
 Boot: `water` (kg im Rumpf, schwappt nach Lee), `bail` (schöpfen), `hike` 0..1 (hinauslehnen), `events` [{type:'brecher'|'halse'|'kentern', power, side}] (main.js leert sie), `env.rain`. Werte in boat.json unter `breaker`, `flood`, `capsize.hold`, `sail.hikeOut/gybe/byLee`, `drag.plane`.
+
+## Gegnerarten – core/foes.js, game/foes.js, data/foes.json
+`assignFoes(world)` legt aus dem Seed fest, welche Art wo steht (Gelände, Entfernung vom Start; unter 260 m nur Stufe 1). Neue Art: Werte in foes.json, Klasse mit `Beast` oder `Wurzling` als Basis, in `TYPES` eintragen, am Ende der `TYPES`-Liste in coop.js anhängen. Beute genau einmal in `Wurzling.die()`, Stufe = `tier`. Geschosse: `SHOT` in enemies.js, alle parierbar.
+Prüfen: `node test/foes.shoot.mjs <ordner> [arten]` (Bilder), `... <ordner> kampf,fahlwolf` (Kampfprobe).
+
+## Wasserkreaturen – core/seamonsters.js, game/seaMonsters.js, data/seamonsters.json
+`ctx.seaMonsters = new SeaBeasts(ctx, seaMap)`, je Bild `step(dt)` nach seaLife.update. Jäger (höchstens einer): rammfisch, seeschlange. Ortsfest: fangarme (`lairs`), quallen (`fields`). Großtiere: zugwal, riesenrochen; sie setzen über `packets()` die Wellen für `ocean.setPackets`, Schub und Bremsen kommen allein aus der Bootsphysik. `call(art, boot)` ruft eine Art herbei.
+Koop: Der Gastgeber rechnet, `snapshot()` geht alle 150 ms an Gäste, `apply(s)` übernimmt. Treffer prüft jeder nur am eigenen Boot und meldet sie mit `coop.op('see', zahlen)`, beim Gastgeber `act(zahlen, mate)`. Leben sinkt durch Wasserkreaturen nie unter `minHp`.
+Der frühere langsame Wal in seaLife.js läuft nur noch, wenn es `ctx.seaMonsters` nicht gibt.
+Prüfen: `node test/seamonsters.test.mjs [Fahrten]`, `node tools/kreaturen.mjs <ordner> [namen]`, `node tools/koop-meer.mjs <ordner>` (Vermittler nötig).

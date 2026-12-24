@@ -1,6 +1,6 @@
 // Testbühne: flache Dummy-Welt, wird von combat.shoot.mjs im kopflosen Chrome gesteuert
 import * as THREE from 'three';
-import { Player } from '../src/game/player.js'; import { Enemies } from '../src/game/enemies.js'; import { Fx } from '../src/game/fx.js'; import { Audio } from '../src/game/audio.js';
+import { Player } from '../src/game/player.js'; import { Enemies } from '../src/game/enemies.js'; import '../src/game/foes.js'; import { Fx } from '../src/game/fx.js'; import { Audio } from '../src/game/audio.js';
 import { generateWorld } from '../src/core/worldgen.js'; import { Terrain } from '../src/game/terrain.js'; import { BoatView } from '../src/game/boatView.js'; import { Boat } from '../src/core/boat.js'; import { Ocean } from '../src/core/ocean.js'; import { Wind } from '../src/core/wind.js';
 Object.assign(window, { generateWorld, Terrain, BoatView, Boat, Ocean, Wind });
 const q = window; q.THREE = THREE;
