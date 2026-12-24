@@ -33,9 +33,9 @@ function ride(mode, stage, twa, { hike = 0, sec = 90, runs = 6, auto = true, wat
   r.avg /= n; r.txt = `gekentert ${r.caps}/${runs}${r.caps ? ` nach ${(r.first / r.caps).toFixed(0)} s` : ''}, Ø ${r.avg.toFixed(1)}, max ${r.max.toFixed(1)} m/s, Krängung ≤ ${r.heel.toFixed(0)}°, Wasser ≤ ${r.water.toFixed(0)} kg, Brecher ${r.hits}`; return r;
 }
 { let r = ride('regen', 2, 90); ok(!r.caps, 'Regen, volles Segel, halber Wind: geht gerade noch', r.txt);
-  r = ride('sturm', 1, 90); ok(!r.caps, 'Sturm, halbes Segel, halber Wind: beherrschbar', r.txt); r = ride('sturm', 1, 140); ok(!r.caps && r.max > 8, 'Sturm, halbes Segel, raumer Wind: schnelle Fahrt', r.txt);
+  r = ride('sturm', 1, 90); ok(!r.caps, 'Sturm, halbes Segel, halber Wind: beherrschbar', r.txt); r = ride('sturm', 1, 140); ok(!r.caps && r.max > 16, 'Sturm, halbes Segel, raumer Wind: schnelle Fahrt', r.txt);
   r = ride('sturm', 2, 90); ok(r.caps + (r.water > 300) > 0, 'Sturm, volles Segel quer: rächt sich', r.txt); r = ride('sturm', 2, 90, { auto: false }); ok(r.caps >= 5, 'Sturm, volles Segel, dichte Schot: kentert', r.txt);
-  r = ride('unwetter', 0, 0); ok(!r.caps, 'Unwetter, Bug in die See, ohne Segel: sicher', r.txt); r = ride('unwetter', 1, 150); ok(r.caps <= 1 && r.max > 9 && r.max < 16, 'Unwetter, halbes Segel vor der See: Höllenritt', r.txt);
+  r = ride('unwetter', 0, 0); ok(!r.caps, 'Unwetter, Bug in die See, ohne Segel: sicher', r.txt); r = ride('unwetter', 1, 150); ok(r.caps <= 1 && r.max > 18 && r.max < 32, 'Unwetter, halbes Segel vor der See: Höllenritt', r.txt);
   const q = ride('unwetter', 1, 90, { runs: 12 }), h = ride('unwetter', 1, 90, { hike: 1, runs: 12 }); ok(q.caps >= 4, 'Unwetter quer zur See: Kentergefahr', q.txt); ok(h.caps < q.caps, 'Hinauslehnen hilft', h.txt);
   r = ride('brise', 0, 90, { water: 400, sec: 20 }); const c = ride('brise', 0, 90, { water: 400, sec: 20, bail: true }); ok(c.end < 20 && r.end > 300, 'Schöpfen leert das Boot', `${c.end.toFixed(0)} kg statt ${r.end.toFixed(0)} kg nach 28 s`); }
 { // Gekentert bleibt das Boot auf der Seite liegen, bis man es aufrichtet

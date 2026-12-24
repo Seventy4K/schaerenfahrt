@@ -146,7 +146,7 @@ function runeAwake(i, who) {
 }
 function interaction() {
   const c = ctx, p = c.player, b = c.boat; let txt = '', act = null, boss = null;
-  if (p.mode === 'boot') { if (b.capsized) txt = b.righting >= 3 ? 'Boot richtet sich auf …' : 'Gekentert! F gedrückt halten, um das Boot aufzurichten'; else if (c.seaLife.scan()) txt = c.seaLife.near.label; else if (Math.abs(b.tel.speed) < 1.5 && (c.wind.sea < 1.5 || c.world.heightAt(b.pos[0], b.pos[2]) > -4)) txt = 'Aussteigen'; }
+  if (p.mode === 'boot') { if (b.capsized) txt = b.righting >= 3 ? 'Boot richtet sich auf …' : 'Gekentert! F gedrückt halten, um das Boot aufzurichten'; else if (c.seaLife.scan()) txt = c.seaLife.near.label; else if (Math.abs(b.tel.speed) < 1.5 * b.d.pace && (c.wind.sea < 1.5 || c.world.heightAt(b.pos[0], b.pos[2]) > -4)) txt = 'Aussteigen'; }
   else if (c.home.placing) txt = c.home.prompt();
   else if (p.mode !== 'tot') {
     const d = Math.hypot(b.pos[0] - p.pos.x, b.pos[2] - p.pos.z);
@@ -187,7 +187,7 @@ function step(real) {
   spyInput(); if (playing) { if (p.mode === 'boot') sailing(dt); if (p.mode !== 'boot') { if (input.pressed.has('KeyB')) campfire(); if (input.pressed.has('KeyH')) callBoat(); if (input.pressed.has('KeyN')) c.home.toggle(); if (c.home.placing) c.home.aim(dt); } }
   const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; for (let i = 0; i < n; i++) { c.time += h; b.step(h, c.time); }
   coop.update(real, dt); const r = Math.hypot(b.pos[0], b.pos[2]), rim = c.world.edge; // Randströmung drückt zurück
-  if (r > rim) { const k = (r - rim) * 0.35 * dt / r; b.vel[0] -= b.pos[0] * k; b.vel[2] -= b.pos[2] * k; if (p.mode === 'boot' && (edgeT -= dt) <= 0) { edgeT = 15; toast('Eine starke Strömung drückt dich zurück. Hier endet die Welt.'); } }
+  if (r > rim) { const k = (r - rim) * 0.35 * b.d.pace * dt / r; b.vel[0] -= b.pos[0] * k; b.vel[2] -= b.pos[2] * k; if (p.mode === 'boot' && (edgeT -= dt) <= 0) { edgeT = 15; toast('Eine starke Strömung drückt dich zurück. Hier endet die Welt.'); } }
   if (playing) {
     if (god) { p.hp = p.maxHp; p.stamina = p.maxStamina; }
     if (p.mode !== 'boot') { const q = Math.hypot(p.pos.x, p.pos.z), e = rim + 15; if (q > e) { p.pos.x *= e / q; p.pos.z *= e / q; } }

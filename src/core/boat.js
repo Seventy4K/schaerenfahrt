@@ -74,6 +74,10 @@ export class Boat {
     const d = this.d, env = this.env, tel = this.tel, hullMass = d.mass + (this.crew ? d.crewMass : 0), mass = hullMass + this.water, fl = d.flood;
     this.time = t; this.F = [0, -hullMass * G, 0]; this.T = [0, 0, 0]; tel.forces = []; tel.grounded = false;
     const up = this.rot([0, 1, 0]), vl = this.unrot(this.vel);
+    // pace: Das Boot legt pace-mal so viel Strecke zurück, wie Segel, Kiel und Widerstand rechnen. So bleiben Krängung, Trimm und Drehrate beim höheren Tempo gleich.
+    // vel und tel.speed sind echte m/s; vs, vw, u, v und alle Werte in boat.json (hullSpeed, maxSpeed …) sind Rechenfahrt = echte Fahrt / pace
+    const P = d.pace, vs = this.unrot([this.vel[0] / P, this.vel[1], this.vel[2] / P]);
+    const surf = [0, 0]; // Schub der Wellen: wirkt in echten m/s, sonst würde das schnelle Boot auf jeder Welle davonschießen
     const wet = { n: 0 }, cur = [0, 0, 0]; let near = 0, ship = 0, hit = 0, hitX = 0; // cur: Bahngeschwindigkeit der Wellen am Rumpf
 
     // --- Auftrieb, Dämpfung, Grundberührung ---
@@ -89,7 +93,7 @@ export class Boat {
         wet.n++; cur[0] += o.vx || 0; cur[2] += o.vz || 0;
         const f = RHO_W * G * s.a * d.buoyancy.fill * sub, damp = clamp(-d.buoyancy.heaveDamping * s.a * (pv[1] - (o.vy || 0)) * Math.min(1, sub * 4), -d.buoyancy.slam, d.buoyancy.slam);
         // entlang der Wellennormalen: dadurch schiebt eine Welle das Boot (Surfen)
-        this.addWorld(f * o.nx, f + damp, f * o.nz, s.x, s.y, s.z);
+        this.addWorld(f * o.nx, f + damp, f * o.nz, s.x, s.y, s.z); surf[0] += f * o.nx; surf[1] += f * o.nz;
         if (o.br > 0) { // Brecher: der Kamm rauscht mit Wellengeschwindigkeit gegen die Bordwand. Quer zur See wirft er das Boot um, vor der See schiebt er nur
           const h = Math.hypot(o.vx, o.vz) || 1, bx = o.vx / h * d.breaker.speed - this.vel[0], bz = o.vz / h * d.breaker.speed - this.vel[2], bv = Math.hypot(bx, bz), k = o.br * d.breaker.force * s.a / this.area * bv;
           const L = this.unrot([bx * k, 0, bz * k]); this.addLocal(L[0], L[1], L[2] * 0.25, s.x, d.breaker.y, s.z); hit += o.br * Math.abs(L[0]) / d.breaker.force; hitX += L[0]; ship += o.br * Math.abs(L[0]) / d.breaker.force * fl.breaker;
@@ -123,10 +127,11 @@ export class Boat {
 
     // --- Rumpf ---
     if (wet.n) { cur[0] /= wet.n; cur[2] /= wet.n; }
-    const cl0 = this.unrot(cur), vw = [vl[0] - cl0[0], vl[1], vl[2] - cl0[2]]; // Fahrt durchs Wasser
+    const cl0 = this.unrot(cur), vw = [vs[0] - cl0[0] / P, vs[1], vs[2] - cl0[2] / P]; // Fahrt durchs Wasser
     const u = -vw[2], v = vw[0], dr = d.drag;
     let R = (u > 0 ? dr.forward : dr.reverse) * u * Math.abs(u); // quadratisch
     const over = Math.abs(u) - dr.hullSpeed - (this.paddle ? d.oars.sprint.hullBonus : 0); if (over > 0) R += Math.sign(u) * dr.hullSpeedDrag * over * over / (1 + (over / dr.plane) ** 2); // Rumpfgeschwindigkeit; mit genug Druck oder auf einer Welle kommt das Boot ins Gleiten
+    const wild = over - dr.hullSpeed * (dr.glideMax - 1); if (wild > 0) R += Math.sign(u) * dr.hullSpeedDrag * dr.glideDrag * wild * wild; // Gleiten hat eine Grenze: im Unwetter schießt das Boot sonst von der Welle
     R += 6 * u + this.water * fl.drag * u;
     this.addLocal(0, 0, R * inWater, 0, -0.1, 0);
 
@@ -150,7 +155,7 @@ export class Boat {
 
     // --- Segel: Flügel im scheinbaren Wind ---
     const sl = d.sail, W = env.windAt(this.pos[0], this.pos[2], this._w), wl = this.unrot([W.x, 0, W.z]);
-    const sv = this.pointVelLocal(vl, 0, sl.ceHeight, sl.ceZ), ax = wl[0] - sv[0], az = wl[2] - sv[2];
+    const sv = this.pointVelLocal(vs, 0, sl.ceHeight, sl.ceZ), ax = wl[0] - sv[0], az = wl[2] - sv[2];
     const q0 = Math.hypot(ax, az), phi = Math.atan2(ax, az); // 0 = Wind von vorn, + = weht nach Steuerbord
     tel.best = bestSailAngle(phi, sl);
     if (this.autoTrim) { const goal = clamp(tel.best - sl.autoTrimError * Math.min(1, Math.abs(phi)), sl.minAngle, sl.maxAngle); 
@@ -205,7 +210,8 @@ export class Boat {
     }
 
     // --- Integration (semi-implizit) ---
-    for (let i = 0; i < 3; i++) this.vel[i] += this.F[i] / mass * dt;
+    for (let i = 0; i < 3; i++) this.vel[i] += this.F[i] / mass * dt; // Höhe, Wellenschub
+    this.vel[0] += (this.F[0] - surf[0] * (1 - d.buoyancy.surf)) / mass * (P - 1) * dt; this.vel[2] += (this.F[2] - surf[1] * (1 - d.buoyancy.surf)) / mass * (P - 1) * dt;
     const I = [d.inertia.pitch, d.inertia.yaw, d.inertia.roll], L = [I[0] * w[0], I[1] * w[1], I[2] * w[2]];
     w[0] += (this.T[0] - (w[1] * L[2] - w[2] * L[1])) / I[0] * dt;
     w[1] += (this.T[1] - (w[2] * L[0] - w[0] * L[2])) / I[1] * dt;
@@ -217,7 +223,7 @@ export class Boat {
 
     // --- Telemetrie ---
     const twl = Math.atan2(wl[0], wl[2]);
-    Object.assign(tel, { speed: u, leeway: Math.abs(u) > 0.4 ? Math.atan2(v, Math.abs(u)) / D : 0, heel: heel / D, pitch: Math.asin(clamp(this.rot([0, 0, -1])[1], -1, 1)) / D, tw: W.speed, twa: twl / D, aw: q0, awa: phi / D,
+    Object.assign(tel, { speed: u * P, leeway: Math.abs(u) > 0.4 ? Math.atan2(v, Math.abs(u)) / D : 0, heel: heel / D, pitch: Math.asin(clamp(this.rot([0, 0, -1])[1], -1, 1)) / D, tw: W.speed, twa: twl / D, aw: q0, awa: phi / D,
       alpha: al / D, drive: -Fz * live, side: Fx * live, water: this.water, luff: this.stage && Math.abs(al) < 5 * D ? 1 : 0, wind: [W.x, W.z] });
   }
 }

@@ -169,7 +169,7 @@ export class BoatView {
     const s = this.spr, r = this.rnd, v = b.tel.speed || 0, oc = this.ctx.ocean, t = this.ctx.time ?? 0;
     if (dt && oc && !b.capsized) {
       const bow = this._v.set(0, 0.05, -2.75 * this.kl).applyQuaternion(this.group.quaternion).add(this.group.position), o = oc.sample(bow.x, bow.z, t, this._o), dig = o.y - bow.y, rel = clamp(dig - (this.dig ?? dig), -1, 1) / dt; this.dig = dig;
-      this.acc += dt * (dig > -0.25 ? smooth(2.2, 6, v) * 26 : 0) + (rel > 1.2 && dig > -0.1 ? dt * rel * 45 * smooth(0.8, 3, v) : 0); const big = clamp(rel * 0.35, 0, 1.3);
+      this.acc += dt * (dig > -0.25 ? smooth(2.2, 6, v / this.ship.pace) * 26 : 0) + (rel > 1.2 && dig > -0.1 ? dt * rel * 45 * smooth(0.8, 3, v / this.ship.pace) : 0); const big = clamp(rel * 0.35, 0, 1.3);
       for (; this.acc > 1; this.acc--) { const sd = r() < 0.5 ? -1 : 1, q = this._w.set(sd * (0.25 + r() * 0.5) * this.kb, 0, -2.75 * this.kl + r() * 1.1 * this.kl).applyQuaternion(this.group.quaternion).add(this.group.position), sx = -dir.z * sd, sz = dir.x * sd, k = 0.6 + r() * 1.1 + big; this.emit(q.x, o.y + 0.03, q.z, dir.x * v * 0.55 + sx * k, 0.7 + r() * 1.2 + big * 1.8, dir.z * v * 0.55 + sz * k, 0.09 + r() * 0.17 + big * 0.12, 0.75); }
     }
     const wx = b.tel.wind?.[0] || 0, wz = b.tel.wind?.[1] || 0;
@@ -180,7 +180,7 @@ export class BoatView {
   }
   updateForces(b) {
     const on = !!this.ctx.debug?.forces, A = this.arrows; if (!on) { for (const k in A) A[k].visible = false; return; }
-    const list = [...b.tel.forces, { name: 'Fahrt', f: [b.vel[0] * 200, 0, b.vel[2] * 200], p: [0, 1.4, 0] }, { name: 'Wind', f: [(b.tel.wind?.[0] || 0) * 130, 0, (b.tel.wind?.[1] || 0) * 130], p: [0, this.ship.look.mast.h + 0.35, this.ship.look.mast.z] }], C = { Segel: 0xffc040, Kiel: 0x40c0ff, Ruder: 0xff5a7a, Fahrt: 0xffffff, Wind: 0x8affc0 };
+    const list = [...b.tel.forces, { name: 'Fahrt', f: [b.vel[0] * 200 / this.ship.pace, 0, b.vel[2] * 200 / this.ship.pace], p: [0, 1.4, 0] }, { name: 'Wind', f: [(b.tel.wind?.[0] || 0) * 130, 0, (b.tel.wind?.[1] || 0) * 130], p: [0, this.ship.look.mast.h + 0.35, this.ship.look.mast.z] }], C = { Segel: 0xffc040, Kiel: 0x40c0ff, Ruder: 0xff5a7a, Fahrt: 0xffffff, Wind: 0x8affc0 };
     for (const k in A) A[k].visible = false;
     for (const f of list) { let a = A[f.name]; if (!a) { a = A[f.name] = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(), 1, C[f.name] ?? 0xffffff); a.line.material.depthTest = a.cone.material.depthTest = false; a.line.renderOrder = a.cone.renderOrder = 50; a.line.material.transparent = a.cone.material.transparent = true; this.ctx.scene.add(a); }
       const v = this._v.set(...f.f), l = v.length(); if (l < 15) continue; a.visible = true; a.setDirection(v.divideScalar(l)); a.setLength(clamp(l / 260, 0.3, 6), 0.32, 0.18); a.position.set(...f.p).applyQuaternion(this.group.quaternion).add(this.group.position); }
@@ -209,6 +209,6 @@ export class BoatView {
     const pp = this.penGeo.attributes.position, li = smooth(0.5, 5, aw); for (let i = 0; i < pp.count; i++) { const f = (i % 9) / 8, sg = i < 9 ? 1 : -1, x = f * lerp(0.55, 1.05, li); pp.setXYZ(i, x, sg * 0.11 * (1 - f * 0.85) - (1 - li) * f * f * 0.85, Math.sin(f * 7 - t * (5 + aw)) * 0.09 * f * (0.3 + li)); } pp.needsUpdate = true; this.penGeo.computeVertexNormals();
     // Kielwasser
     const dir = this._w.set(0, 0, -1).applyQuaternion(g.quaternion); dir.y = 0; dir.normalize(); const d = { x: dir.x, z: dir.z }, bow = { x: g.position.x + d.x * 2.9 * this.kl, z: g.position.z + d.z * 2.9 * this.kl };
-    this.wake.update(ctx.renderer, ctx.time ?? 0, bow, d, b.capsized || tel.grounded ? 0 : Math.max(tel.speed, 0)); this.updateSpray(dt, b, d); this.updateForces(b);
+    const pace = this.ship.pace; this.wake.update(ctx.renderer, (ctx.time ?? 0) * pace, bow, d, b.capsized || tel.grounded ? 0 : Math.max(tel.speed / pace, 0)) /* Form und Länge der Spur wie in Rechenfahrt */; this.updateSpray(dt, b, d); this.updateForces(b);
   }
 }
