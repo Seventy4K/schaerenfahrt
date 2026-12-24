@@ -12,7 +12,7 @@ function lauf({ ship, wind, kurs, hs = 0, stage = 2, vor = 40 }) { // kurs: 0 = 
 const NAMES = ['Jolle', 'Schnigge', 'Langschiff', 'Knorr'];
 for (let ship = 0; ship < 4; ship++) for (const [wind, hs] of [[4, 0], [7.5, 0.6], [11, 1.2]]) { const z = []; for (const kurs of [60, 100, 150]) {
   const r = lauf({ ship, wind, kurs, hs }); z.push(`${kurs}° ${r.v0.toFixed(1)}→${r.v1.toFixed(1)}→${r.v2.toFixed(1)} (+${Math.round((r.v1 / r.v0 - 1) * 100)} %, Lage ${r.h0.toFixed(0)}/${r.heel.toFixed(0)}°${r.kipp ? ' KENTERT' : ''})`);
-  if (!process.env.MESSEN) { assert(!r.kipp, 'kentert nicht'); assert(r.v1 > r.v0 * 1.8, `mindestens 80 % schneller: ${NAMES[ship]} ${wind} ${kurs}`); }
+  if (!process.env.MESSEN) { assert(!r.kipp, 'kentert nicht'); assert(r.v1 > r.v0 * 1.28 && (wind < 5 || r.v1 < r.v0 * 1.5), `rund ein Drittel schneller: ${NAMES[ship]} ${wind} ${kurs}`); }
 } console.log(NAMES[ship], `Wind ${wind}:`, z.join(' | ')); }
 // Aus dem Stand ohne Segel: bringt auch bei Flaute voran
 { const r = lauf({ ship: 0, wind: 0.5, kurs: 90, stage: 0 }); assert(r.v1 > 6, `aus dem Stand ${r.v1}`); console.log(`Jolle ohne Segel: ${r.v1.toFixed(1)} m/s`); }

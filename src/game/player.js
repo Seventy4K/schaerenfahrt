@@ -444,7 +444,7 @@ export class Player {
     let cx = sx - fx * K.d, cy = sy - sp * K.d, cz = sz - fz * K.d; if (boot) cy += K.m * clamp((this.ctx.wind?.sea ?? 0) - 1, 0, 3) * 0.8; /* über die Sturmwellen hinwegsehen */ cy = Math.max(cy, this._ground(cx, cz) + 0.28, this._water(cx, cz) + 0.4);
     cam.position.set(cx, cy, cz); _b.set(sx + fx * 6, sy + sp * 6, sz + fz * 6); cam.up.set(0, 1, 0); cam.lookAt(_b);
     if (this.ctx.fx?.shakeOffset) { this.ctx.fx.shakeOffset(this.off); cam.position.addScaledVector(_a.set(rx, 0, rz), this.off.x); cam.position.y += this.off.y; cam.rotation.z += this.off.z * 0.12; }
-    const fov = 60 + (this.sprinting ? 5 : 0) + K.m * 4 + (boot && this.ctx.boat?.schub?.on ? 9 : 0); if (Math.abs(K.fov - fov) > 0.02) { K.fov = damp(K.fov, fov, 5, dt); if (cam.isPerspectiveCamera) { cam.fov = K.fov; cam.updateProjectionMatrix(); } }
+    const fov = 60 + (this.sprinting ? 5 : 0) + K.m * 4 + (boot && this.ctx.boat?.schub?.on ? 5 : 0); if (Math.abs(K.fov - fov) > 0.02) { K.fov = damp(K.fov, fov, 5, dt); if (cam.isPerspectiveCamera) { cam.fov = K.fov; cam.updateProjectionMatrix(); } }
     if (!boot) this.m.root.visible = Math.hypot(cx - K.p.x, cy - K.p.y, cz - K.p.z) > 0.85; else this.m.root.visible = true; cam.updateMatrixWorld();
   }
 }

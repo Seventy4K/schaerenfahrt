@@ -1,6 +1,6 @@
 {
   "_hinweis": "Proviant: Schub auf See per Leertaste, Fahrten als Rechenfahrt (siehe pace in boat.json). factor gilt gegenüber der Fahrt direkt davor, reach: so nah (m) am Rumpf kommen Kisten von selbst an Bord, floor (Anteil der Rumpfgeschwindigkeit) ist das Reisetempo, mit dem auch aus dem Stand gerechnet wird, cap (Vielfaches davon) das Höchsttempo.",
   "start": 1, "max": 5,
-  "time": 12, "factor": 1.97, "floor": 0.65, "cap": 2.1,
-  "accel": 4, "grip": 3, "ease": 0.5, "steady": [5, 9], "extend": 3, "reach": 1.8, "settle": 8, "smooth": 3
+  "time": 12, "factor": 1.35, "floor": 0.45, "cap": 2.1,
+  "accel": 2.5, "grip": 3, "ease": 0.5, "steady": [5, 9], "extend": 3, "reach": 1.8, "settle": 8, "smooth": 3
 }
