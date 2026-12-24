@@ -1,6 +1,7 @@
 {
   "near": 90,
   "far": 205,
+  "sea": 1.5,
   "storm": 0.7,
   "dusk": 0.9,
   "spyNear": 330,

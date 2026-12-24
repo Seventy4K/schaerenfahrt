@@ -10,11 +10,11 @@ const TAU = Math.PI * 2, rnd = (a, b) => a + Math.random() * (b - a), UP = new T
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Vector3(1, 1, 1), _e = new THREE.Euler();
 
 // Teile einfärben und zu einer Geometrie verschmelzen
-function tint(g, hex, vary = 0, r = Math.random) { if (g.index) g = g.toNonIndexed(); g.deleteAttribute('uv'); const n = g.attributes.position.count, a = new Float32Array(n * 3), c = new THREE.Color(hex); for (let i = 0; i < n; i += 3) { const k = 1 + (r() - 0.5) * vary; for (let j = 0; j < 9; j += 3) { a[i * 3 + j] = c.r * k; a[i * 3 + j + 1] = c.g * k; a[i * 3 + j + 2] = c.b * k; } } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.computeVertexNormals(); return g; }
-const place = (g, x, y, z, rx = 0, ry = 0, rz = 0) => g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(_e.set(rx, ry, rz)).setPosition(x, y, z));
+export function tint(g, hex, vary = 0, r = Math.random) { if (g.index) g = g.toNonIndexed(); g.deleteAttribute('uv'); const n = g.attributes.position.count, a = new Float32Array(n * 3), c = new THREE.Color(hex); for (let i = 0; i < n; i += 3) { const k = 1 + (r() - 0.5) * vary; for (let j = 0; j < 9; j += 3) { a[i * 3 + j] = c.r * k; a[i * 3 + j + 1] = c.g * k; a[i * 3 + j + 2] = c.b * k; } } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.computeVertexNormals(); return g; }
+export const place = (g, x, y, z, rx = 0, ry = 0, rz = 0) => g.applyMatrix4(new THREE.Matrix4().makeRotationFromEuler(_e.set(rx, ry, rz)).setPosition(x, y, z));
 const box = (w, h, d, hex, x, y, z, rx, ry, rz, vary = 0.12) => place(tint(new THREE.BoxGeometry(w, h, d), hex, vary), x, y, z, rx, ry, rz);
 const cyl = (a, b, h, n, hex, x, y, z, rx, ry, rz, vary = 0.12) => place(tint(new THREE.CylinderGeometry(a, b, h, n), hex, vary), x, y, z, rx, ry, rz);
-const tri = (pts, hex) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pts.length * 2), 2)); return tint(g, hex); };
+export const tri = (pts, hex) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pts.length * 2), 2)); return tint(g, hex); };
 
 const flotsamGeo = {
   planken: () => mergeGeometries([[-0.42, 0.05, 2.3, 0.06], [0, 0.02, 2.0, -0.05], [0.44, 0.07, 1.7, 0.12]].map(([x, y, l, a]) => box(0.36, 0.09, l, '#8d6b47', x, y, a * 2, 0, a, 0)).concat(box(1.5, 0.08, 0.2, '#6b4d31', 0, 0.13, 0.55, 0, 0.1, 0), cyl(0.045, 0.045, 1.5, 5, '#c9b687', 0, 0.14, -0.5, 0, 0.1, Math.PI / 2))),
@@ -39,15 +39,15 @@ const chestGeo = () => mergeGeometries([box(0.95, 0.5, 0.62, '#7a4f2a', 0, 0.25,
 function gullGeo() { const p = []; const b = new THREE.OctahedronGeometry(1, 1); b.scale(0.11, 0.1, 0.36); p.push(tint(b, '#f2f1ec', 0.05)); p.push(tri([[-0.03, 0, -0.33], [0.03, 0, -0.33], [0, -0.01, -0.47]], '#d99a34'), tri([[-0.1, 0, 0.45], [0.1, 0, 0.45], [0, 0.02, 0.22]], '#f2f1ec'));
   for (const s of [-1, 1]) { p.push(tri([[0, 0.03, -0.15], [0, 0.03, 0.14], [s * 0.46, 0.03, -0.2], [s * 0.46, 0.03, -0.2], [0, 0.03, 0.14], [s * 0.46, 0.03, 0.05]], '#c9ced1'), tri([[s * 0.46, 0.03, -0.2], [s * 0.46, 0.03, 0.05], [s * 0.95, 0.03, 0.12]], '#80878c'), tri([[s * 0.95, 0.03, 0.12], [s * 0.72, 0.031, -0.02], [s * 0.76, 0.031, 0.1]], '#22282c')); } return mergeGeometries(p); }
 function fishGeo() { const b = new THREE.OctahedronGeometry(1, 0); b.scale(0.06, 0.1, 0.27); return mergeGeometries([tint(b, '#a9c3cc', 0.3), tri([[0, 0, 0.2], [0, 0.11, 0.4], [0, -0.11, 0.4]], '#7f9aa6')]); }
-function lathe(prof, seg, top, belly, flat = 1) { // Tierkörper entlang z, Kopf bei −z, Bauch hell
+export function lathe(prof, seg, top, belly, flat = 1) { // Tierkörper entlang z, Kopf bei −z, Bauch hell
   const g = new THREE.LatheGeometry(prof.map(([r, z]) => new THREE.Vector2(r, z)), seg).toNonIndexed(); g.rotateX(Math.PI / 2); g.scale(1, flat, 1); g.deleteAttribute('uv'); g.computeVertexNormals(); const P = g.attributes.position, a = new Float32Array(P.count * 3), A = new THREE.Color(top), B = new THREE.Color(belly);
   for (let i = 0; i < P.count; i += 3) { const y = P.getY(i) + P.getY(i + 1) + P.getY(i + 2), r = Math.hypot(P.getX(i), P.getY(i)) + 1e-3, c = y / 3 < -0.35 * r ? B : A; for (let j = 0; j < 3; j++) c.toArray(a, (i + j) * 3); } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; }
 const dolphinGeo = () => mergeGeometries([lathe([[0.001, -1.12], [0.05, -1.08], [0.065, -0.9], [0.19, -0.74], [0.27, -0.3], [0.26, 0.1], [0.15, 0.6], [0.05, 0.98], [0.001, 1.02]], 9, '#4d6474', '#c6d0d2'),
   tri([[0, 0.22, -0.12], [0, 0.24, 0.24], [0, 0.55, 0.3], [0.03, 0.22, -0.1], [0, 0.55, 0.3], [0.03, 0.24, 0.24]], '#41566a'), tri([[0, 0.02, 0.86], [0.36, 0.02, 1.2], [0, 0.02, 1.1], [0, 0.02, 0.86], [0, 0.02, 1.1], [-0.36, 0.02, 1.2]], '#41566a'),
   ...[-1, 1].map(s => tri([[s * 0.2, -0.1, -0.42], [s * 0.2, -0.12, -0.16], [s * 0.5, -0.3, -0.05]], '#41566a'))]);
-const whaleGeo = () => mergeGeometries([lathe([[0.001, -5.9], [0.7, -5.6], [1.15, -4.6], [1.45, -2.6], [1.45, -0.6], [1.1, 1.8], [0.55, 4], [0.24, 5.3], [0.001, 5.4]], 12, '#2f3d48', '#8d989b', 0.88), tri([[0, 0.95, 1.6], [0, 1.45, 2.5], [0, 0.72, 2.7]], '#28343d'),
+export const whaleGeo = () => mergeGeometries([lathe([[0.001, -5.9], [0.7, -5.6], [1.15, -4.6], [1.45, -2.6], [1.45, -0.6], [1.1, 1.8], [0.55, 4], [0.24, 5.3], [0.001, 5.4]], 12, '#2f3d48', '#8d989b', 0.88), tri([[0, 0.95, 1.6], [0, 1.45, 2.5], [0, 0.72, 2.7]], '#28343d'),
   ...[-1, 1].map(s => tri([[s * 1.1, -0.5, -3], [s * 1.1, -0.6, -2], [s * 3.1, -1.1, -1.2]], '#4a5963'))]);
-const flukeGeo = () => mergeGeometries([-1, 1].map(s => tri([[0, 0, -0.5], [s * 0.9, 0.04, 0.1], [0, 0, 0.55], [s * 0.9, 0.04, 0.1], [s * 1.9, 0.12, 0.95], [0, 0, 0.55]], '#2a3741')));
+export const flukeGeo = () => mergeGeometries([-1, 1].map(s => tri([[0, 0, -0.5], [s * 0.9, 0.04, 0.1], [0, 0, 0.55], [s * 0.9, 0.04, 0.1], [s * 1.9, 0.12, 0.95], [0, 0, 0.55]], '#2a3741')));
 
 export class SeaLife {
   constructor(ctx, layout, saved) {
@@ -143,12 +143,12 @@ export class SeaLife {
   // ---------- Ablauf ----------
   update(dt) {
     const c = this.ctx, p = c.player.pos, cam = c.camera.position, t = c.time; this.t += dt; this.L.update(dt, t, p.x, p.z);
-    this.moveFlotsam(dt, t, cam); this.moveFish(dt, t, p); this.moveGulls(dt, t, cam); this.moveDolphins(dt, t); this.moveWhale(dt, t); this.surf(dt, t, cam); this.fogUpdate(dt, cam); this.bump();
+    this.moveFlotsam(dt, t, cam); this.moveFish(dt, t, p); this.moveGulls(dt, t, cam); this.moveDolphins(dt, t); if (!this.ctx.seaMonsters) this.moveWhale(dt, t); this.surf(dt, t, cam); this.fogUpdate(dt, cam); this.bump();
   }
   moveFlotsam(dt, t, cam) {
     const b = this.ctx.boat; for (const o of this.pieces) { const { f, m } = o;
       if (f.gone > 0 && !(o.sink > 0 && o.sink < 1)) { m.visible = false; o.sink = o.sink >= 1 ? 1 : 0; continue; } if (f.gone <= 0 && o.sink) { o.sink = 0; m.geometry = this.geo[f.kind]; }
-      const d = Math.hypot(f.x - cam.x, f.z - cam.z); m.visible = d < 320; if (!m.visible) continue;
+      const d = Math.hypot(f.x - cam.x, f.z - cam.z); m.visible = d < 340; if (!m.visible) continue;
       const dx = f.x - b.pos[0], dz = f.z - b.pos[2], db = Math.hypot(dx, dz); if (db < 2.3 && db > 0.01) { const k = (2.3 - db) * 3 * dt; f.vx += dx / db * k * 4; f.vz += dz / db * k * 4; f.x += dx / db * k; f.z += dz / db * k; }
       const s = this.ctx.ocean.sample(f.x, f.z, t, o.s); if (o.sink > 0) { o.sink += dt * 2; m.scale.setScalar(Math.max(0.01, 1 - o.sink)); } else m.scale.setScalar(1);
       m.position.set(f.x, s.y - 0.06 + Math.sin(t * 1.3 + f.ph) * 0.04, f.z); _q.setFromUnitVectors(UP, _v.set(s.nx, s.ny, s.nz)); m.quaternion.copy(_q).multiply(_q2.setFromEuler(_e.set(Math.sin(t * 0.9 + f.ph) * 0.09, f.rot + Math.sin(t * 0.06 + f.ph) * 0.8, Math.cos(t * 1.1 + f.ph) * 0.11)));

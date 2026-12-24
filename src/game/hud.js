@@ -2,6 +2,7 @@ import { polarTest } from '../core/boat.js';
 const D = Math.PI / 180, $ = id => document.getElementById(id);
 const STAGE = { '-1': 'Rückwärts rudern', 0: 'Treiben', 1: 'Rudern', 2: 'Halbes Segel', 3: 'Volles Segel', 4: 'Volles Segel, du paddelst' };
 const LAGE = { flaute: 'Ruhig', heiter: 'Heiter', brise: 'Brise', regen: 'Regen', sturm: 'Sturm', unwetter: 'Unwetter' };
+let shown = 0;
 export const kn = v => (v * 1.944).toFixed(1).replace('.', ',');
 export const windName = dir => ['West', 'Nordwest', 'Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest'][((Math.round(dir / (Math.PI / 4)) % 8) + 8) % 8]; // weht nach dir, kommt aus der Gegenrichtung
 
@@ -30,7 +31,8 @@ export function drawSail(ctx, gear) { // Boot von oben, Bug zeigt nach oben
   if (b.stage && !b.autoTrim) { g.save(); g.rotate(-Math.sign(t.awa || 1) * t.best * D); g.strokeStyle = '#e6b45a'; g.lineWidth = 4; g.setLineDash([5, 7]); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 112); g.stroke(); g.restore(); }
   g.rotate(-b.boom); g.strokeStyle = b.stage ? (t.luff ? '#e0705f' : '#fff') : '#8a8a80'; g.lineWidth = b.stage ? 9 : 4; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(b.stage && !t.luff ? Math.sign(b.boom) * 16 : 0, 52, 0, 104); g.stroke(); g.restore(); g.restore();
   const trim = b.autoTrim ? 'Schot: Auto-Trimm' : `Schot ${Math.round(b.sheet)}°${b.stage ? (Math.abs(b.sheet - t.best) < 7 ? ', gut getrimmt' : b.sheet > t.best ? ', dichter holen (Q)' : ', fieren (E)') : ''}`;
-  $('sailTxt').innerHTML = `<b>${kn(Math.abs(t.speed))} kn</b><br>${b.capsized ? 'Gekentert' : STAGE[gear]}<br>${b.paddle ? `<b style="color:#e6b45a">noch ${Math.ceil(b.paddleLeft)} s</b><br>` : b.paddleWait > 0 ? `Paddeln in ${Math.ceil(b.paddleWait)} s<br>` : gear === 3 ? 'W: mitpaddeln<br>' : ''}${trim}<br>${b.water > 15 ? `<span style="color:${b.water > 200 ? '#ff8a76' : '#7fe0dc'}">Wasser im Boot ${Math.round(b.water / b.d.flood.max * 100)} %</span><br>` : ''}${LAGE[ctx.wind.kind] || ''}, Wind ${kn(t.tw)} kn${Math.abs(t.heel) > 38 && !b.capsized ? '<br><span style="color:#ff8a76">Kentergefahr!</span>' : ''}${gear > 1 && Math.abs(t.twa) < 38 ? '<br>Zu nah am Wind, abfallen' : ''}`;
+  const h = b.heading(), v = Math.abs(b.vel[0] * Math.sin(h) + b.vel[2] * Math.cos(h)); shown = Math.abs(v - shown) > 4 ? v : shown + (v - shown) * 0.15; // Fahrt über Grund, damit Schub und Bremsen durch Wellen ablesbar sind
+  $('sailTxt').innerHTML = `<b>${kn(shown)} kn</b><br>${b.capsized ? 'Gekentert' : STAGE[gear]}<br>${b.paddle ? `<b style="color:#e6b45a">noch ${Math.ceil(b.paddleLeft)} s</b><br>` : b.paddleWait > 0 ? `Paddeln in ${Math.ceil(b.paddleWait)} s<br>` : gear === 3 ? 'W: mitpaddeln<br>' : ''}${trim}<br>${b.water > 15 ? `<span style="color:${b.water > 200 ? '#ff8a76' : '#7fe0dc'}">Wasser im Boot ${Math.round(b.water / b.d.flood.max * 100)} %</span><br>` : ''}${LAGE[ctx.wind.kind] || ''}, Wind ${kn(t.tw)} kn${Math.abs(t.heel) > 38 && !b.capsized ? '<br><span style="color:#ff8a76">Kentergefahr!</span>' : ''}${gear > 1 && Math.abs(t.twa) < 38 ? '<br>Zu nah am Wind, abfallen' : ''}`;
 }
 export function telemetry(ctx) {
   const t = ctx.boat.tel, w = ctx.wind, f = (v, n = 1) => v.toFixed(n).padStart(6), i = ctx.renderer.info.render;

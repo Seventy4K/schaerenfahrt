@@ -25,13 +25,14 @@ P.customProgramCacheKey = function () { return (this.blending === THREE.Additive
 
 export class Haze {
   constructor(ctx) {
-    this.ctx = ctx; this.spy = 0; this.fov = data.spyFov; ctx.scene.fog = new THREE.Fog(0xaabbcc, data.near, data.far);
+    this.ctx = ctx; this.spy = 0; this.sea = null; this.fov = data.spyFov; ctx.scene.fog = new THREE.Fog(0xaabbcc, data.near, data.far);
     this.rt = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: false }); shared.uFogSky.value = this.rt.texture; this.size = new THREE.Vector2(); this.scene = new THREE.Scene();
   }
   // spying: Fernrohr am Auge. Der Dunst weicht zügig zurück und schließt sich wieder.
   update(dt, spying, storm, low) {
     this.spy += ((spying ? 1 : 0) - this.spy) * (1 - Math.exp(-dt * 7)); if (this.spy < 0.002) this.spy = 0;
-    const f = this.ctx.scene.fog, w = lerp(1, data.storm, storm) * lerp(1, data.dusk, low); f.near = lerp(data.near, data.spyNear, this.spy) * w; f.far = lerp(data.far, data.spyFar, this.spy) * w;
+    const boat = this.ctx.player?.mode === 'boot' ? 1 : 0; this.sea = this.sea === null || !dt ? boat : this.sea + (boat - this.sea) * (1 - Math.exp(-dt * 0.9)); // auf dem Wasser reicht der Blick weiter, beim Ein- und Aussteigen gleitet er
+    const f = this.ctx.scene.fog, sea = lerp(1, data.sea, this.sea), w = lerp(1, data.storm, storm) * lerp(1, data.dusk, low); f.near = lerp(data.near * sea, data.spyNear, this.spy) * w; f.far = lerp(data.far * sea, data.spyFar, this.spy) * w;
     const cam = this.ctx.camera; cam.far = f.far * 1.6 + 30; cam.updateProjectionMatrix();
   }
   prerender() {
