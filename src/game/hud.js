@@ -1,0 +1,43 @@
+import { polarTest } from '../core/boat.js';
+const D = Math.PI / 180, $ = id => document.getElementById(id);
+const STAGE = { '-1': 'Rückwärts rudern', 0: 'Treiben', 1: 'Rudern', 2: 'Halbes Segel', 3: 'Volles Segel', 4: 'Volles Segel, du paddelst' };
+export const kn = v => (v * 1.944).toFixed(1).replace('.', ',');
+export const windName = dir => ['West', 'Nordwest', 'Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest'][((Math.round(dir / (Math.PI / 4)) % 8) + 8) % 8]; // weht nach dir, kommt aus der Gegenrichtung
+
+export function drawCompass(ctx, runes) {
+  const c = $('compass'), g = c.getContext('2d'), W = c.width, H = c.height, yaw = camYaw(ctx), p = ctx.player.pos, f = W / (150 * D);
+  g.clearRect(0, 0, W, H); g.textAlign = 'center'; g.lineWidth = 3; g.shadowColor = '#000b'; g.shadowBlur = 6;
+  const at = a => { const d = Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)); return Math.abs(d) < 75 * D ? W / 2 + d * f : null; }, fade = x => Math.min(1, Math.min(x, W - x) / 110);
+  for (let i = 0; i < 24; i++) { const x = at(i * 15 * D); if (x == null) continue; g.globalAlpha = fade(x); const n = { 0: 'N', 6: 'O', 12: 'S', 18: 'W' }[i]; g.fillStyle = g.strokeStyle = '#f3ead6'; if (n) { g.font = '600 34px Constantia, Georgia, serif'; g.fillText(n, x, 34); } else { g.beginPath(); g.moveTo(x, 14); g.lineTo(x, i % 3 ? 24 : 32); g.stroke(); } }
+  let lab = []; for (const r of [...runes].sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))) { const dx = r.x - p.x, dz = r.z - p.z, x = at(Math.atan2(dx, -dz)); if (x == null) continue; g.globalAlpha = fade(x) * (r.active ? 0.45 : 1); g.fillStyle = r.active ? '#e6b45a' : '#7fe0dc'; g.beginPath(); g.moveTo(x, 40); g.lineTo(x + 9, 52); g.lineTo(x, 64); g.lineTo(x - 9, 52); g.fill(); g.font = '22px "Segoe UI", sans-serif'; if (!r.active && !lab.some(l => Math.abs(l - x) < 90)) lab.push(x), g.fillText(Math.round(Math.hypot(dx, dz)) + ' m', x, 85); }
+  g.globalAlpha = 1;
+}
+const camYaw = ctx => { const e = ctx.camera.matrixWorld.elements; return Math.atan2(-e[8], e[10]); };
+
+export function drawSail(ctx, gear) { // Boot von oben, Bug zeigt nach oben
+  const b = ctx.boat, t = b.tel, g = $('rose').getContext('2d'), R = 180; g.clearRect(0, 0, 360, 360); g.save(); g.translate(R, R);
+  g.fillStyle = '#0b1a1fa8'; g.beginPath(); g.arc(0, 0, 172, 0, 7); g.fill();
+  const wa = t.twa * D; g.save(); g.rotate(-wa); // Richtung, aus der der wahre Wind kommt
+  g.fillStyle = '#b8392b66'; g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 172, -Math.PI / 2 - 40 * D, -Math.PI / 2 + 40 * D); g.fill();
+  g.strokeStyle = g.fillStyle = '#7fe0dc'; g.lineWidth = 7; g.beginPath(); g.moveTo(0, -164); g.lineTo(0, -112); g.stroke(); g.beginPath(); g.moveTo(-15, -118); g.lineTo(15, -118); g.lineTo(0, -92); g.fill(); g.restore();
+  g.save(); g.rotate(-t.awa * D); g.strokeStyle = '#f3ead6'; g.lineWidth = 3; g.setLineDash([8, 7]); g.beginPath(); g.moveTo(0, -164); g.lineTo(0, -92); g.stroke(); g.restore();
+  g.strokeStyle = '#f3ead6'; g.lineWidth = 4; g.fillStyle = '#6d3f22'; g.beginPath(); g.moveTo(0, -84); g.bezierCurveTo(34, -40, 34, 40, 14, 80); g.lineTo(-14, 80); g.bezierCurveTo(-34, 40, -34, -40, 0, -84); g.fill(); g.stroke();
+  g.save(); g.translate(0, 80); g.rotate(-b.rudder); g.lineWidth = 7; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 28); g.stroke(); g.restore();
+  g.save(); g.translate(0, -18);
+  if (b.stage && !b.autoTrim) { g.save(); g.rotate(-Math.sign(t.awa || 1) * t.best * D); g.strokeStyle = '#e6b45a'; g.lineWidth = 4; g.setLineDash([5, 7]); g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 112); g.stroke(); g.restore(); }
+  g.rotate(-b.boom); g.strokeStyle = b.stage ? (t.luff ? '#e0705f' : '#fff') : '#8a8a80'; g.lineWidth = b.stage ? 9 : 4; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(b.stage && !t.luff ? Math.sign(b.boom) * 16 : 0, 52, 0, 104); g.stroke(); g.restore(); g.restore();
+  const trim = b.autoTrim ? 'Schot: Auto-Trimm' : `Schot ${Math.round(b.sheet)}°${b.stage ? (Math.abs(b.sheet - t.best) < 7 ? ', gut getrimmt' : b.sheet > t.best ? ', dichter holen (Q)' : ', fieren (E)') : ''}`;
+  $('sailTxt').innerHTML = `<b>${kn(Math.abs(t.speed))} kn</b><br>${b.capsized ? 'Gekentert' : STAGE[gear]}<br>${b.paddle ? `<b style="color:#e6b45a">noch ${Math.ceil(b.paddleLeft)} s</b><br>` : b.paddleWait > 0 ? `Paddeln in ${Math.ceil(b.paddleWait)} s<br>` : gear === 3 ? 'W: mitpaddeln<br>' : ''}${trim}<br>Wind ${kn(t.tw)} kn${gear > 1 && Math.abs(t.twa) < 38 ? '<br>Zu nah am Wind, abfallen' : ''}`;
+}
+export function telemetry(ctx) {
+  const t = ctx.boat.tel, w = ctx.wind, f = (v, n = 1) => v.toFixed(n).padStart(6), i = ctx.renderer.info.render;
+  $('tele').textContent = `Fahrt           ${f(t.speed)} m/s\nWahrer Wind     ${f(t.tw)} m/s  ${f(Math.abs(t.twa), 0)}°\nScheinb. Wind   ${f(t.aw)} m/s  ${f(Math.abs(t.awa), 0)}°\nAnstellwinkel   ${f(t.alpha, 0)}°\nAbdrift         ${f(t.leeway)}°\nKrängung        ${f(t.heel, 0)}°\nVortrieb        ${f(t.drive, 0)} N\nSeitenkraft     ${f(t.side, 0)} N\nWellenhöhe      ${f(w.sea)} m\nWind aus        ${windName(w.dir)}\nBildrate        ${f(ctx.fps || 0, 0)}  ${ctx.quality}\nDreiecke        ${f(ctx.tris / 1000 || 0, 0)} Tsd., ${ctx.calls || 0} Aufrufe`;
+}
+export function drawPolar(cv) {
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, cx = 60, cy = H * 0.42, k = (H * 0.38) / 6; g.clearRect(0, 0, W, H); g.font = '20px "Segoe UI",sans-serif'; g.fillStyle = '#f3ead6'; g.strokeStyle = '#47656b'; g.lineWidth = 1.5;
+  for (const v of [2, 4, 6]) { g.beginPath(); g.arc(cx, cy, v * k, -Math.PI / 2, Math.PI / 2); g.stroke(); g.fillText(v + ' m/s', cx + 4, cy - v * k - 4); }
+  for (const a of [45, 90, 135]) { g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.sin(a * D) * 6.4 * k, cy - Math.cos(a * D) * 6.4 * k); g.stroke(); g.fillText(a + '°', cx + Math.sin(a * D) * 6.6 * k, cy - Math.cos(a * D) * 6.6 * k + 6); }
+  const all = [['#7fe0dc', polarTest(7, { seconds: 40 })], ['#e6b45a', polarTest(7, { seconds: 40, auto: true })]];
+  for (const [col, r] of all) { g.strokeStyle = col; g.lineWidth = 4; g.beginPath(); r.forEach((p, i) => { const v = Math.max(0, p.speed), x = cx + Math.sin(p.deg * D) * v * k, y = cy - Math.cos(p.deg * D) * v * k; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke(); }
+  g.fillStyle = '#7fe0dc'; g.fillText('bester Handtrimm', cx, H - 34); g.fillStyle = '#e6b45a'; g.fillText('Auto-Trimm', cx + 200, H - 34); g.fillStyle = '#f3ead6'; g.fillText('Wind von oben, 7 m/s', cx, H - 8);
+}

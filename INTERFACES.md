@@ -1,0 +1,72 @@
+# Schärenfahrt – Vertrag zwischen den Modulen
+
+Kleiner Browser-Playtest (three.js 0.188, WebGL2, ein einziges HTML ohne externe Dateien), nordisch inspiriertes Low-Poly mit starker Atmosphäre
+(eigene Namen/Formen, nichts aus Valheim kopieren). Texte im Spiel: Deutsch mit echten Umlauten. Tuning-Werte in `src/data/*.json` (JSON-Import geht).
+`src/core/*` = reine Logik ohne three/DOM (läuft in node). `src/game/*` = three.js. Import: `import * as THREE from 'three'`.
+
+Koordinaten: x = Osten, z = Süden, y = oben, Meter, Meeresspiegel y=0. Welt 1536×1536 m, Mitte (0,0), Raster N=513 Punkte, Zelle 3 m.
+Heading h: Blick-/Bugrichtung = (-sin h, 0, -cos h) (three-Konvention, rotation.y = h, Modelle schauen nach -z).
+Windrichtung `wind.dir`: rad, Wind weht NACH (cos dir, sin dir) in (x,z).
+
+Fertig (nicht ändern ohne es zu melden): core/noise.js, core/ocean.js, core/wind.js, core/boat.js, data/*.json (eigene Werte in der eigenen Datei tunen ist ok).
+
+## ctx (gemeinsames Objekt, main.js baut es)
+{ scene, camera, renderer, world, ocean, wind, boat, boatView, player, enemies, terrain, water, sky, fx, audio, input, quality:'niedrig'|'mittel'|'hoch',
+  time (Spielzeit s, läuft bei Pause/Hitstop nicht), day (0..1, 0.5=Mittag), paused, toast(text), debug:{forces:boolean} }
+
+## World  – core/worldgen.js   (Agent WELT)
+`generateWorld(seedString, onProgress?) -> world` synchron, deterministisch, Ziel < 3 s:
+ { seed, N, cell, half, H:Float32Array(N*N) Zeile=z, Spalte=x, forest:Float32Array 0..1 (0=Wiesenland, 1=Dunkelwald, weich),
+   moisture, flow, river (0..1 Flussnähe), upliftMap, windDir (rad, vorherrschender Wind),
+   heightAt(x,z)  exakt auf den gerenderten Dreiecken, außerhalb -40;  normalAt(x,z)->[x,y,z];  forestAt(x,z);  riverAt(x,z);
+   rivers:[{points:[[x,y,z,breite],...]}]  y = Wasseroberfläche,
+   start:{x,z,heading}, pier:{x0,z0,x1,z1,width,y} (Steg vom Ufer ins tiefe Wasser), boatSpot:{x,z,heading} (Tiefe > 1.6 m, am Stegende seitlich),
+   runes:[{x,z,y,name,island}] (3 Stück, möglichst auf anderen Inseln als Start, Aussichtspunkte, vom Meer aus erreichbar),
+   enemySpawns:[{x,z}] (~14, nur Dunkelwald, >130 m vom Start, einzelne nahe Runen),
+   objects:[{id,type,x,y,z,s,rot,r}] type: 'fichte'|'birke'|'laubbaum'|'fels'|'busch'(Beeren)|'totholz'; r=Kollisionsradius (0=keiner),
+   stats:{land,forest,islands,ms,valid,notes[]} }
+
+## Terrain – game/terrain.js  (Agent WELT)
+`class Terrain { constructor(ctx); update(dt); 
+  collide(x,z,radius) -> [x,z]  (schiebt aus Bäumen/Felsen/Runensteinen heraus);
+  groundAt(x,z) -> max(Gelände, Steg);
+  hitTree(x,z,dirx,dirz,range) -> null | {type, felled:boolean, x,y,z}  (Axttreffer, 4 Schläge fällen, Baum fällt sichtbar um und bleibt weg);
+  nearestInteract(x,z,range) -> null | {kind:'beeren'|'rune', index, label, x,y,z};
+  take(interact)  (Beeren gepflückt: Beeren weg; Rune: leuchtet dauerhaft);
+  heightTexture: THREE.DataTexture (RedFormat, FloatType, NearestFilter, N×N, Texel (i,j) = Vertex), dispose() }`
+`drawMap(canvas, world, layer, {player:{x,z,heading}, boat, runes, windDir})` layer: 'karte'|'hoehe'|'feuchte'|'fluss'|'biome'.
+
+## Meer, Boot, Himmel – game/water.js, game/boatView.js, game/sky.js  (Agent MEER)
+`class Water { constructor(ctx); update(dt) }` liest ctx.ocean (WAVES), ctx.wind (gx,gz,gustAmp), ctx.terrain.heightTexture, ctx.sky.uniforms.
+`class BoatView { constructor(ctx); update(dt); group (folgt boat.pos/boat.q); seat: THREE.Object3D (Sitzplatz am Heck, Figur wird dort gezeigt); }` Rumpf, Mast, Rahe/Baum + Segel (bauscht sich, killt bei luff, Reffstufen), Ruderpinne, Riemen, Windfahne (scheinbarer Wind), Kielwasser/Gischt, Kraftpfeile bei ctx.debug.forces.
+  Physik-Rumpf: Länge 6 (z -3..3), Breite 2.1, Boden y≈-0.34, Bordwand bis ≈0.6. Mast bei z≈-0.6. Baumwinkel boat.boom: Segelsehne vom Mast = (sin boom, 0, cos boom) lokal.
+`class Sky { constructor(ctx); update(dt); uniforms:{uSunDir,uSunColor,uZenith,uHorizon,uFog:Farbe, uFogDensity, uStorm}; sun: DirectionalLight (Schatten folgt ctx.focus: Vector3); }` Tag/Nacht aus ctx.day, Wolken, Sterne, Sturm-Verdunklung nach wind.speed, setzt scene.fog = FogExp2 (gleiche Farbe wie Horizont, Dichte ~0.0011..0.003).
+
+## Figur, Kampf, Ton – core/combat.js, game/player.js, game/enemies.js, game/fx.js, game/audio.js  (Agent FIGUR)
+`class Player { constructor(ctx); update(dt); updateCamera(dt); pos:Vector3 (Füße); heading; yaw,pitch (Kamera); hp,stamina,posture; mode:'land'|'schwimmen'|'boot'|'tot';
+   food (Beeren), wood; board(), leave(x,z); damage(...); respawn(x,z,heading); }`
+  Figur aus Primitiven mit prozeduralen Animationen (Laufen, Sprint, Sprung, Rolle, Axthieb, Block, Schwimmen, Sitzen/Steuern). Third-Person-Kamera, Kollision mit Gelände.
+  Im Boot: Figur sitzt auf ctx.boatView.seat, Kamera umkreist das Boot weiter weg (~11 m).
+`class Enemies { constructor(ctx); list; update(dt) }`, `class Fx { constructor(ctx); update(dt); sparks(p); splinters(p); hitstop(ms); shake(a); hitScale (0..1 Zeitfaktor) }`,
+`class Audio { constructor(ctx); unlock(); update(dt); play(name, opts) }` synthetisiert (WebAudio): Wind, Wellen, Rumpfrauschen, Schritte, 'hack','baum','parry','perfekt','block','treffer','tot','rune','beere','cue_leicht','cue_schwer','cue_unblockbar'.
+
+## Input (main.js)
+input: { down:Set<code>, pressed:Set<code> (nur dieses Frame), mdx,mdy (Mausbewegung px), wheel, buttons:{left,right}, clicked:{left,right} (dieses Frame) } – code = KeyboardEvent.code.
+An Land: WASD, Shift sprinten, Space springen, linke Maus Axt, rechte Maus Schild (Timing = Parry), KeyC/AltLeft ausweichen, KeyF interagieren (main), KeyR Beeren essen, KeyB Lagerfeuer (main).
+Im Boot (main.js steuert boat.*): A/D Ruder, W/S Segelstufe bzw. rudern, Q/E Schot, T Auto-Trimm, F aussteigen. Player darf im Modus 'boot' keine Tasten auswerten, nur Mausblick.
+
+## Ablauf je Frame (main.js)
+wind.update → ocean.setSea → Boot-Physik (fix 120 Hz) → player.update → enemies.update → player.updateCamera → terrain/boatView/water/sky/fx/audio.update → render
+
+Regeln: 60 fps auf normaler Notebook-GPU (Instancing, kaum Allokation pro Frame). Keine alert/confirm. Keine externen Dateien. Modul verträgt fehlende ctx-Partner (`ctx.fx?.sparks`).
+Nur die eigenen Dateien schreiben. Kopfloser Chrome: playwright liegt global (`NODE_PATH=/opt/node22/lib/node_modules`, `/usr/bin/google-chrome`, Flags `--use-angle=swiftshader --enable-unsafe-swiftshader`), nur einzelne Frames rendern, kein laufender Loop. 
+
+## Belebtes Meer – core/sealife.js, game/seaLife.js, data/sealife.json
+`new SeaLayout(world)` verteilt Treibgut, Wracks, Riffe, Schwärme und Nebelbänke deterministisch aus dem Seed; ändert die Welt nicht. `heightAt(x,z)` = Gelände plus Felsen/Wrackteile (nur Boot), `collide`, `solidNear(x,z,d)`, `isSea(x,z)`, `fogAt(x,z)`.
+`ctx.seaLife = new SeaLife(ctx, layout, gespeicherteWracks)`: `update(dt)` direkt NACH sky.update (hebt die Nebeldichte), `scan()`/`take()` Interaktion mit F, `drawMap(canvas)` nach drawMap, `save()` = geborgene Wracks (Spielstand-Feld `sea`).
+Boot: Gang 4 = Mitpaddeln, `boat.startPaddle/stopPaddle/tickPaddle`, Werte in boat.json unter oars.sprint.
+
+## Zuhause – core/homesites.js, game/homestead.js, data/home.json
+`findHomeSites(world) -> [{type:'ruine'|'bucht', x,z,y,heading,name, boat?}]`, `checkSpot(world,{x,z,heading}) -> {ok,reason,floor,low,uneven}`.
+`class Homestead { home, sites, placing; toggle(); aim(dt); interact(x,z); spawn(); update(dt); camera(); drawMap(canvas); save(); load(s) }` als ctx.home. Setzt sich selbst als `terrain.structures`; Terrain fragt dort `groundAt`, `collide` und `covers` (kein Gras) ab.
+

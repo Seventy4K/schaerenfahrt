@@ -1,0 +1,20 @@
+{
+  "_hinweis": "Kleines Segelboot. Alle Werte in SI (m, kg, N). forceScale hebt die Segelkraft auf Spieltempo an.",
+  "name": "Kleine Jolle",
+  "mass": 620, "crewMass": 85, "length": 6.0, "beam": 2.1, "hullHeight": 0.95, "draft": 0.22,
+  "cgHeight": -0.1,
+  "inertia": { "pitch": 2300, "yaw": 2300, "roll": 620 },
+  "buoyancy": { "rows": 5, "cols": 3, "fill": 0.62, "heaveDamping": 3800, "slam": 1300, "stick": 330 },
+  "drag": { "forward": 17.5, "hullSpeed": 6.6, "hullSpeedDrag": 240, "lateral": 420, "reverse": 90,
+            "roll": 900, "rollQuad": 700, "pitch": 3400, "yaw": 900, "yawQuad": 1300 },
+  "keel": { "coef": 520, "y": -0.3, "z": 0.0 },
+  "rudder": { "coef": 110, "z": 2.8, "maxAngle": 0.6, "rate": 1.8 },
+  "sail": { "area": 9.5, "forceScale": 2.3, "ceHeight": 1.32, "ceZ": 0.12, "minAngle": 13, "maxAngle": 86,
+            "cl": 1.5, "cd": 0.72, "cd0": 0.1, "luffFrom": 1, "luffTo": 12, "hike": 0.95, "easeHeel": 22, "backwind": 0.8, "windage": 0.9, "boomRate": 3.5,
+            "stages": [0, 0.5, 1], "sheetSpeed": 45, "autoTrimError": 11 },
+  "oars": { "force": 460, "reverseForce": 380, "push": 2.5, "maxSpeed": 2.6, "wash": 1.5, "turn": 620,
+            "sprint": { "force": 1900, "maxSpeed": 12, "hullBonus": 2.6, "time": 15, "cooldown": 60 } },
+  "capsize": { "angle": 75, "rightingTime": 3 },
+  "ground": { "stiffness": 9000, "damping": 1500, "friction": 0.5, "pushFriction": 0.05 },
+  "mooring": { "k": 900, "c": 900, "yaw": 3500 }
+}

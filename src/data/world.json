@@ -1,0 +1,53 @@
+{
+  "cells": 512,
+  "cellSize": 3,
+  "continentScale": 330,
+  "warp": 95,
+  "straitScale": 380,
+  "straitDepth": 0.55,
+  "landShare": [
+    0.3,
+    0.38
+  ],
+  "minIslands": 4,
+  "plates": 9,
+  "mountainWidth": 72,
+  "mountainHeight": 88,
+  "erosionDrops": 60000,
+  "riverThreshold": 1000,
+  "maxRiverWidth": 8,
+  "forestShare": 0.45,
+  "startMeadowRadius": 130,
+  "runes": 3,
+  "runeMinDistance": 240,
+  "enemyStartDistance": 140,
+  "maxWalkStep": 2.1,
+  "treeSpacing": 6.2,
+  "treeLine": 62,
+  "runeNames": [
+    "Nebelwarte",
+    "Sturmzahn",
+    "Möwenstein",
+    "Graunase",
+    "Windhüter",
+    "Tangwacht",
+    "Salzfinger",
+    "Brandungsauge",
+    "Flechtenmal"
+  ],
+  "enemies": 60,
+  "enemyGap": 62,
+  "hills": 17,
+  "bluffs": 11,
+  "groves": 0.8,
+  "peaks": 5,
+  "peakHeight": [
+    45,
+    80
+  ],
+  "peakSpacing": 190,
+  "summitMin": 36,
+  "trailGrade": 0.5,
+  "trailWidth": 2.6,
+  "mainRivers": 5
+}

@@ -1,0 +1,16 @@
+{
+  "cycles": [
+    { "period": 1000, "speed": 0.40, "dir": 28 },
+    { "period": 500,  "speed": 0.28, "dir": 14 },
+    { "period": 250,  "speed": 0.20, "dir": 8 },
+    { "period": 125,  "speed": 0.12, "dir": 5 }
+  ],
+  "auto": { "mean": 7, "range": 4 },
+  "presets": {
+    "flaute": { "label": "Ruhig",  "speed": 3.5, "gust": 0.15 },
+    "brise":  { "label": "Brise",  "speed": 7.5, "gust": 0.3 },
+    "sturm":  { "label": "Sturm",  "speed": 14,  "gust": 0.45 }
+  },
+  "sea": { "perWind2": 0.0125, "min": 0.12, "max": 2.6, "lag": 35 },
+  "shelter": { "distances": [15, 35, 65, 110, 170], "slope": 0.12, "height": 24, "max": 0.75 }
+}

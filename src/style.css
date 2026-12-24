@@ -1,0 +1,39 @@
+:root{color-scheme:dark;--ink:#f3ead6;--deep:#10262d;--red:#b8392b;--gold:#e6b45a;--teal:#6fb7b4}
+*{box-sizing:border-box;min-width:0}html,body{height:100%;margin:0;overflow:hidden;background:#10262d;color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,sans-serif}
+[hidden]{display:none!important}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 3px #000a}
+#hud p,#toasts p{margin:0}
+#compass{position:absolute;top:10px;left:50%;translate:-50%;width:min(420px,80vw)}
+#goal{position:absolute;top:58px;left:50%;translate:-50%;font-size:15px;white-space:nowrap}
+#vitals{position:absolute;left:22px;bottom:20px;width:230px;display:grid;gap:5px;font-size:13px}
+#vitals i{display:block;height:9px;background:#0b1a1fb0;border-radius:2px;overflow:hidden}#vitals b{display:block;height:100%;width:100%;background:var(--red);transform-origin:0 50%}
+#st{background:var(--gold)!important}#po{background:#d9d4c8!important}#bag{font-size:15px;margin-bottom:4px}
+#cross{position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2px;border-radius:50%;background:#fffa}
+#prompt{position:absolute;left:50%;top:63%;translate:-50%;background:#0b1a1fc8;padding:7px 14px;border-radius:4px;font-size:17px}
+kbd{font:600 14px "Segoe UI",system-ui,sans-serif;background:var(--ink);color:#1b2a2e;border-radius:3px;padding:1px 7px;margin-right:6px;text-shadow:none}
+#sail{position:absolute;right:20px;bottom:20px;width:180px;text-align:center;font-size:14px}#rose{width:180px;height:180px;display:block}
+#sailTxt b{font-size:22px;font-weight:600}
+#keys{position:absolute;left:50%;bottom:18px;translate:-50%;font-size:14px;opacity:.9;text-align:center;width:calc(100% - 520px)}#keys kbd{font-size:12px;padding:0 5px;margin:0 3px 0 10px}
+#tele{position:absolute;left:22px;top:90px;margin:0;font:13px/1.5 Consolas,monospace;background:#0b1a1fb8;padding:10px 12px;border-radius:4px}
+#toasts{position:fixed;left:50%;top:22%;translate:-50%;display:grid;gap:6px;justify-items:center;pointer-events:none;width:min(560px,90vw)}
+#toasts p{background:#0b1a1fd0;padding:9px 18px;border-radius:4px;text-align:center;font-size:17px;transition:opacity .5s}
+#hurt{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(transparent 45%,#7d1610cc)}
+section{position:fixed;inset:0;display:grid}
+#menu{align-items:center;justify-items:start;padding:24px clamp(20px,7vw,110px);background:linear-gradient(90deg,#0b1c22f0 0,#0b1c22b8 38%,transparent 75%);overflow:auto}
+.card{width:min(390px,100%);display:grid;gap:12px}
+h1{font:600 clamp(40px,6vw,60px)/1 Constantia,"Iowan Old Style",Georgia,serif;margin:0}.card p{margin:0}
+.row{display:flex;align-items:center;gap:10px}.row label{width:86px;flex:none}.row input,.row select{flex:1}
+button,input,select{font:inherit;color:inherit;background:#1d3a42;border:1px solid #47656b;border-radius:4px;min-height:42px;padding:6px 12px}
+input[type=range]{padding:0;accent-color:var(--gold);min-height:30px}input[type=checkbox]{min-height:0;width:20px;height:20px;accent-color:var(--gold)}
+button{cursor:pointer}button:hover{background:#2a505a}button.on{background:var(--ink);color:#1b2a2e}
+.main{background:var(--red);border-color:var(--red);font-size:20px;min-height:54px;font-weight:600}.main:hover{background:#cf4a3a}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+summary{cursor:pointer;padding:6px 0}dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:4px 0;font-size:15px}dt{font-weight:600}dd{margin:0}
+#map{place-items:center;background:#0b1a1fc0;padding:16px}.sheet{display:grid;gap:10px;justify-items:center}#mapC{width:min(78vh,92vw);height:min(78vh,92vw)}#layers{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+#panel{position:fixed;right:0;top:0;bottom:0;width:min(330px,90vw);background:#0b1c22ee;padding:18px;overflow:auto;display:grid;gap:10px;align-content:start}
+#panel h2{font-size:19px;margin:0}#panel .btns{display:flex;flex-wrap:wrap;gap:6px}#panel label{display:flex;gap:10px;align-items:center;justify-content:space-between}#panel button{min-height:38px}#polar{width:100%}
+#load{position:fixed;inset:0;display:grid;place-items:center;background:#10262d;font:24px Constantia,Georgia,serif}
+@media(max-width:900px){#keys{display:none}}
+#seen{margin:0}
+#spy{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .16s;background:radial-gradient(circle at 50% 50%,transparent 39vmin,#0006 42.5vmin,#1a1109 43vmin,#8a6a34 43.6vmin,#c9a35a 44.4vmin,#6d4f24 45.4vmin,#120c07 46vmin,#050403 60vmin)}.spying #spy{opacity:1}.spying #hud{z-index:1}.spying :is(#goal,#keys,#cross,#prompt){visibility:hidden}

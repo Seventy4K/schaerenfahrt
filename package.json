@@ -1,0 +1,3 @@
+{"name":"schaerenfahrt","version":"0.1.0","private":true,"type":"module",
+"scripts":{"build":"node tools/build.mjs","test":"node tools/test.mjs"},
+"dependencies":{"three":"0.188.0"},"devDependencies":{"esbuild":"*"}}

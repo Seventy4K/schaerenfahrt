@@ -1,0 +1,11 @@
+{
+  "near": 90,
+  "far": 205,
+  "storm": 0.7,
+  "dusk": 0.9,
+  "spyNear": 330,
+  "spyFar": 640,
+  "spyFov": 15,
+  "spyFovMin": 8,
+  "spyFovMax": 26
+}

@@ -1,0 +1,29 @@
+{
+  "player": { "hp": 100, "stamina": 100, "staminaRegen": 22, "regenDelay": 0.9, "sprintCost": 9, "jumpCost": 8, "swimCost": 3.5,
+    "walk": 4.6, "sprint": 7.6, "swim": 2.6, "blockSpeed": 0.5, "attackSpeed": 0.4, "jump": 6.3, "gravity": 17, "drownDamage": 3,
+    "berryHeal": 20, "berryTime": 8, "woodPerTree": 2, "hurtTime": 0.32,
+    "dodge": { "cost": 15, "time": 0.55, "iframes": 0.4, "speed": 9 },
+    "axe": { "name": "Axt", "damage": 15, "posture": 14, "cost": 9, "startup": 0.2, "active": 0.14, "recovery": 0.24, "range": 2.3, "ambush": 3,
+      "combo": [1, 1, 1.35], "arcs": [[75, -75], [-75, 75], [-22, 22]] } },
+  "shield": { "name": "Rundschild", "block": 16, "parryBonus": 1.5, "perfect": 0.08, "window": 0.25, "earlyPenalty": 0.3, "minHold": 0.12,
+    "arc": 100, "blockStamina": 0.7, "parryPosture": 1.0 },
+  "posture": { "playerShare": 0.4, "decayTime": 5, "breakTime": 1.2, "heavyFactor": 2 },
+  "stagger": { "damage": 2 },
+  "projectile": { "speed": 15, "life": 3, "radius": 0.5, "lead": 0.5, "reflect": { "perfekt": { "speed": 30, "damage": 2.4, "posture": 99 }, "pariert": { "speed": 21, "damage": 1.4, "posture": 12 } } },
+  "chain": { "max": 3, "time": 3, "counterBonus": 0.25, "stamina": 6 },
+  "ai": { "maxAttackers": 2, "maxShooters": 2, "activeRange": 90, "drawRange": 105, "spawnRange": 95, "despawnRange": 135, "alarmRange": 5, "attackPause": [0.7, 1.7], "circle": 3.6 },
+  "enemies": {
+    "wurzling": { "name": "Wurzling", "hp": 60, "speed": 4.3, "sight": 17, "leash": 45, "postureMax": 26, "stagger": 2.0,
+      "attacks": [
+        { "id": "leicht", "class": "leicht", "damage": 14, "startup": 0.6, "active": 0.14, "recovery": 0.7, "range": 2.4, "weight": 5, "arc": [-80, 70] },
+        { "id": "schwer", "class": "schwer", "damage": 27, "startup": 0.95, "active": 0.16, "recovery": 1.0, "range": 2.7, "weight": 3, "arc": [-24, 24] },
+        { "id": "wurzelstoss", "class": "unblockbar", "damage": 24, "startup": 0.85, "active": 0.16, "recovery": 1.1, "range": 3.1, "weight": 2, "arc": [-20, 20] }
+      ] },
+    "dornspucker": { "name": "Dornspucker", "hp": 42, "speed": 3.9, "sight": 25, "leash": 48, "postureMax": 20, "stagger": 2.4, "distance": 11, "tooClose": 6.5, "meleeRange": 2.6,
+      "attacks": [
+        { "id": "leicht", "class": "leicht", "damage": 11, "startup": 0.6, "active": 0.14, "recovery": 0.8, "range": 2.3, "weight": 1, "arc": [-80, 70] },
+        { "id": "schuss", "class": "projektil", "damage": 15, "startup": 0.95, "active": 0.12, "recovery": 0.7, "range": 24, "weight": 3, "shots": 1 },
+        { "id": "salve", "class": "projektil", "damage": 10, "startup": 1.05, "active": 0.12, "recovery": 1.0, "range": 24, "weight": 2, "shots": 3, "rhythm": 0.5 }
+      ] }
+  }
+}
