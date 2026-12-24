@@ -1,6 +1,6 @@
 {
   "player": { "hp": 100, "stamina": 100, "staminaRegen": 22, "regenDelay": 0.9, "sprintCost": 9, "jumpCost": 8, "swimCost": 3.5,
-    "walk": 4.6, "sprint": 7.6, "swim": 2.6, "blockSpeed": 0.5, "attackSpeed": 0.4, "jump": 6.3, "gravity": 17, "drownDamage": 3,
+    "walk": 4.6, "sprint": 7.6, "climbSpeed": 4.2, "swim": 2.6, "blockSpeed": 0.5, "attackSpeed": 0.4, "jump": 6.3, "gravity": 17, "drownDamage": 3,
     "berryHeal": 20, "berryTime": 8, "woodPerTree": 2, "hurtTime": 0.32,
     "dodge": { "cost": 15, "time": 0.55, "iframes": 0.4, "speed": 9 },
     "axe": { "name": "Axt", "damage": 15, "posture": 14, "cost": 9, "startup": 0.2, "active": 0.14, "recovery": 0.24, "range": 2.3, "ambush": 3,

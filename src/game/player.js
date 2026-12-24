@@ -265,7 +265,9 @@ export class Player {
     if (t > this.regenAt) this.stamina = Math.min(this.maxStamina, this.stamina + C.staminaRegen * (blocking ? 0.45 : 1) * dt);
     // Hang
     const w = c.world, nrm = !swim && this.grounded && w?.normalAt && this._ground(P.x, P.z) - w.heightAt(P.x, P.z) < 0.05 ? w.normalAt(P.x, P.z) : null; let slide = false, tx = moving ? wx * sp : 0, tz = moving ? wz * sp : 0;
-    if (nrm && nrm[1] < 0.643) { slide = true; const l = Math.hypot(nrm[0], nrm[2]) || 1, hx = nrm[0] / l, hz = nrm[2] / l, up = tx * hx + tz * hz; if (up < 0) { tx -= hx * up; tz -= hz * up; } tx = tx * 0.5 + hx * 6.5 * (1 - nrm[1]) * 1.6; tz = tz * 0.5 + hz * 6.5 * (1 - nrm[1]) * 1.6; }
+    const steep = nrm && nrm[1] < 0.643, sl = steep ? Math.hypot(nrm[0], nrm[2]) || 1 : 1, rise = steep ? -(tx * nrm[0] + tz * nrm[2]) / sl : 0; // rise: Tempo hangaufwärts
+    if (steep && sprint && rise > -0.2 * sp) { const hx = nrm[0] / sl, hz = nrm[2] / sl, cut = rise - Math.min(rise, C.climbSpeed * nrm[1] / sl); tx += hx * cut; tz += hz * cut; } // Sprint trägt auch steile Hänge hinauf, ohne Ausdauer rutscht man ab
+    else if (steep) { slide = true; const hx = nrm[0] / sl, hz = nrm[2] / sl, up = tx * hx + tz * hz; if (up < 0) { tx -= hx * up; tz -= hz * up; } tx = tx * 0.5 + hx * 6.5 * (1 - nrm[1]) * 1.6; tz = tz * 0.5 + hz * 6.5 * (1 - nrm[1]) * 1.6; }
     else if (nrm) { const up = -(tx * nrm[0] + tz * nrm[2]); if (up > 0) { const k = 1 - 0.45 * clamp(up / (sp + 0.01), 0, 1); tx *= k; tz *= k; } }
     this.sliding = slide; if (slide && Math.random() < dt * 9) c.fx?.dust(P, 1);
     if (this.roll) { const r = this.roll; r.t += dt; const u = r.t / C.dodge.time, k = C.dodge.speed * (u < 0.7 ? 1 : lerp(1, 0.4, (u - 0.7) / 0.3)); if (!slide) { tx = r.x * k; tz = r.z * k; } v.x = damp(v.x, tx, 30, dt); v.z = damp(v.z, tz, 30, dt); if (u >= 1) this.roll = null; }
