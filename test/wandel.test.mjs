@@ -10,7 +10,7 @@ for (let i = +(process.argv[3] || 0); i < n; i++) {
   add('Land im Ring %', ringLand / ring * 100); add('höchster Punkt', peak);
   // Schrittweise und gesprungen ergibt dieselbe Welt; Änderungen liegen immer in der tödlichen Zone
   const T = P * 1.37 + i * 211; let prev = w.H.slice(), worst = 0, far = 0, steps = 0, max = 0, obj = 0; const live = new Map();
-  for (let t = 0; t <= T; t += 7) { t0 = performance.now(); W.prepare(t); const a = performance.now() - t0; t0 = performance.now(); const c = W.sync(t); worst = Math.max(worst, a, performance.now() - t0); if (!c) continue; steps++; obj += c.objects.length;
+  for (let t = 0; t <= T; t += 7) { let a = 0; for (let q = 0; q < 8; q++) { t0 = performance.now(); W.prepare(t); a = Math.max(a, performance.now() - t0); } /* im Spiel in jedem Bild */ t0 = performance.now(); const c = W.sync(t); worst = Math.max(worst, a, performance.now() - t0); if (!c) continue; steps++; obj += c.objects.length;
     if (steps % 6 === 0) for (let k = 0; k < N * N; k++) if (prev[k] !== w.H[k]) { far = Math.max(far, W.distance(X(k), Z(k), t)); } if (steps % 6 === 5) prev = w.H.slice(); for (const o of c.objects) max = Math.max(max, W.distance(o.x, o.z, t)); }
   W.sync(T); const b = generateWorld(seed), V = new Wandelsturm(b); V.sync(T); for (let k = 0; k < N * N; k++) if (w.H[k] !== b.H[k] || w.forest[k] !== b.forest[k]) assert.fail('Sprung und Schritt verschieden');
   add('größter Schritt ms', worst); add('Änderung bis m', far); add('Objekt bis m', max); assert(far < 100 && max < 100, far + ' ' + max + ' ' + 'Umbau nur in der tödlichen Zone');

@@ -5,7 +5,7 @@ import { generateWorld } from '../core/worldgen.js'; import { Ocean } from '../c
 import { Terrain, drawMap } from './terrain.js'; import { Water } from './water.js'; import { BoatView } from './boatView.js'; import { Sky } from './sky.js';
 import { Player } from './player.js'; import { Enemies } from './enemies.js'; import './foes.js'; import { Fx } from './fx.js'; import { Audio } from './audio.js';
 import { SeaLayout } from '../core/sealife.js'; import { SeaLife } from './seaLife.js';
-import { Homestead } from './homestead.js'; import { Explore } from './explore.js'; import exploreData from '../data/explore.json';
+import { Homestead } from './homestead.js'; import { Lebensraum } from './biomes.js'; import { Explore } from './explore.js'; import exploreData from '../data/explore.json';
 import { Coop } from './coop.js'; import { codeFromHash, linkFor, newCode, readCode } from '../net/wire.js';
 import { Loot } from './weapons.js'; import { StyleYard } from './styleYard.js';
 import { Shipyard, berth } from './shipyard.js'; import { shipOf } from '../core/ships.js';
@@ -38,7 +38,7 @@ function build(seed, save) {
   const seaMap = new SeaLayout(world); c.boat = new Boat({ get rain() { return c.wind.rain; }, ocean: c.ocean, heightAt: (x, z) => seaMap.heightAt(x, z), windAt: (x, z, o) => { const q = c.wind.at(x, z, o); return c.boss ? c.boss.wind(q) : q; } }, shipOf(save?.ship).nr);
   c.fx = new Fx(c); c.sky = new Sky(c); c.storm = new Storm(c); c.terrain = new Terrain(c); c.water = new Water(c); c.styleShip = v => styles.dress(v); c.boatView = new BoatView(c); c.player = new Player(c, coop.look); c.enemies = new Enemies(c); c.loot = new Loot(c);
   c.player.sensitivity = LOOK * store.look; gear = 0; fires = []; deadT = 0;
-  c.explore = new Explore(world, save?.seed === seed ? save.map : null); c.explore.all = showAll;
+  c.habitat = new Lebensraum(c, save?.seed === seed ? save.bio : null); c.explore = new Explore(world, save?.seed === seed ? save.map : null); c.explore.all = showAll;
   c.seaLife = new SeaLife(c, seaMap, save?.seed === seed ? save.sea : null); { const T = c.terrain, base = T.collide.bind(T); T.collide = (x, z, rad) => { const q = base(x, z, rad); return seaMap.collide(q[0], q[1], rad); }; }
   c.seaMonsters = new SeaBeasts(c, seaMap);
   c.home = new Homestead(c); // nach dem Meer, damit Buchten Riffe und Wracks meiden
@@ -53,7 +53,7 @@ function build(seed, save) {
   else if (save?.gear) c.loot.load(save.gear);
   for (let i = 0; i < 240; i++) c.boat.step(1 / 120, c.time + (i - 240) / 120); // Boot einschwimmen lassen
 }
-const snapshot = () => { const c = ctx, p = c.player, b = c.boat; return { v: 3, seed: c.world.seed, wandel: c.wandel.save(), boss: c.boss.save(), p: [p.pos.x, p.pos.z, p.heading], ship: b.d.id, b: [b.pos[0], b.pos[2], b.heading()], boot: p.mode === 'boot', food: p.food, wood: p.wood, day: c.day, time: c.time, map: c.explore.save(), home: c.home.save(), gear: c.loot.save(), sea: c.seaLife.save(), runes: c.terrain.runes.map(r => !!r.active) }; };
+const snapshot = () => { const c = ctx, p = c.player, b = c.boat; return { v: 3, seed: c.world.seed, wandel: c.wandel.save(), bio: c.habitat.save(), boss: c.boss.save(), p: [p.pos.x, p.pos.z, p.heading], ship: b.d.id, b: [b.pos[0], b.pos[2], b.heading()], boot: p.mode === 'boot', food: p.food, wood: p.wood, day: c.day, time: c.time, map: c.explore.save(), home: c.home.save(), gear: c.loot.save(), sea: c.seaLife.save(), runes: c.terrain.runes.map(r => !!r.active) }; };
 function saveGame() { if (!ctx || ctx.player.mode === 'tot' || ctx.boat.capsized) return; store[visiting ? 'coop' : 'save'] = snapshot(); persist(); }
 
 let visiting = false; // in der Welt eines Mitspielers: eigener Spielstand bleibt unberührt
@@ -189,6 +189,7 @@ function step(real) {
     camera.position.set(x, Math.max(3.4, y + 2), z); const l = Math.hypot(sea.x - x, sea.z - z), ox = (sea.z - z) / l * 5, oz = -(sea.x - x) / l * 5; camera.lookAt(sea.x + ox, 2.6, sea.z + oz); camera.updateMatrixWorld(); c.focus.copy(sea);
   }
   c.playing = playing; c.god = god || !playing; c.wandel.update(dt); c.boss.update(dt); boatEvents(dt); updateFires(dt); c.terrain.update(dt); c.boatView.update(dt); c.storm.update(dt); c.sky.update(dt); c.seaLife.update(dt); c.seaMonsters?.step(dt); c.water.update(dt); c.fx.update(dt); audio.update(real);
+  c.playing = playing; c.god = god || !playing; c.wandel.update(dt); boatEvents(dt); updateFires(dt); c.terrain.update(dt); c.boatView.update(dt); c.storm.update(dt); c.sky.update(dt); c.habitat.update(dt); c.seaLife.update(dt); c.seaMonsters?.step(dt); c.water.update(dt); c.fx.update(dt); audio.update(real);
 }
 function clearFrame() { input.pressed.clear(); input.mdx = input.mdy = input.wheel = 0; input.clicked.left = input.clicked.right = false; }
 let hpSeen = 100, hurt = 0;

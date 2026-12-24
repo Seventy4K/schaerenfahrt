@@ -162,3 +162,10 @@ Koop-Tat `boss`: [1, Leben] Beginn, [2, 0] Sieg, [0, 0] Rückzug.
 `touch.on`/`input.touch` wahr, sobald ein Finger den Bildschirm berührt; ein Mausklick schaltet zurück. Bei Touch fängt `lock()` keine Maus ein.
 `input.stick` = null oder {x, z (vorwärts +), m (Tempoanteil), q (Auslenkung 0..1)}, im Boot ist x das Ruder. Knöpfe schicken echte `keydown`/`keyup`-Ereignisse.
 Neue Taste im Spiel: eine Zeile in `BUTTONS` (Knopf rechts, mit Bedingung) oder `MORE` (Liste hinter „Mehr“). Neue Überlagerung wie `yard`: Kennung in `update()` bei `live` ergänzen. Tastenhinweise in Meldungen: Ersatztext in `WORDS`, Hilfe in `HELP`.
+
+## Biome – core/biomes.js, game/biomes.js
+`world.dry`, `world.moor`, `world.forest`: Gewichte 0..1 je Rasterpunkt, Summe höchstens 1, der Rest ist Wiese. Abfragen: `dryAt(x,z)`, `moorAt(x,z)`, `forestAt(x,z)`. Der Wandelring schreibt alle drei Felder mit, auch in `world.base` nötig.
+`world.pools`: [{x,z,y (Wasserspiegel),r}] nur im festen Kern. Als Gegenstand heißen Tümpel `tuempel` (s = Scheibenradius), auch im Ring: `terrain.poolsNear(x,z,r)`, `terrain.poolAt(x,z)` (Wasserspiegel oder -99), `terrain.shore(x,z)`.
+Reihenfolge in worldgen: Runen und Gegnerplätze werden VOR Steppe und Moor gewählt und bleiben dadurch gleich wie früher. Das Moor ebnet danach Gelände ein (nur im Inselinneren, nie an Küste, Fluss, Pfad, Rune). Alles, was danach Plätze sucht (Haus, Boss), sieht das neue Gelände; der Bossplatz meidet das Moor.
+Neue Bewuchsarten: schirmkiefer, dornbusch, felsturm, weide, latsche, gerippe, tuempel. Modelle in `MODELS2`.
+Bodenkacheln: vierter Farbwert = Steppengewicht (warmer Fels im Shader).

@@ -1,0 +1,8 @@
+{
+  "_hinweis": "Steppe im Regenschatten und Moor in feuchten Senken. share = Anteil der Steppe am Land im festen Kern, Längen in m.",
+  "steppe": { "share": 0.21, "soft": 0.07, "startDistance": [150, 240], "river": [0.1, 0.5], "bones": 3, "boneGap": 170 },
+  "moor": { "count": 6, "radius": [48, 86], "gap": 175, "startDistance": 210, "level": [2.3, 15], "spread": 4.6, "cut": [4, 8.5], "seaDistance": [16, 40], "runeDistance": 26 },
+  "pools": { "max": 70, "radius": [3.6, 8.5], "depth": 0.62, "gap": 5, "uneven": 1.15, "seaDistance": 42 },
+  "ring": { "dry": [0.3, 0.4], "wet": [0.5, 0.62], "pools": 6 },
+  "lights": { "count": 26, "reach": 95 }
+}

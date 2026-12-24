@@ -35,7 +35,7 @@ export class Audio {
     const P = c.player?.pos, w = c.wind?.speed ?? 5; this.probe -= dt;
     if (P && c.world?.heightAt && this.probe <= 0) { // Nähe zum Wasser: Anteil der Proben unter dem Meeresspiegel
       this.probe = 0.5; let n = 0; for (let i = 0; i < 12; i++) { const a = i * 2.4, r = 6 + i * 4; if (c.world.heightAt(P.x + Math.cos(a) * r, P.z + Math.sin(a) * r) < 0) n += r < 26 ? 1.4 : 0.8; }
-      this.near = clamp(n / 9, 0, 1); this.river = c.world.riverAt ? clamp(c.world.riverAt(P.x, P.z), 0, 1) : 0; this.forest = c.world.forestAt ? c.world.forestAt(P.x, P.z) : 0; if (this.ac.state === 'suspended' && !c.paused) this.ac.resume();
+      this.near = clamp(n / 9, 0, 1); this.river = c.world.riverAt ? clamp(c.world.riverAt(P.x, P.z), 0, 1) : 0; this.forest = c.world.forestAt ? c.world.forestAt(P.x, P.z) : 0; this.dry = c.world.dryAt?.(P.x, P.z) ?? 0; this.moor = c.world.moorAt?.(P.x, P.z) ?? 0; if (this.ac.state === 'suspended' && !c.paused) this.ac.resume();
     }
     const quiet = c.paused ? 0.35 : 1, t = this.t, gust = 0.75 + 0.25 * Math.sin(t * 0.43 + 1.3 * Math.sin(t * 0.17)), s = clamp(w / 14, 0, 1.45), rain = c.wind?.rain ?? 0;
     set(L.regen.g, 0.055 * rain * rain * quiet, 0.8); set(L.prassel.g, 0.075 * rain * (0.85 + 0.15 * gust) * quiet, 0.8); set(L.orgel.g, 0.5 * clamp(s - 0.95, 0, 0.5) * gust * quiet, 0.5); set(L.orgel.f, 150 + 90 * gust, 0.4);
@@ -46,7 +46,8 @@ export class Audio {
     set(L.schaum.g, (this.near * (0.012 + 0.03 * sea) * roll * roll + (this.river || 0) * 0.022) * quiet, 0.3);
     const v = c.player?.mode === 'boot' ? Math.abs(c.boat?.tel?.speed ?? 0) : 0; set(L.rumpf.g, clamp(v / 7, 0, 1) * 0.085 * (0.8 + 0.2 * Math.sin(t * 2.3)) * quiet, 0.2); set(L.rumpf.f, 420 + v * 105);
     set(L.wald.g, (this.forest || 0) * 0.016 * (0.4 + s) * gust * quiet * (1 - this.near * 0.5), 0.5);
-    const day = c.day ?? 0.5; if (!c.paused && (this.birdAt -= dt) <= 0) { this.birdAt = rnd(5, 14); if (day > 0.25 && day < 0.75 && w < 11 && this.near < 0.9 && c.player?.mode !== 'boot') this._bird(); }
+    const day = c.day ?? 0.5; if (!c.paused && w < 12 && c.player?.mode !== 'boot' && (this.moor > 0.5 || this.dry > 0.6) && (this.croakAt = (this.croakAt ?? 1) - dt) <= 0) { if (this.moor > 0.5) { this.croakAt = rnd(1.5, 5); this._frog(); } else { this.croakAt = rnd(1.2, 3.5); this._cricket(); } }
+    if (!c.paused && (this.birdAt -= dt) <= 0) { this.birdAt = rnd(5, 14); if (day > 0.25 && day < 0.75 && w < 11 && this.near < 0.9 && c.player?.mode !== 'boot') this._bird(); }
   }
 
   _out(o, wet = 0, bus = this.master) { // Lautstärke, Entfernung und Seite relativ zur Kamera
@@ -56,6 +57,8 @@ export class Audio {
   }
   _n(out, t, dur, type, f0, f1, q, vol, att = 0.003, buf = this.white) { const ac = this.ac, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = buf; s.loop = true; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f); f.connect(g); g.connect(out); s.start(t, Math.random() * 2); s.stop(t + dur + 0.02); }
   _o(out, t, dur, type, f0, f1, vol, att = 0.004) { const ac = this.ac, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.02); }
+  _frog() { const out = this._out({ vol: rnd(0.25, 0.7) }, 0.7); if (!out) return; let t = this.ac.currentTime; const f = rnd(150, 260), n = 1 + (Math.random() * 3 | 0); for (let i = 0; i < n; i++) { for (let k = 0; k < 5; k++) this._o(out, t + k * 0.028, 0.035, 'triangle', f * (1 + k * 0.05), f * 0.9, 0.05, 0.006); t += rnd(0.22, 0.4); } }
+  _cricket() { const out = this._out({ vol: rnd(0.15, 0.45) }, 0.2); if (!out) return; let t = this.ac.currentTime; const f = rnd(4100, 4900), n = 3 + (Math.random() * 5 | 0); for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) this._o(out, t + k * 0.018, 0.014, 'sine', f, f * 1.02, 0.018, 0.003); t += 0.095; } }
   _bird() { const out = this._out({ vol: rnd(0.25, 0.6) }, 0.9); if (!out) return; let t = this.ac.currentTime; const f = rnd(1900, 2700), n = 2 + (Math.random() * 4 | 0); for (let i = 0; i < n; i++) { this._o(out, t, rnd(0.07, 0.16), 'sine', f * rnd(0.9, 1.15), f * rnd(0.85, 1.3), 0.035, 0.02); t += rnd(0.11, 0.24); } }
 
   play(name, o = {}) {

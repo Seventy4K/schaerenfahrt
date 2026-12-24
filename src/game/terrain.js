@@ -1,6 +1,7 @@
 // Gelände, Flüsse, Steg, Bewuchs und Runensteine. Alles prozedural, keine externen Dateien.
 import * as THREE from 'three';
 import { rng, perlin, fbm, clamp, lerp, smooth, hash2, hashString } from '../core/noise.js';
+import { MODELS2, CAPS2, FULL, poolMaterial, reedTuft } from './biomes.js';
 
 const CH = 8; // 8×8 Chunks
 const QUALITY = {
@@ -11,7 +12,7 @@ const QUALITY = {
 const _c = new THREE.Color(), hex = h => { _c.set(h); return [_c.r, _c.g, _c.b]; }; // linear
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
-const CHOP = { fichte: 1, birke: 1, laubbaum: 1, totholz: 1 };
+const CHOP = { fichte: 1, birke: 1, laubbaum: 1, totholz: 1, schirmkiefer: 1, weide: 1 };
 
 // ---------------------------------------------------------------- Geometrie-Baukasten (unindizierte Dreiecke, flache Normalen)
 export class Build {
@@ -120,7 +121,7 @@ function stump() {
   for (let i = 0; i < 7; i++) { const a = i / 7 * 6.2832, c = (i + 1) / 7 * 6.2832; b.tri([Math.cos(a) * 0.27, 0.5, Math.sin(a) * 0.27], [0.05, 0.62, 0], [Math.cos(c) * 0.27, 0.5, Math.sin(c) * 0.27], mul(wood, 0.85 + 0.15 * (i % 2))); }
   return b.done();
 }
-const MODELS = { fichte: [[spruce, 11], [spruce, 23], [spruce, 37]], birke: [[birch, 3], [birch, 8]], laubbaum: [[broad, 4], [broad, 9]], totholz: [[deadwood, 6]], fels: [[rock, 2], [rock, 7], [rock, 13]], busch: [[bush, 5]] };
+let MODELS; const models = () => MODELS ||= { ...MODELS2, fichte: [[spruce, 11], [spruce, 23], [spruce, 37]], birke: [[birch, 3], [birch, 8]], laubbaum: [[broad, 4], [broad, 9]], totholz: [[deadwood, 6]], fels: [[rock, 2], [rock, 7], [rock, 13]], busch: [[bush, 5]] };
 
 function grassTuft() {
   const p = [], c = [], n = [], r = rng(99), v = (x, y, z, k) => { p.push(x, y, z); c.push(k, k, k * 0.92); n.push(0, 1, 0); };
@@ -150,7 +151,7 @@ function fernTuft() {
 }
 
 // ---------------------------------------------------------------- Bodenfarbe
-const PAL = { sand: hex('#cdb98a'), wet: hex('#94845f'), sea: hex('#8c9a7c'), deep: hex('#33564f'), mead: hex('#74904a'), dry: hex('#a39c57'), lush: hex('#4f7740'), moss: hex('#4c6836'), soil: hex('#6b5a3d'), rock: hex('#7c7d78'), pale: hex('#b4b3aa'), snow: hex('#dfe5e6'), bed: hex('#6b6350') };
+const PAL = { sand: hex('#cdb98a'), wet: hex('#94845f'), sea: hex('#8c9a7c'), deep: hex('#33564f'), mead: hex('#74904a'), dry: hex('#a39c57'), lush: hex('#4f7740'), moss: hex('#4c6836'), soil: hex('#6b5a3d'), rock: hex('#7c7d78'), pale: hex('#b4b3aa'), snow: hex('#dfe5e6'), bed: hex('#6b6350'), gold: hex('#ad9450'), straw: hex('#c6ad6c'), ochre: hex('#a57c50'), peat: hex('#3d3527'), bog: hex('#59603a'), heath: hex('#75624f') };
 function coastDistance({ N, H, river }, [i0, i1, j0, j1]) { // Zellen bis zum Meer (gedeckelt), Flüsse zählen nicht: Sand gehört an den Strand, nicht in die Ebene
   const n = i1 - i0 + 1, D = new Uint8Array(n * (j1 - j0 + 1)).fill(12); for (let k = 0; k < D.length; k++) { const g = (j0 + ((k / n) | 0)) * N + i0 + k % n; if (H[g] <= 0 && river[g] < 0.9) D[k] = 0; }
   for (let p = 0; p < 2; p++) { for (let k = n; k < D.length; k++) D[k] = Math.min(D[k], D[k - 1] + 1, D[k - n] + 1); for (let k = D.length - n - 1; k >= 0; k--) D[k] = Math.min(D[k], D[k + 1] + 1, D[k + n] + 1); } return (i, j) => D[(j - j0) * n + i - i0];
@@ -165,8 +166,11 @@ function groundColours(w, out = new Float32Array(w.N * w.N * 3), [i0, i1, j0, j1
       const f = w.forest[k], m = w.moisture[k], sl = Math.hypot((H[k + (i < N - 1 ? 1 : 0)] - H[k - (i ? 1 : 0)]), (H[k + (j < N - 1 ? N : 0)] - H[k - (j ? N : 0)])) / (2 * cell);
       const meadow = mix(mix(PAL.dry, PAL.mead, smooth(-0.45, 0.35, a + m * 0.5)), PAL.lush, smooth(0.35, 0.9, m + a * 0.3) * 0.7);
       c = mix(meadow, mix(PAL.moss, PAL.soil, smooth(0.0, 0.65, a + b * 0.5) * 0.65), f);
-      c = mix(c, mix(PAL.rock, PAL.pale, smooth(-0.3, 0.6, b)), Math.max(smooth(0.62, 0.95, sl), smooth(38, 58, h + a * 8)));
-      c = mix(c, PAL.snow, smooth(64, 78, h + a * 7) * (1 - smooth(0.7, 1.3, sl)));
+      const dry = w.dry[k], moor = w.moor[k];
+      if (dry > 0) c = mix(c, mix(mix(PAL.gold, PAL.straw, smooth(-0.3, 0.5, a)), PAL.ochre, smooth(0.05, 0.6, b - a * 0.5) * 0.7), dry);
+      if (moor > 0) c = mix(c, mix(mix(PAL.bog, PAL.heath, smooth(0, 0.5, a)), PAL.peat, smooth(-0.1, 0.5, b) * 0.7), moor);
+      c = mix(c, mix(mix(PAL.rock, PAL.pale, smooth(-0.3, 0.6, b)), PAL.ochre, dry * 0.8), Math.max(smooth(0.62, 0.95, sl), smooth(38, 58, h + a * 8)));
+      c = mix(c, PAL.snow, smooth(56 + dry * 12, 68 + dry * 12, h + a * 7) * (1 - smooth(0.7, 1.3, sl)));
       c = mix(PAL.sand, c, Math.max(smooth(0.95, 1.9, h + a * 0.4 + b * 0.25), smooth(3.5, 8, D(i, j) + a * 2.5) * smooth(0.1, 0.5, h))); c = mix(PAL.wet, c, Math.max(smooth(0.05, 0.6, h), smooth(4, 8, D(i, j))));
       if (w.trail) c = mix(c, mix(PAL.soil, PAL.pale, h > 40 ? 0.55 : 0.2), smooth(0.25, 0.8, w.trail[k] + b * 0.2) * 0.55 * smooth(1.5, 3, h)); // ausgetretener Wildpfad
       if (w.river[k] > 0.96) c = mix(c, PAL.bed, 0.85);
@@ -231,6 +235,7 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i
   vec2 tc=floor(vWP.xz/${cell.toFixed(1)}), tf=fract(vWP.xz/${cell.toFixed(1)}); float face=h21(tc+step(1.,tf.x+tf.y)*17.3);
   float near=1.-smoothstep(25.,120.,dist), d1=vn(vWP.xz*1.7), d2=vn(vWP.xz*6.3+9.);
   vec3 rock=mix(vec3(.155,.160,.158),vec3(.29,.285,.265),face*.7+.3*vn(vec2(vWP.x+vWP.z,vWP.y*2.2)*.8));
+  rock=mix(rock,vec3(rock.r*1.75+.03,rock.r*1.08,rock.r*.62)*(.88+.24*smoothstep(.38,.62,abs(fract(vWP.y*.3+d1*.09+face*.05)*2.-1.))),vColor.a);
   float st=(1.-smoothstep(.70,.80,up+(d1-.5)*.08*near))*smoothstep(.3,1.2,vWP.y);
   diffuseColor.rgb=mix(diffuseColor.rgb,rock,st);
   diffuseColor.rgb*=.93+.14*face;
@@ -239,8 +244,8 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i
     };
     this.chunks = [];
     for (let cj = 0; cj < CH; cj++) for (let ci = 0; ci < CH; ci++) {
-      const n = S + 1, P = new Float32Array(n * n * 3), Q = new Float32Array(n * n * 3), G = new Float32Array(n * n * 3), hi = this.fillChunk(ci, cj, P, G, Q);
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(G, 3)); g.setAttribute('color', new THREE.BufferAttribute(Q, 3)); g.setIndex(hi < -7 ? coarse : full); g.computeBoundingSphere();
+      const n = S + 1, P = new Float32Array(n * n * 3), Q = new Float32Array(n * n * 4), G = new Float32Array(n * n * 3), hi = this.fillChunk(ci, cj, P, G, Q);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(G, 3)); g.setAttribute('color', new THREE.BufferAttribute(Q, 4)); g.setIndex(hi < -7 ? coarse : full); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; this.root.add(m);
       this.chunks.push({ x: -half + (ci + 0.5) * S * cell, z: -half + (cj + 0.5) * S * cell, r: S * cell * 0.71, plants: [], ci, cj, g });
     }
@@ -250,7 +255,7 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const I = ci * S + i, J = cj * S + j, k = J * N + I, o = (j * n + i) * 3; if (H[k] > hi) hi = H[k]; if (I < i0 || I > i1 || J < j0 || J > j1) continue; P[o] = -half + I * cell; P[o + 1] = H[k]; P[o + 2] = -half + J * cell;
       const a = H[J * N + Math.max(0, I - 1)] - H[J * N + Math.min(N - 1, I + 1)], b = H[Math.max(0, J - 1) * N + I] - H[Math.min(N - 1, J + 1) * N + I], l = 1 / Math.hypot(a, 2 * cell, b); G[o] = a * l; G[o + 1] = 2 * cell * l; G[o + 2] = b * l;
-      Q[o] = C[k * 3]; Q[o + 1] = C[k * 3 + 1]; Q[o + 2] = C[k * 3 + 2];
+      const q = (j * n + i) * 4; Q[q] = C[k * 3]; Q[q + 1] = C[k * 3 + 1]; Q[q + 2] = C[k * 3 + 2]; Q[q + 3] = this.world.dry[k]; // vierter Wert: warmer Fels der Steppe
     }
     return hi;
   }
@@ -273,14 +278,15 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i
   }
   cellOf(o) { return Math.floor(o.x / 8) * 4096 + Math.floor(o.z / 8); }
   farMesh(type, list) {
-    const m = new THREE.InstancedMesh(this.models[type][0].far, this.matFar, list.length); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
+    const m = new THREE.InstancedMesh(this.models[type][0].far, type === 'tuempel' ? this.matPool : this.matFar, list.length); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
     list.forEach((o, i) => { if (!o.gone) setMat(m.instanceMatrix.array, i * 16, o.x, o.y0, o.z, o.rot, o.s, o.sy); else m.instanceMatrix.array.fill(0, i * 16, i * 16 + 15); m.instanceColor.array.set(o.tint, i * 3); o.far = m; o.fi = i; }); m.computeBoundingSphere(); m.receiveShadow = false; this.root.add(m); return m;
   }
   dress(o) { // Variante, Farbe und Maße aus der Kennung
-    o.v = (hash2(7, o.id, 3) * MODELS[o.type].length) | 0; o.gone = false; o.berries = o.type === 'busch';
+    o.v = (hash2(7, o.id, 3) * models()[o.type].length) | 0; o.gone = false; o.berries = o.type === 'busch';
     const h1 = hash2(1, o.id, 1), h2 = hash2(2, o.id, 1), v = 0.82 + 0.34 * h1; o.tint = o.type === 'fels' ? [v, v, v] : [v * (0.92 + 0.22 * h2), v, v * (1.02 - 0.2 * h2)];
+    const dry = this.world.dryAt(o.x, o.z), bog = this.world.moorAt(o.x, o.z); if (o.type === 'fels' && dry > 0.3) o.tint = [v * 1.65, v * 1.12, v * 0.72]; else if (bog > 0.4 && o.type !== 'tuempel') { const t = o.type === 'totholz' ? 0.55 : 0.8; o.tint = o.tint.map(x => x * t); } else if (o.type === 'felsturm' || o.type === 'gerippe') o.tint = [v, v, v];
     if (o.type === 'laubbaum' && h2 > 0.86) o.tint = [1.5 * v, 0.95 * v, 0.5 * v]; // einzelne herbstliche Bäume
-    o.sy = o.s * (0.92 + 0.18 * h2); o.y0 = o.y - (o.type === 'fels' ? 0.12 * o.s : 0.04);
+    o.sy = o.s * (0.92 + 0.18 * h2); o.y0 = o.y - (o.type === 'fels' ? 0.12 * o.s : 0.04); if (o.type === 'tuempel') { o.sy = 1; o.y0 = o.y; } else if (o.type === 'gerippe') { const w = this.world, h = d => w.heightAt(o.x - Math.sin(o.rot) * d, o.z - Math.cos(o.rot) * d); o.y0 = Math.min(o.y, h(5), h(-5)) - 0.1; }
   }
 
   buildRivers() {
@@ -347,8 +353,8 @@ ${sway ? `{ float sw=${sway.toFixed(3)}*position.y*position.y*.012, ph=ip.x*.13+
 
   buildPlants() {
     const w = this.world, objs = this.objs = w.objects.map(o => ({ ...o })), grid = this.grid = new Map(), cs = 8; this.models = {}; this.near = [];
-    this.matNear = this.plantMaterial(false, 1); this.matFar = this.plantMaterial(true, 0); this.matRock = this.plantMaterial(false, 0);
-    for (const t in MODELS) this.models[t] = MODELS[t].map(([f, s]) => ({ near: f(s, false), far: f(s, true) }));
+    this.matNear = this.plantMaterial(false, 1); this.matFar = this.plantMaterial(true, 0); this.matRock = this.plantMaterial(false, 0); this.matPool = poolMaterial(this.U);
+    const MD = models(); for (const t in MD) this.models[t] = MD[t].map(([f, s]) => ({ near: f(s, false), far: f(s, true) }));
     const berryGeo = berries(5), span = w.half * 2 / CH, buckets = new Map();
     for (const o of objs) {
       this.dress(o); const k = Math.floor(o.x / cs) * 4096 + Math.floor(o.z / cs); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(o);
@@ -357,14 +363,14 @@ ${sway ? `{ float sw=${sway.toFixed(3)}*position.y*position.y*.012, ph=ip.x*.13+
     for (const [key, list] of buckets) {
       const [c, type] = key.split('|'), m = this.farMesh(type, list); this.chunks[c].plants.push(m);
     }
-    const cap = { fichte: 700, birke: 260, laubbaum: 260, totholz: 160, fels: 300, busch: 300 };
-    for (const t in MODELS) this.models[t].forEach((g, v) => { const m = new THREE.InstancedMesh(g.near, t === 'fels' ? this.matRock : this.matNear, cap[t]); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap[t] * 3), 3); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.count = 0; this.root.add(m); g.mesh = m; g.cap = cap[t]; this.near.push(m); });
+    const cap = { fichte: 700, birke: 260, laubbaum: 260, totholz: 160, fels: 300, busch: 300, ...CAPS2 };
+    for (const t in cap) this.models[t].forEach((g, v) => { const m = new THREE.InstancedMesh(g.near, t === 'fels' || FULL[t] ? this.matRock : this.matNear, cap[t]); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap[t] * 3), 3); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.count = 0; this.root.add(m); g.mesh = m; g.cap = cap[t]; this.near.push(m); });
     this.berryMesh = new THREE.InstancedMesh(berryGeo, this.matRock, 300); this.berryMesh.frustumCulled = false; this.berryMesh.count = 0; this.root.add(this.berryMesh); this.stumpGeo = stump();
   }
   refreshNear(x, z) {
     this.U.uFocus.value.set(x, 0, z); this.nx = x; this.nz = z; this.dirtyNear = false; const R2 = this.q.near ** 2; for (const m of this.near) m.count = 0; const B = this.berryMesh; B.count = 0;
     for (const o of this.objs) {
-      if (o.gone) continue; const dx = o.x - x, dz = o.z - z; if (dx * dx + dz * dz >= R2) continue; const g = this.models[o.type][o.v], m = g.mesh; if (m.count >= g.cap) continue;
+      if (o.gone) continue; const dx = o.x - x, dz = o.z - z; if (dx * dx + dz * dz >= R2) continue; const g = this.models[o.type][o.v], m = g.mesh; if (!m || m.count >= g.cap) continue;
       const i = m.count++; o.ni = i; setMat(m.instanceMatrix.array, i * 16, o.x, o.y0, o.z, o.rot, o.s, o.sy); m.instanceColor.array[i * 3] = o.tint[0]; m.instanceColor.array[i * 3 + 1] = o.tint[1]; m.instanceColor.array[i * 3 + 2] = o.tint[2];
       if (o.berries && B.count < 300) setMat(B.instanceMatrix.array, B.count++ * 16, o.x, o.y0, o.z, o.rot, o.s, o.sy);
     }
@@ -372,7 +378,7 @@ ${sway ? `{ float sw=${sway.toFixed(3)}*position.y*position.y*.012, ph=ip.x*.13+
   }
 
   buildTufts() {
-    const w = this.world, q = this.q, C = this.colours, n = perlin(hashString(w.seed + '/gras')), info = [0, 0, 0, 0];
+    const w = this.world, q = this.q, C = this.colours, n = perlin(hashString(w.seed + '/gras')), info = [0, 0, 0, 0, 0, 0];
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     mat.onBeforeCompile = s => {
       Object.assign(s.uniforms, this.U);
@@ -386,18 +392,19 @@ ${sway ? `{ float sw=${sway.toFixed(3)}*position.y*position.y*.012, ph=ip.x*.13+
     };
     const place = (sd, chance, size) => (i, j, s, M, o, K, c) => {
       const a = hash2(sd, i, j), b = hash2(sd + 1, i, j), x = (i + a) * s, z = (j + b) * s, h = w.heightAt(x, z), r = hash2(sd + 2, i, j); let sc = 0;
-      if (h > 1.05) { const N3 = w.normalAt(x, z), k = clamp(Math.round((z + w.half) / w.cell), 0, w.N - 1) * w.N + clamp(Math.round((x + w.half) / w.cell), 0, w.N - 1); info[0] = N3[1]; info[1] = w.forest[k]; info[2] = k; info[3] = h; if (N3[1] > 0.83 && w.river[k] < 0.97 && r < chance(x, z, info)) { sc = size(hash2(sd + 3, i, j), x, z, info); const g = this.tint(sd, i, j, x, z, k, C); K[c] = g[0]; K[c + 1] = g[1]; K[c + 2] = g[2]; } }
+      if (h > 1.05) { const N3 = w.normalAt(x, z), k = clamp(Math.round((z + w.half) / w.cell), 0, w.N - 1) * w.N + clamp(Math.round((x + w.half) / w.cell), 0, w.N - 1); info[0] = N3[1]; info[1] = w.forest[k]; info[2] = k; info[3] = h; info[4] = w.dry[k]; info[5] = w.moor[k]; if (N3[1] > 0.83 && w.river[k] < 0.97 && r < chance(x, z, info)) { sc = size(hash2(sd + 3, i, j), x, z, info); const g = this.tint(sd, i, j, x, z, k, C); K[c] = g[0]; K[c + 1] = g[1]; K[c + 2] = g[2]; } }
       if (sc && (this.onPier(x, z, 0.3) || this.structures?.covers(x, z))) sc = 0; setMat(M, o, x, h - 0.03, z, a * 50, sc, sc * (0.8 + 0.5 * b));
     };
     const edge = h => smooth(1.05, 1.7, h) * (1 - smooth(42, 56, h)), FL = [hex('#f4f1e2'), hex('#e9c33f'), hex('#8f7fd0'), hex('#d9799b')], tmp = [0, 0, 0];
     this.tint = (sd, i, j, x, z, k, C) => {
-      if (sd === 200) { const f = FL[clamp(((n(x / 26, z / 26) * 0.9 + 0.5) * 4 + (hash2(9, i, j) - 0.5) * 1.2) | 0, 0, 3)]; return f; }
+      if (sd === 200) { if (w.moor[k] > 0.4) return FL[0]; const f = FL[clamp(((n(x / 26, z / 26) * 0.9 + 0.5) * 4 + (hash2(9, i, j) - 0.5) * 1.2) | 0, 0, 3)]; return f; }
       const v = 1.0 + 0.35 * hash2(sd + 5, i, j), y = hash2(sd + 6, i, j) * 0.25; tmp[0] = C[k * 3] * v * (1 + y); tmp[1] = C[k * 3 + 1] * v * 1.05; tmp[2] = C[k * 3 + 2] * v * (1 - y); if (sd === 300) { tmp[0] = 0.055 * v; tmp[1] = 0.115 * v; tmp[2] = 0.038 * v; } return tmp;
     };
     this.tufts = [
-      new Tufts(this.root, grassTuft(), mat, q.grass, q.step, place(100, (x, z, f) => edge(f[3]) * lerp(0.97, 0.30, f[1]), (r, x, z, f) => (0.46 + 0.5 * r + 0.3 * n(x / 14, z / 14)) * lerp(1, 0.75, f[1]))),
-      new Tufts(this.root, flowerTuft(), mat, q.grass, 1.5, place(200, (x, z, f) => edge(f[3]) * (1 - f[1]) * (0.04 + 0.62 * smooth(0.05, 0.4, n(x / 17 + 60, z / 17))), r => 0.85 + r * 0.6)),
+      new Tufts(this.root, grassTuft(), mat, q.grass, q.step, place(100, (x, z, f) => edge(f[3]) * lerp(0.97, 0.30, f[1]) * (1 - f[4] * (0.12 + 0.6 * smooth(0.1, 0.5, n(x / 11 + 9, z / 11)))) * (1 - 0.45 * f[5]), (r, x, z, f) => (0.46 + 0.5 * r + 0.3 * n(x / 14, z / 14)) * lerp(1, 0.75, f[1]) * (1 + 0.45 * f[4]))),
+      new Tufts(this.root, flowerTuft(), mat, q.grass, 1.5, place(200, (x, z, f) => edge(f[3]) * (1 - f[1]) * (1 - f[4]) * (1 - 0.4 * f[5]) * (0.04 + 0.62 * smooth(0.05, 0.4, n(x / 17 + 60, z / 17))), r => 0.85 + r * 0.6)),
       new Tufts(this.root, fernTuft(), mat, q.grass, 1.55, place(300, (x, z, f) => edge(f[3]) * f[1] * smooth(-0.35, 0.25, n(x / 15, z / 15 + 30)) * 0.8, r => 0.75 + r * 0.7)),
+      new Tufts(this.root, reedTuft(), mat, q.grass, 0.95, place(400, (x, z, f) => { if (f[5] < 0.3) return 0; const d = this.shore(x, z); return f[5] * (d < -2.2 ? 0 : d < 1.6 ? 0.75 * smooth(-0.5, 0.2, n(x / 9, z / 9 + 80)) : 0.05); }, r => 0.75 + r * 0.55)), // Schilf
     ];
   }
 
@@ -431,6 +438,9 @@ ${sway ? `{ float sw=${sway.toFixed(3)}*position.y*position.y*.012, ph=ip.x*.13+
   onPier(x, z, pad = 0) { const a = this.pierAxis; if (!a) { const p = this.world.pier, dx = p.x1 - p.x0, dz = p.z1 - p.z0, l = Math.hypot(dx, dz), u = ((x - p.x0) * dx + (z - p.z0) * dz) / l, v = Math.abs((x - p.x0) * dz - (z - p.z0) * dx) / l; return u > -pad && u < l + pad && v < p.width / 2 + pad; } const u = (x - a.x) * a.dx + (z - a.z) * a.dz; return u > -0.1 - pad && u < a.l + 0.1 + pad && Math.abs((x - a.x) * a.dz - (z - a.z) * a.dx) < a.hw + pad; }
   groundAt(x, z) { const s = this.structures?.groundAt(x, z); if (s != null) return s; const h = this.world.heightAt(x, z); return h < this.world.pier.y && this.onPier(x, z) ? this.world.pier.y : h; }
   *around(x, z, r) { const c = 8; for (let i = Math.floor((x - r) / c); i <= Math.floor((x + r) / c); i++) for (let j = Math.floor((z - r) / c); j <= Math.floor((z + r) / c); j++) { const l = this.grid.get(i * 4096 + j); if (l) for (const o of l) if (!o.gone) yield o; } }
+  poolsNear(x, z, r) { const l = []; for (const o of this.around(x, z, r)) if (o.type === 'tuempel' && Math.hypot(o.x - x, o.z - z) < r) l.push(o); return l; }
+  shore(x, z) { let b = 99; for (const o of this.around(x, z, 12)) if (o.type === 'tuempel') b = Math.min(b, Math.hypot(o.x - x, o.z - z) - o.s + 1.4); return b; } // Abstand zum nächsten Tümpelufer, innen negativ
+  poolAt(x, z) { if (this.world.moorAt(x, z) < 0.05) return -99; for (const o of this.around(x, z, 12)) if (o.type === 'tuempel' && Math.hypot(o.x - x, o.z - z) < o.s) return o.y; return -99; } // Wasserspiegel
   regrass() { for (const t of this.tufts) { t.ci.fill(1 << 30); t.kx = 1e9; } }
   collide(x, z, radius) {
     if (this.structures) [x, z] = this.structures.collide(x, z, radius);
@@ -489,18 +499,18 @@ function mapBase(world, layer) {
   const s = (A, u, v) => { const i = Math.min(u | 0, N - 2), j = Math.min(v | 0, N - 2), a = u - i, b = v - j, o = j * N + i; return (A[o] * (1 - a) + A[o + 1] * a) * (1 - b) + (A[o + N] * (1 - a) + A[o + N + 1] * a) * b; };
   const h = new Float32Array(M * M); for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) h[j * M + i] = s(H, (i + 0.5) * k, (j + 0.5) * k);
   const rgb = x => [parseInt(x.slice(1, 3), 16), parseInt(x.slice(3, 5), 16), parseInt(x.slice(5, 7), 16)], ramp = (stops, t) => { t = clamp(t, 0, 1) * (stops.length - 1); const i = Math.min(t | 0, stops.length - 2); return mix(stops[i], stops[i + 1], t - i); };
-  const HGT = ['#2c6b4a', '#7fae5a', '#e0cf7c', '#b9743f', '#8a4f3d', '#f4f2ee'].map(rgb), WET = ['#d9b36a', '#e9e2b0', '#74b7a1', '#2a6d9b', '#173a78'].map(rgb), SEA = ['#cfe0d6', '#a5c7c6', '#6b9fae', '#41748d'].map(rgb), PAPER = rgb('#e9dcb8'), WOOD = rgb('#8fa56c'), MEAD = rgb('#dccf94'), HIGH = rgb('#c7b490'), GR = rgb('#26303a');
+  const HGT = ['#2c6b4a', '#7fae5a', '#e0cf7c', '#b9743f', '#8a4f3d', '#f4f2ee'].map(rgb), WET = ['#d9b36a', '#e9e2b0', '#74b7a1', '#2a6d9b', '#173a78'].map(rgb), SEA = ['#cfe0d6', '#a5c7c6', '#6b9fae', '#41748d'].map(rgb), PAPER = rgb('#e9dcb8'), WOOD = rgb('#8fa56c'), MEAD = rgb('#dccf94'), HIGH = rgb('#c7b490'), STEP = rgb('#e0a95a'), BOG = rgb('#8d8a86'), GR = rgb('#26303a');
   const chart = layer === 'karte', nz = perlin(4711); let fmax = 1; if (layer === 'fluss') for (const v of world.flow) if (v > fmax) fmax = v;
   for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
     const o = j * M + i, y = h[o], u = (i + 0.5) * k, v = (j + 0.5) * k, e = i < M - 1 ? 1 : 0, f = j < M - 1 ? M : 0, sh = clamp(1 + ((h[o + e] - h[o - (i ? 1 : 0)]) + (h[o + f] - h[o - (j ? M : 0)])) * (chart ? 0.13 : 0.09), 0.55, 1.35); let c;
     if (y <= 0) {
       const d = -y; if (chart) { c = ramp(SEA, d < 2.5 ? 0 : d < 6 ? 0.3 : d < 13 ? 0.55 : d < 21 ? 0.78 : 1); for (const l of [2.5, 6, 13, 21]) if (Math.abs(d - l) < (l < 7 ? 0.11 : 0.06) * (1 + l * 0.05)) c = mul(c, 0.88); } else c = mix(GR, rgb('#101820'), clamp(d / 25, 0, 1));
       if (layer === 'hoehe') c = ramp(SEA, d / 28);
-    } else if (chart) { const fo = s(world.forest, u, v); c = mix(mix(MEAD, HIGH, smooth(22, 55, y)), WOOD, smooth(0.35, 0.65, fo) * 0.85); c = mul(c, sh); }
+    } else if (chart) { const fo = s(world.forest, u, v); c = mix(mix(MEAD, HIGH, smooth(22, 55, y)), WOOD, smooth(0.35, 0.65, fo) * 0.85); c = mix(mix(c, STEP, smooth(0.35, 0.65, s(world.dry, u, v)) * 0.8), BOG, smooth(0.3, 0.6, s(world.moor, u, v)) * 0.85); c = mul(c, sh); }
     else if (layer === 'hoehe') c = mul(ramp(HGT, y / 95), sh);
     else if (layer === 'feuchte') c = mul(ramp(WET, s(world.moisture, u, v)), 0.6 + 0.4 * sh);
     else if (layer === 'fluss') { const q = Math.log(1 + world.flow[Math.round(v) * N + Math.round(u)]) / Math.log(1 + fmax); c = mul(ramp([rgb('#3a3f3a'), rgb('#4e6a66'), rgb('#3f9ec4'), rgb('#c9f3ff')], q), 0.6 + 0.4 * sh); }
-    else c = mul(mix(rgb('#c9c257'), rgb('#1f6b4b'), s(world.forest, u, v)), 0.5 + 0.5 * sh);
+    else c = mul(mix(mix(mix(rgb('#a9c257'), rgb('#1f6b4b'), s(world.forest, u, v)), rgb('#e39a3c'), s(world.dry, u, v)), rgb('#6d5a86'), s(world.moor, u, v)), 0.5 + 0.5 * sh);
     if (chart) { const p = 1 + nz(i / 5, j / 5) * 0.025 + nz(i / 90, j / 90) * 0.05; c = mul(c, p); const ed = Math.min(i, j, M - i, M - j), rd = Math.hypot(i - M / 2, j - M / 2) * 2 * world.half / M - (world.radius || 1e9); c = mix(PAPER, c, Math.min(smooth(14, 15, ed), smooth(3, 1, rd))); }
     const q = o * 4; D[q] = c[0]; D[q + 1] = c[1]; D[q + 2] = c[2]; D[q + 3] = 255;
   }
@@ -513,7 +523,7 @@ function mapBase(world, layer) {
   line(0, chart ? 2 : 1.4, chart ? '#3a2c20' : 'rgba(0,0,0,.6)');
   if (chart) {
     const r = rng(33); // Tannensymbole und Bergzacken in Tinte
-    for (let j = 14; j < M; j += 13) for (let i = 14; i < M; i += 13) { const x = i + (r() - 0.5) * 9, y = j + (r() - 0.5) * 9, o = (y | 0) * M + (x | 0); if (h[o] > 48 && r() < 0.3) { g.beginPath(); g.moveTo(x - 7, y + 5); g.lineTo(x, y - 6); g.lineTo(x + 7, y + 5); g.moveTo(x, y - 6); g.lineTo(x + 2, y + 3); g.lineWidth = 1.1; g.strokeStyle = 'rgba(58,44,32,.75)'; g.stroke(); } else if (h[o] > 3 && s(world.forest, x * k, y * k) > 0.6 && r() < 0.62) { g.beginPath(); g.moveTo(x, y - 5); g.lineTo(x + 3, y + 2.5); g.lineTo(x - 3, y + 2.5); g.closePath(); g.fillStyle = 'rgba(52,78,48,.8)'; g.fill(); } }
+    for (let j = 14; j < M; j += 13) for (let i = 14; i < M; i += 13) { const x = i + (r() - 0.5) * 9, y = j + (r() - 0.5) * 9, o = (y | 0) * M + (x | 0); if (h[o] > 48 && r() < 0.3) { g.beginPath(); g.moveTo(x - 7, y + 5); g.lineTo(x, y - 6); g.lineTo(x + 7, y + 5); g.moveTo(x, y - 6); g.lineTo(x + 2, y + 3); g.lineWidth = 1.1; g.strokeStyle = 'rgba(58,44,32,.75)'; g.stroke(); } else if (h[o] > 1.5 && s(world.moor, x * k, y * k) > 0.5 && r() < 0.75) { g.beginPath(); g.moveTo(x - 5, y + 2); g.lineTo(x + 5, y + 2); for (const a of [-2.5, 0, 2.5]) { g.moveTo(x + a, y + 1); g.lineTo(x + a * 1.3, y - 4); } g.lineWidth = 1; g.strokeStyle = 'rgba(48,58,62,.8)'; g.stroke(); } else if (h[o] > 2 && s(world.dry, x * k, y * k) > 0.6 && r() < 0.4) { g.beginPath(); for (const a of [-3, 0, 3]) { g.moveTo(x, y + 3); g.lineTo(x + a, y - 3); } g.lineWidth = 0.9; g.strokeStyle = 'rgba(122,74,28,.75)'; g.stroke(); } else if (h[o] > 3 && s(world.forest, x * k, y * k) > 0.6 && r() < 0.62) { g.beginPath(); g.moveTo(x, y - 5); g.lineTo(x + 3, y + 2.5); g.lineTo(x - 3, y + 2.5); g.closePath(); g.fillStyle = 'rgba(52,78,48,.8)'; g.fill(); } }
     g.strokeStyle = 'rgba(60,70,70,.13)'; g.lineWidth = 1; for (let i = 1; i < 8; i++) { g.beginPath(); g.moveTo(i * M / 8, 15); g.lineTo(i * M / 8, M - 15); g.moveTo(15, i * M / 8); g.lineTo(M - 15, i * M / 8); g.stroke(); }
     for (let i = 0; i < 32; i++) { g.fillStyle = i & 1 ? '#3a2c20' : '#e9dcb8'; const l = (M - 20) / 32; for (const [x, y, w, q] of [[10 + i * l, 8, l, 5], [10 + i * l, M - 13, l, 5], [8, 10 + i * l, 5, l], [M - 13, 10 + i * l, 5, l]]) g.fillRect(x, y, w, q); }
     g.strokeStyle = '#3a2c20'; g.lineWidth = 1.2; g.strokeRect(8, 8, M - 16, M - 16);

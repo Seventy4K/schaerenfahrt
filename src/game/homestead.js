@@ -174,5 +174,5 @@ export class Homestead {
     if (this.home) at(this.home, () => ink(() => { for (const [x, y] of [[-10, 0], [0, -10], [10, 0], [7, 0], [7, 9], [-7, 9], [-7, 0]]) g.lineTo(x, y); }, '#b3261e'));
   }
   save() { const h = this.home; return { h: h && [h.x, h.z, h.heading, h.site], found: this.sites.map(s => s.found), rested: Math.round(this.rested) }; }
-  load(s) { if (!s) return; s.found?.forEach((f, i) => { if (this.sites[i]) this.sites[i].found = f; }); this.rested = s.rested || 0; if (s.h && checkSpot(this.ctx.world, { x: s.h[0], z: s.h[1], heading: s.h[2] }).ok) this.settle(...s.h); }
+  load(s) { if (!s) return; s.found?.forEach((f, i) => { if (this.sites[i]) this.sites[i].found = f; }); this.rested = s.rested || 0; const k = s.h && checkSpot(this.ctx.world, { x: s.h[0], z: s.h[1], heading: s.h[2] }); if (k && (k.ok || k.boggy)) this.settle(...s.h); } // ein Haus von früher bleibt auch im neuen Moor stehen
 }
