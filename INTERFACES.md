@@ -193,3 +193,11 @@ Neue Spielstandfelder sind optional, fehlende bekommen einen Startwert. `SAVE` i
 `Takt` rechnet ohne Grafik: `start(wind, at?)`, `press('T'|'S')`, `update(dt)`, `trim(boat, dt)` liefert den Anteil Rumpfwiderstand, der wegfällt; `Shanty.update` schreibt ihn nach `boat.ease` (eine Zeile in `boat.js`). `phase`: still, lied (mitmachen), traegt (läuft allein). `zug` 0..1: Segel von Hand länger im Fenster von ±5° um `tel.best`. Lieder stehen als Achtel in `takt.json` (T Trommel, S0 bis S12 Gesang in Halbtönen, 32 Schritte je Strophe). Ab 22° Krängung lässt die Hilfe nach und ist bei 36° null.
 Tasten im Boot: Q Trommel, E Gesang, Schot auf linker und rechter Maustaste sowie KeyZ (Y) und KeyX.
 Koop: Tat `takt` = [0 Trommel, 1 Gesang, 2 nur Stand; Halbton; Lied; Stelle in s; Stärke 0..1]. Boote bis 70 m singen als Chor; ein Mitfahrer mit `mode === 'gast'` in 9 m Nähe treibt das Boot des Steuermanns an.
+
+
+## Körperphysik – core/rigid.js, core/cloth.js, game/ragdoll.js, data/physics.json
+`Rigid` (starre Körper, Gelenke mit Anschlag, Boden, Wände, Wasser) und `Cloth` (Stoffgitter) laufen ohne Grafik. `ragdoll.js` verbindet sie mit den Figuren:
+`new Ragdoll(ctx, root, BAU.<bau>(modell), {vel, dir, side, kick, density, loose})`, danach `step(dt, movers)` statt der Animation; `free()` stellt die Gelenke zurück. Neuer Gegner mit eigenem Körperbau: Knochenliste in `BAU` ergänzen und `this.bau` setzen, sonst gilt 'mensch' (braucht pelvis, chest, head, arms, legs).
+`e.corpse(dt)` in enemies.js ist der gemeinsame Todesfall (bleibt liegen, versinkt, `e.gone`). `this.lastBlow` merkt sich den letzten Schlag. Tjalvar behält seinen eigenen Untergang.
+`Impact`: Federn für Hüfte, Brust, Kopf. `imp.hit(richtung, blickrichtung, wucht, seite)`; seite = -1..1, Schwungrichtung des Hiebs. Rein sichtbar, Steuerung, Trefferzeiten und Schaden hängen nie davon ab.
+`Cape` ersetzt die alte Umhangrechnung, `cloth.reset()` nach Ortswechseln (Sprünge über 1,6 m erkennt es selbst). Jeder Rechner simuliert Körper und Stoff für sich, im Koop reist nichts davon mit.

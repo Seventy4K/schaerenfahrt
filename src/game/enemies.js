@@ -5,6 +5,7 @@ import { Foe, attackPhase, sweepHit, wrapAngle } from '../core/combat.js';
 import { clamp, lerp, smooth } from '../core/noise.js';
 import { bake, ball, cyl, ik2 } from './player.js';
 import { assignFoes } from '../core/foes.js';
+import { BAU, Impact, Ragdoll, SINK, crowd, movers, stay } from './ragdoll.js'; import phys from '../data/physics.json';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, AI = data.ai, W0 = data.enemies.wurzling;
 const damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt), rnd = (a, b) => a + Math.random() * (b - a);
 const UP = 0.42, FO = 0.44, TH = 0.38, SN = 0.38, ANK = 0.07, HIP = 0.74;
@@ -69,7 +70,7 @@ const _a = V(), _b = V(), _t = V(), _p = V(), _q = new THREE.Quaternion(), _q2 =
 export class Wurzling {
   constructor(mgr, x, z, i, D = W0) {
     this.mgr = mgr; this.ctx = mgr.ctx; this.d = D; this.name = D.name; this.id = i; this.home = { x, z }; this.pos = V(x, mgr.ground(x, z), z); this.vel = V(); this.heading = Math.random() * TAU; this.foe = new Foe(D); this.scale = 0.94 + (i * 7 % 5) * 0.035;
-    this.state = 'wandern'; this.st = 0; this.wait = Math.random() * 3; this.goal = { x, z }; this.dead = false; this.notice = 0; this.phase = Math.random(); this.orbit = i % 2 ? 1 : -1; this.attack = null; this.pause = 1; this.combatT = -99; this.hitT = -9; this.flinchT = -9; this.recoilT = -9; this.speed = 0; this.o = new Float32Array(IDLE); this.tmp = new Float32Array(NP); this.w = { run: 0, stalk: 0, atk: 0, limp: 0, alert: 0 }; this.gy = [0, 0]; this.ps = 0; this.barKey = ''; this.seed = i * 1.37; this.model = null; this.vis = false; this.debris = [R.rinde2, R.holz, R.rinde]; this.barY = 2.0;
+    this.state = 'wandern'; this.st = 0; this.wait = Math.random() * 3; this.goal = { x, z }; this.dead = false; this.notice = 0; this.phase = Math.random(); this.orbit = i % 2 ? 1 : -1; this.attack = null; this.pause = 1; this.combatT = -99; this.hitT = -9; this.flinchT = -9; this.recoilT = -9; this.speed = 0; this.o = new Float32Array(IDLE); this.tmp = new Float32Array(NP); this.w = { run: 0, stalk: 0, atk: 0, limp: 0, alert: 0 }; this.gy = [0, 0]; this.ps = 0; this.barKey = ''; this.seed = i * 1.37; this.model = null; this.vis = false; this.debris = [R.rinde2, R.holz, R.rinde]; this.barY = 2.0; this.bau = 'mensch'; this.imp = new Impact();
   }
   get hp() { return this.foe.hp; } get maxHp() { return this.d.hp; } get aware() { return !['wandern', 'heimkehr', 'tot'].includes(this.state) && this.state !== 'bemerkt'; }
   get attacking() { return this.state === 'anlauf' || this.state === 'angriff'; }
@@ -97,6 +98,7 @@ export class Wurzling {
     const p = _p.set(this.pos.x - dir.x * 0.25, this.pos.y + 1.05, this.pos.z - dir.z * 0.25), big = r.kind !== 'treffer', top = _b.set(this.pos.x, this.pos.y + 2.05, this.pos.z);
     fx?.splinters(p, { n: big ? 15 : 8, color: this.debris[0], color2: this.debris[1], dir }); if (!this.dry) fx?.leaves(p, big ? 7 : 3); if (!hit.by) { fx?.hitstop(r.killed ? 120 : big ? 95 : 62); fx?.shake(r.killed ? 0.55 : big ? 0.45 : 0.25); } this.sfx('treffer', { pitch: big ? 0.8 : 1, big: big || r.killed || r.broke, weapon: hit.weapon, tier: hit.tier });
     if (r.kind === 'hinterhalt') fx?.text('Hinterhalt!', top, { color: '#c9e08a', size: 1.1 }); else if (r.kind === 'konter' && (hit.bonus || 1) > 1) fx?.text('Konter!', top, { color: '#ffd873' });
+    const heft = (hit.damage || 0) / 24; this.imp.hit(dir, this.heading, clamp(0.55 + heft * 0.45, 0.6, 1.6) * (big ? phys.impact.big : 1), hit.side || 0); this.lastBlow = { dir, side: hit.side || 0, kick: clamp(0.75 + heft * 0.25, 0.8, 1.35) * (big ? phys.ragdoll.kickBig : phys.ragdoll.kick) };
     if (this.far) { this.mgr.net.hit(this, hit); return r; } // der Besitzer entscheidet, was daraus wird
     if (hit.by) { this.T = hit.by; this.lockT = t + 4; }
     this.vel.x += dir.x * (big ? 3 : 2); this.vel.z += dir.z * (big ? 3 : 2);
@@ -105,7 +107,14 @@ export class Wurzling {
     if (!this.aware) this.set('verfolgen'); this.mgr.alarm(this); return r;
   }
   stagger() { this.attack = null; this.foe.stagger(this.mgr.t); this.set('taumeln'); this.sfx('taumeln'); this.combatT = this.mgr.t; }
-  die(dir) { const fx = this.ctx.fx, P = this.pos; this.dead = true; this.ctx.loot?.drop(this.type, this.d.tier || 1, P.x, P.z, { sure: this.d.tier === 4 }); this.attack = null; this.set('tot'); this.sfx('zerfall'); for (let i = 0; i < 4; i++) { fx?.splinters(_a.set(P.x, P.y + 0.4 + i * 0.35, P.z), { n: 11, color: this.debris[2], color2: this.debris[i % 2], size: 1.7, speed: 3.1, dir }); if (!this.dry) fx?.leaves(_a, 6); } fx?.dust(_a.set(P.x, P.y + 0.3, P.z), 12, { size: 0.4, color: [0.42, 0.36, 0.26] }); if (this.model) this.model.bar.visible = false; }
+  die(dir) { const fx = this.ctx.fx, P = this.pos; this.dead = true; this.ctx.loot?.drop(this.type, this.d.tier || 1, P.x, P.z, { sure: this.d.tier === 4 }); this.attack = null; this.set('tot'); this.sfx('zerfall'); fx?.splinters(_a.set(P.x, P.y + 1.1, P.z), { n: 14, color: this.debris[2], color2: this.debris[0], size: 1.4, speed: 3.4, dir }); if (!this.dry) fx?.leaves(_a, 8); if (this.model) this.model.bar.visible = false; }
+  // Der Besiegte fällt als Körper mit Gewicht, bleibt liegen und versinkt später im Boden
+  corpse(dt) {
+    const m = this.model, c = this.ctx; this.st += dt; if (!m) return; if (this.gone) return this.show(false);
+    if (!this.rag) { const L = this.mgr.list.filter(e => e.rag && !e.rag.sinking).sort((a, b) => b.st - a.st); if (L.length >= crowd(c)) L[0].rag.sinking = 1e-3; const b = this.lastBlow || {}; this.rag = new Ragdoll(c, m.root, BAU[this.bau](m), { vel: this.vel, dir: b.dir, side: b.side, kick: b.kick, topple: this.bau === 'wolf' ? 4.5 : 0, at: this.barY * this.scale * 0.55, density: this.bau === 'fels' ? 2.6 : 0.8, water: c.player?._water ? (x, z) => c.player._water(x, z) : null }); m.mat.emissive.setRGB(0, 0, 0); }
+    if (this.st > stay(c) && !this.rag.sinking) this.rag.sinking = 1e-3; this.rag.step(dt, movers(c)); const k = clamp(1 - this.st / 0.9, 0, 1); m.eye.color.multiplyScalar(Math.exp(-4 * dt)); if (m.halo) { m.halo.material.opacity = 0.3 * k; m.halo.visible = k > 0; } if (m.seed) m.seed.visible = false; if (m.stone) m.stone.visible = false;
+    if (this.rag.sinking > SINK) { this.gone = true; this.rag = null; this.show(false); }
+  }
 
   walkable(x, z) { const w = this.ctx.world; if (!w?.heightAt) return true; if (w.heightAt(x, z) < -0.5) return false; const n = w.normalAt?.(x, z); return !n || n[1] > 0.62; }
   // Stamm, Fels oder Mauer an dieser Stelle?
@@ -167,7 +176,7 @@ export class Wurzling {
   }
 
   parried(r) { // true: taumelt
-    const hx = -Math.sin(this.heading), hz = -Math.cos(this.heading), k = this.attack; this.vel.x -= hx * 3; this.vel.z -= hz * 3; if (r.foeStagger || this.foe.addPosture(r.foePosture, this.mgr.t)) { this.stagger(); return true; }
+    const hx = -Math.sin(this.heading), hz = -Math.cos(this.heading), k = this.attack; this.vel.x -= hx * 3; this.vel.z -= hz * 3; this.imp.hit({ x: -hx, z: -hz }, this.heading, r.result === 'perfekt' ? 1.5 : 0.9, -0.6); if (r.foeStagger || this.foe.addPosture(r.foePosture, this.mgr.t)) { this.stagger(); return true; }
     this.recoilT = this.mgr.t; if (k) { const A = k.a; k.t = A.startup + A.active + A.recovery * 0.25; k.done = true; } return false;
   }
   // Koop: Gegner eines Mitspielers. Lage und Angriff kommen von dort, Treffer auf die eigene Figur werden hier geprüft, damit Parieren ohne Verzögerung klappt.
@@ -184,14 +193,15 @@ export class Wurzling {
 
   animate(dt) {
     const m = this.model, o = this.o, T = this.tmp, w = this.w, t = this.mgr.t + this.seed, P = this.pos, sp = this.speed, mt = this.mgr.t; if (!m) return;
-    if (this.dead) { this.st += dt; const k = clamp(this.st / 0.28, 0, 1); m.root.scale.set(this.scale * (1 + k * 0.15), this.scale * (1 - k * 0.92), this.scale * (1 + k * 0.15)); m.halo.visible = false; if (k >= 1) this.show(false); return; }
+    if (this.dead) return this.corpse(dt);
     const to = (k, v, r) => w[k] = damp(w[k], v, r, dt), stag = this.foe.staggered(mt); to('run', smooth(1.4, 3.8, sp), 9); to('stalk', this.state === 'umkreisen' || this.state === 'anlauf' ? 1 : 0, 7); to('atk', this.state === 'angriff' ? 1 : 0, this.state === 'angriff' ? 18 : 9); to('limp', stag ? 1 : 0, 13); to('alert', this.state === 'bemerkt' ? 1 : 0, 12);
     const br = Math.sin(t * 1.9), L = 0.7 + 0.36 * sp, duty = Math.min(0.64, 0.72 / L); this.phase = (this.phase + sp / L * dt) % 1; const mv = clamp(sp / 0.9, 0, 1), sw = Math.sin((this.phase - duty / 2) * TAU + Math.PI / 2);
     o.set(IDLE); mix(o, STALK, w.stalk); mix(o, RUN, w.run); o[6] += br * 0.03; o[12] += br * 0.015; o[15] += br * 0.015; o[8] += Math.sin(t * 0.8) * 0.04 + sw * 0.07 * mv; o[10] += Math.sin(t * 0.53) * 0.25 * (1 - w.stalk) * (1 - w.run); o[7] += sw * -0.18 * mv; o[4] += sw * 0.1 * mv; o[13] += sw * 0.22 * mv; o[16] -= sw * 0.22 * mv; o[1] -= Math.cos((this.phase - duty / 2) * 2 * TAU) * 0.022 * mv;
     if (w.alert > 0.01) mix(o, ALERT, w.alert);
     if (w.atk > 0.01) { if (this.attack && this.state === 'angriff') { const [p, u] = attackPhase(this.attack.a, this.attack.t); this.ak = p === 'startup' ? u : p === 'active' ? 1 + u : p === 'recovery' ? 2 + u : 3; this.aid = this.attack.a.id; } sample(T, KEYS[this.aid] || KEYS.leicht, this.ak ?? 3); if (this.attack && this.ak < 1) { const q = this.ak * this.ak * 0.014; T[11] += Math.sin(t * 47) * q; T[14] += Math.sin(t * 43) * q; T[8] += Math.sin(t * 39) * q; } mix(o, T, w.atk); }
-    { const g = mt - this.recoilT; if (g < 0.6) mix(o, RECOIL, g < 0.06 ? g / 0.06 : 1 - smooth(0.25, 0.6, g)); } { const g = mt - this.flinchT; if (g < 0.35) mix(o, FLINCH, g < 0.05 ? g / 0.05 : 1 - smooth(0.12, 0.35, g)); }
+    { const g = mt - this.recoilT; if (g < 0.6) mix(o, RECOIL, g < 0.06 ? g / 0.06 : 1 - smooth(0.25, 0.6, g)); } { const g = mt - this.flinchT; if (g < 0.35) mix(o, FLINCH, 0.45 * (g < 0.05 ? g / 0.05 : 1 - smooth(0.12, 0.35, g))); }
     if (w.limp > 0.01) { T.set(LIMP); const s = mt - (this.foe.staggerUntil - this.d.stagger); mix(T, RECOIL, 1 - smooth(0.12, 0.45, s)); T[8] += Math.sin(t * 3.4) * 0.12; T[5] += Math.sin(t * 3.4 + 1) * 0.05; T[10] += Math.sin(t * 2.6) * 0.3; mix(o, T, w.limp); }
+    this.imp.step(dt); this.imp.pose(o);
     m.root.position.copy(P); m.root.rotation.y = this.heading; const cs = Math.cos(this.heading), sn = Math.sin(this.heading), lx = sp > 0.05 ? (this.vel.x * cs - this.vel.z * sn) / sp : 0, lz = sp > 0.05 ? (this.vel.x * sn + this.vel.z * cs) / sp : -1, near = this.cd < 40; let low = 0; const F = this.F ||= [{}, {}], sc = this.scale;
     for (let i = 0; i < 2; i++) { const s = i ? -1 : 1, f = (this.phase + i * 0.5) % 1, S = L * duty / sc; let off, up = 0; if (f < duty) off = 0.5 - f / duty; else { const u = (f - duty) / (1 - duty); off = -0.5 + u * u * (3 - 2 * u); up = Math.sin(Math.PI * u) * (0.1 + 0.08 * w.run) * mv; } const q = F[i], st = (w.atk + w.stalk * 0.6) * 0.1; q.x = s * (0.19 + 0.05 * w.atk) + lx * off * S * mv; q.z = 0.02 + lz * off * S * mv + s * st * (1 - mv); if (near) { const X = q.x * sc, Z = q.z * sc; this.gy[i] = damp(this.gy[i], clamp((this.mgr.ground(P.x + X * cs + Z * sn, P.z - X * sn + Z * cs) - P.y) / sc, -0.35, 0.35), 25, dt); } low = Math.min(low, this.gy[i]); q.y = this.gy[i] + ANK + up; q.r = up * -2; }
     m.pelvis.position.set(o[0], o[1] + low * 0.9, o[2]); m.pelvis.quaternion.setFromEuler(_e.set(o[3], o[4], o[5])); m.chest.quaternion.setFromEuler(_e.set(o[6], o[7], o[8])); m.head.quaternion.setFromEuler(_e.set(o[9], o[10], 0)); _q.copy(m.pelvis.quaternion).invert();
@@ -269,7 +279,7 @@ export class Enemies {
     if ((this.scan -= dt) > 0) return; this.scan = 0.1; let near = null, nd = AI.spawnRange;
     for (const s of this.spawns) if (!s.live && !s.dead && !this.net?.claimed(s.i)) { const d = Math.hypot(s.x - P.x, s.z - P.z); if (d < nd) { nd = d; near = s; } }
     if (near) { const e = this.make(near.x, near.z, near.i, near.type); e.src = near; e.nid = near.i; near.live = true; this.list.push(e); }
-    for (let i = this.list.length - 1; i >= 0; i--) { const e = this.list[i], d = Math.hypot(e.pos.x - P.x, e.pos.z - P.z); if (e.dead && e.src) e.src.dead = true; if ((e.dead && e.st > 4) || d > AI.despawnRange) { e.free(); if (e.src) e.src.live = false; this.list.splice(i, 1); } }
+    for (let i = this.list.length - 1; i >= 0; i--) { const e = this.list[i], d = Math.hypot(e.pos.x - P.x, e.pos.z - P.z); if (e.dead && e.src) e.src.dead = true; if ((e.dead && (e.gone || e.st > (e.rag ? 30 : 4))) || d > AI.despawnRange) { e.free(); if (e.src) e.src.live = false; this.list.splice(i, 1); } }
   }
   target(e) { // nächster Spieler; wer zuschlägt, zieht den Gegner kurz auf sich
     const me = this.ctx.player, all = this.net?.figures(); if (!all?.length) return e.T = me; const ok = T => T.mode === 'land' || T.mode === 'schwimmen', D = T => Math.hypot(T.pos.x - e.pos.x, T.pos.z - e.pos.z);

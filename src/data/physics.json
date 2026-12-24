@@ -1,0 +1,6 @@
+{
+  "_hinweis": "Körperphysik. substeps je 1/60 s. tone = Muskelspannung beim Zusammensacken (1/s), kick = Stoß in m/s bezogen auf die ganze Masse.",
+  "ragdoll": { "gravity": 14, "substeps": 10, "friction": 0.75, "bounce": 0.12, "tone": [9, 2.2], "toneTime": 0.45, "kick": 1.25, "kickBig": 1.9, "lift": 0.28, "maxSpeed": 14, "sleep": 0.12, "stay": 11, "stayLow": 6, "sink": 2.4, "max": 7, "maxLow": 3 },
+  "impact": { "chest": [16, 0.34], "hip": [19, 0.5], "head": [24, 0.3], "power": 7.2, "big": 1.7, "limit": 0.75 },
+  "cloth": { "substeps": 7, "substepsLow": 4, "gravity": 17, "air": 0.95, "damping": 0.8, "wind": 0.5, "bend": 0.12, "slack": 1.16, "whip": 6 }
+}

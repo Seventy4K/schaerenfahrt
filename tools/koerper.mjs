@@ -1,0 +1,20 @@
+// Körperphysik prüfen: node tools/koerper.mjs <ordner> [art,...]   Bildfolgen der Todesstürze, dazu Messwerte (Eindringen, Gelenkfehler, Ruhezeit, Rechenzeit)
+import { execFileSync } from 'node:child_process'; import { createRequire } from 'node:module'; import path from 'node:path'; import fs from 'node:fs';
+const root = path.resolve(import.meta.dirname, '..'), out = path.resolve(process.argv[2] || '/tmp/koerper'), want = process.argv[3]?.split(','); fs.mkdirSync(out, { recursive: true });
+const { chromium } = createRequire('/opt/node22/lib/node_modules/')('playwright'), js = path.join(out, 'scene.js'); execFileSync(path.join(root, 'node_modules/.bin/esbuild'), [path.join(root, 'test/combat.scene.js'), '--bundle', '--format=iife', '--log-level=error', '--outfile=' + js]);
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'] }), p = await b.newPage(); p.on('pageerror', e => { console.log('FEHLER', e.stack || e.message); process.exitCode = 1; }); p.on('console', m => m.type() === 'error' && !/404/.test(m.text()) && console.log(m.text().slice(0, 400)));
+await p.setContent('<!doctype html><body></body>'); await p.addScriptTag({ path: js });
+for (const type of ['wurzling', 'dornspucker', 'klippenkrabbe', 'fahlwolf', 'felsling', 'urwurz', 'spieler', 'hang', 'wasser', 'treffer']) {
+  if (want && !want.includes(type)) continue;
+  const r = await p.evaluate(type => {
+    const r = [], hang = type === 'hang', sea = type === 'wasser', ich = type === 'spieler', art = ['hang', 'wasser', 'spieler', 'treffer'].includes(type) ? 'wurzling' : type, D = { klippenkrabbe: 4.6, fahlwolf: 4.6, felsling: 6.4, urwurz: 7.5 }[art] || 5, g = hang ? (x, z) => -z * -0.55 + Math.sin(x) * 0.1 : sea ? () => -2 : () => 0;
+    setup(330, 300, { spawns: [{ x: 0, z: -2, type: art }], ground: g, sea: sea ? 0 : -99 }); run(0.1); const e = ctx.enemies.list[0], P = ctx.player; e.think = () => {}; e.heading = Math.PI; run(0.5);
+    if (type === 'treffer') { for (const [n, d, s] of [['vorn', { x: 0, z: -1 }, 0], ['von links', { x: 1, z: 0 }, 0.6], ['Hieb quer', { x: 0, z: -1 }, 1]]) for (let i = 0; i < 6; i++) { if (!i) { e.foe.hp = 60; e.flinchT = -9; e.takeHit({ damage: 24, posture: 1, dir: d, side: s, by: null }); } run(i ? 0.09 : 0.15); view(0.9, D, 1.2, 0.95, e.pos); r.push(shot(n + ' ' + i)); } return { img: sheet(r, 6) }; }
+    let R; const t0 = [0, 0.12, 0.25, 0.4, 0.55, 0.75, 1, 1.4, 2, 3, 5, 9]; if (ich) { P.damage(400, { from: { x: 0.3, z: -1 }, class: 'schwer', knock: 1.5 }); } else e.takeHit({ damage: 999, posture: 1, dir: { x: 0.25, z: hang ? 1 : -0.97 }, side: 0.9 }); if (sea) e.pos.y = -0.6;
+    const m = { tief: 0, gelenk: 0, tempo: 0, ruhe: null, ms: 0 }, c = ich ? P.pos.clone() : e.pos.clone(); let t = 0, n = 0; const J = new THREE.Vector3(), K = new THREE.Vector3(), Q = new THREE.Quaternion();
+    for (const T of t0) { while (t < T - 1e-6) { ctx.fx.stopUntil = 0; const a = performance.now(); step(); m.ms += performance.now() - a; n++; t += 1 / 60; R = (ich ? P : e).rag?.R; if (R) { for (const b of R.B) { m.tempo = Math.max(m.tempo, Math.hypot(...b.v)); for (const q of b.pts) { J.fromArray(q).applyQuaternion(Q.fromArray(b.q)).add(K.fromArray(b.p)); if (t > 0.4) m.tief = Math.max(m.tief, g(J.x, J.z) - J.y); } } for (const j of R.J) { J.fromArray(j.ra).applyQuaternion(Q.fromArray(j.a.q)).add(K.fromArray(j.a.p)); const x = J.clone(); J.fromArray(j.rb).applyQuaternion(Q.fromArray(j.b.q)).add(K.fromArray(j.b.p)); if (t > 0.1) m.gelenk = Math.max(m.gelenk, x.distanceTo(J)); } if (R.asleep && !m.ruhe) m.ruhe = +t.toFixed(1); } }
+      const f = R ? { x: R.B[0].p[0], y: R.B[0].p[1] - 0.7, z: R.B[0].p[2] } : c; view(0.95, D, 1.7, 0.6, f); r.push(shot(T + ' s')); }
+    m.ms /= n; for (const k of ['tief', 'gelenk', 'tempo', 'ms']) m[k] = +m[k].toFixed(3); return { img: sheet(r, 6), m };
+  }, type); fs.writeFileSync(`${out}/${type}.png`, Buffer.from(r.img.split(',')[1], 'base64')); console.log(type, JSON.stringify(r.m || 'ok'));
+}
+await b.close();

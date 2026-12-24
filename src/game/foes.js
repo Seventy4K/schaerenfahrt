@@ -62,11 +62,11 @@ class Beast extends Wurzling {
   }
   animate(dt) {
     const m = this.model, w = this.pw, mt = this.mgr.t, sp = this.speed; if (!m) return;
-    if (this.dead) { this.st += dt; const k = clamp(this.st / 0.3, 0, 1); m.root.scale.set(this.scale * (1 + k * 0.2), this.scale * (1 - k * 0.92), this.scale * (1 + k * 0.2)); m.halo.visible = false; if (k >= 1) this.show(false); return; }
+    if (this.dead) return this.corpse(dt);
     const stag = this.foe.staggered(mt), on = this.state === 'angriff' && this.attack; if (on) { const [p, u] = attackPhase(this.attack.a, this.attack.t); this.ak = p === 'startup' ? u : p === 'active' ? 1 + u : p === 'recovery' ? 2 + u : 3; this.aid = this.attack.a.id; }
     const to = (k, v, r) => w[k] = damp(w[k], v, r, dt); to('atk', on ? 1 : 0, on ? 20 : 8); to('limp', stag ? 1 : 0, 12); to('alert', this.state === 'bemerkt' ? 1 : 0, 12); to('go', clamp(sp / 1.2, 0, 1), 10); to('low', ['umkreisen', 'anlauf'].includes(this.state) ? 1 : 0, 6);
-    const flinch = 1 - clamp((mt - Math.max(this.flinchT, this.recoilT)) / 0.4, 0, 1), cs = Math.cos(this.heading), sn = Math.sin(this.heading), lx = sp > 0.05 ? (this.vel.x * cs - this.vel.z * sn) / sp : 0, lz = sp > 0.05 ? (this.vel.x * sn + this.vel.z * cs) / sp : -1;
-    m.root.position.set(this.pos.x, this.pos.y + this.lift, this.pos.z); m.root.rotation.y = this.heading; this.rig(dt, { m, w, sp, lx, lz, flinch, t: mt + this.seed, near: this.cd < 45 });
+    const flinch = 0.5 - 0.5 * clamp((mt - Math.max(this.flinchT, this.recoilT)) / 0.4, 0, 1), cs = Math.cos(this.heading), sn = Math.sin(this.heading), lx = sp > 0.05 ? (this.vel.x * cs - this.vel.z * sn) / sp : 0, lz = sp > 0.05 ? (this.vel.x * sn + this.vel.z * cs) / sp : -1;
+    m.root.position.set(this.pos.x, this.pos.y + this.lift, this.pos.z); m.root.rotation.y = this.heading; this.rig(dt, { m, w, sp, lx, lz, flinch, t: mt + this.seed, near: this.cd < 45 }); this.imp.step(dt); this.imp.joints(null, m.chest || m.body, m.head); // Stoß eines Treffers
     const A = on ? this.attack.a : null, red = A?.class === 'unblockbar' && this.ak < 2 ? smooth(0, 0.3, this.ak) * (0.75 + 0.25 * Math.sin(mt * 26)) : 0, hot = A && this.ak < 1 ? smooth(0, 0.6, this.ak) : 0, fl = clamp(1 - (mt - this.hitT) / 0.13, 0, 1), dim = stag ? 0.35 : this.aware ? 1 : 0.7, c = this.eyeC;
     m.eye.color.setRGB(lerp(c.r, 1.4, Math.max(red, hot * 0.4)) * dim * (1 + hot * 0.4), lerp(c.g, 0.07, red) * dim * (1 + hot * 0.3), lerp(c.b, 0.04, red) * dim); m.mat.emissive.setRGB(red * 0.14 + fl * 0.17, red * 0.01 + fl * 0.13, fl * 0.09); m.halo.material.color.copy(m.eye.color); m.halo.material.opacity = (0.28 + hot * 0.35 + red * 0.35) * dim; const hs = (this.haloS || 0.5) * (1 + hot * 0.6 + red * 1.4); m.halo.scale.set(hs, hs * 0.6, 1);
     this.drawBar();
@@ -96,7 +96,7 @@ function krabbeGeo() {
   return KG = { body: bake(body, 0.09), eyes: bake(eyes, 0), thigh: bake(limbG(KL[0], 0.085, 0.06, K.rot), 0.1), shin: bake(limbG(KL[1], 0.06, 0.008, (x, y) => y < -0.36 ? K.dunkel : K.schale), 0.1), arm: bake(limbG(0.4, 0.09, 0.08, K.rot), 0.1), palm: both(palm), claw: both(claw) };
 }
 class Klippenkrabbe extends Beast {
-  constructor(mgr, x, z, i) { super(mgr, x, z, i, D.klippenkrabbe); this.scale = 1.02 + (i % 4) * 0.05; this.debris = [K.schale, K.horn, K.rot]; this.dry = true; this.barY = 1.15; this.haloS = 0.45; }
+  constructor(mgr, x, z, i) { super(mgr, x, z, i, D.klippenkrabbe); this.scale = 1.02 + (i % 4) * 0.05; this.debris = [K.schale, K.horn, K.rot]; this.dry = true; this.barY = 1.15; this.haloS = 0.45; this.bau = 'krabbe'; this.imp.soft = 0.4; }
   build() {
     const G = krabbeGeo(), M = this.start(G, 0xffd23a), m = this.model; m.body = grp(m.root, 0, 0.56, 0); M(m.body, 'body'); M(m.body, 'eyes', m.eye); m.halo.position.set(0, 0.46, -0.56); m.body.add(m.halo);
     m.legs = []; for (const s of [1, -1]) for (let i = 0; i < 3; i++) { const up = grp(m.body, s * 0.6, -0.04, -0.1 + i * 0.27), low = grp(up, 0, -KL[0], 0); M(up, 'thigh'); M(low, 'shin'); m.legs.push({ up, low, s, i }); }
@@ -130,7 +130,7 @@ function wolfGeo() {
     thigh: bake([[root([[0, 0.05, 0], [0, -0.12, 0.02], [0, -FL[0], 0]], [0.12, 0.088, 0.05], 6, 0.08), F.fell]], 0.1), shin: bake([[root([[0, 0, 0], [0, -0.18, 0.015], [0, -FL[1] + 0.03, 0]], [0.05, 0.036, 0.034], 5, 0.08), (x, y) => y < -0.2 ? F.dunkel : F.fell2], [ball(0.06, 1), F.dunkel, [0, -FL[1] + 0.035, -0.03], [0, 0, 0], [0.85, 0.6, 1.3]]], 0.08) };
 }
 class Fahlwolf extends Beast {
-  constructor(mgr, x, z, i) { super(mgr, x, z, i, D.fahlwolf); this.scale = 1.12 + (i % 3) * 0.06; this.debris = [F.fell, F.bauch, F.fell2]; this.dry = true; this.barY = 1.2; this.haloS = 0.36; }
+  constructor(mgr, x, z, i) { super(mgr, x, z, i, D.fahlwolf); this.scale = 1.12 + (i % 3) * 0.06; this.debris = [F.fell, F.bauch, F.fell2]; this.dry = true; this.barY = 1.2; this.haloS = 0.36; this.bau = 'wolf'; this.imp.soft = 0.8; }
   build() {
     const G = wolfGeo(), M = this.start(G, 0x7fe6ff), m = this.model; m.hip = grp(m.root, 0, 0.66, 0.36); M(m.hip, 'hip'); m.chest = grp(m.root, 0, 0.7, -0.26); M(m.chest, 'chest'); m.head = grp(m.chest, 0, 0.2, -0.3); M(m.head, 'head'); M(m.head, 'eyes', m.eye); m.jaw = grp(m.head, 0, -0.055, -0.08); M(m.jaw, 'jaw'); m.tail = grp(m.hip, 0, 0.1, 0.28); M(m.tail, 'tail'); m.halo.position.set(0, 0.065, -0.17); m.head.add(m.halo);
     m.legs = [[1, 0], [-1, 0], [1, 1], [-1, 1]].map(([s, h]) => { const up = grp(h ? m.hip : m.chest, s * 0.13, -0.06, h ? 0.06 : 0.0), low = grp(up, 0, -FL[0], 0); M(up, 'thigh'); M(low, 'shin'); return { up, low, s, h }; });
@@ -171,7 +171,7 @@ function felsGeo() {
     arm: bake([R3(0.2, 6, st, [0, -0.12, 0], [1, 1.3, 1]), R3(0.17, 7, dk, [0, -0.42, 0], [1, 1.25, 1])], 0.08), fore: bake([R3(0.22, 10, dk, [0, -0.18, 0], [1, 1.35, 1]), R3(0.31, 11, st, [0, -0.55, 0], [1, 1, 1.05], 2), R3(0.13, 13, dk, [0.12, -0.72, -0.14]), R3(0.13, 14, dk, [-0.1, -0.74, -0.15])], 0.08), thigh: bake([R3(0.21, 15, dk, [0, -0.18, 0], [1, 1.3, 1])], 0.08), shin: bake([R3(0.21, 16, st, [0, -0.16, 0], [1, 1.2, 1]), [rock(0.26, 17, 1), dk, [0, -0.38, -0.06], [0, 0, 0], [1, 0.5, 1.25]]], 0.08), brocken: bake([R3(0.34, 18, dk, [0, 0, 0])], 0.08) };
 }
 class Felsling extends Beast {
-  constructor(mgr, x, z, i) { super(mgr, x, z, i, D.felsling); this.scale = 1.08 + (i % 3) * 0.06; this.debris = [G0.stein, G0.stein2, G0.dunkel]; this.dry = true; this.barY = 2.45; this.haloS = 0.6; this.throwAt = 1.5; this.step = 0; }
+  constructor(mgr, x, z, i) { super(mgr, x, z, i, D.felsling); this.scale = 1.08 + (i % 3) * 0.06; this.debris = [G0.stein, G0.stein2, G0.dunkel]; this.dry = true; this.barY = 2.45; this.haloS = 0.6; this.bau = 'fels'; this.imp.soft = 0.4; this.throwAt = 1.5; this.step = 0; }
   build() {
     const G = felsGeo(), M = this.start(G, G0.glut), m = this.model; m.hip = grp(m.root, 0, 0.86, 0); M(m.hip, 'hip'); m.chest = grp(m.hip, 0, 0.18, 0); M(m.chest, 'chest'); M(m.chest, 'crack', m.eye); m.head = grp(m.chest, 0, 0.82, -0.36); M(m.head, 'head'); M(m.head, 'eyes', m.eye); m.halo.position.set(0, 0.07, -0.3); m.head.add(m.halo);
     m.arms = [1, -1].map(s => { const up = grp(m.chest, s * 0.72, 0.62, 0), low = grp(up, 0, -GA[0], 0); M(up, 'arm'); M(low, 'fore'); return { up, low, s }; }); m.legs = [1, -1].map(s => { const up = grp(m.hip, s * 0.27, -0.06, 0), low = grp(up, 0, -GLg[0], 0); M(up, 'thigh'); M(low, 'shin'); return { up, low, s }; }); m.stone = M(m.arms[0].low, 'brocken'); m.stone.position.set(0, -0.95, -0.1); m.stone.visible = false;
@@ -196,7 +196,7 @@ class Felsling extends Beast {
 // ---------- Urwurz: seltener, riesiger Wurzling mit Wurzelring ----------
 KEYS.wurzelring = KEYS.schwer;
 class Urwurz extends Wurzling {
-  constructor(mgr, x, z, i) { super(mgr, x, z, i, D.urwurz); this.scale = this.d.scale; }
+  constructor(mgr, x, z, i) { super(mgr, x, z, i, D.urwurz); this.scale = this.d.scale; this.imp.soft = 0.5; }
   build() { super.build(); const m = this.model; m.mat.color.set(0x9aa3a8); const moss = new THREE.MeshStandardMaterial({ color: 0x8e3b2c, roughness: 1, flatShading: true }); for (const [x, y, z, s] of [[0.25, 0.55, 0.02, 0.17], [-0.24, 0.56, 0.03, 0.19], [0, 0.58, 0.14, 0.2]]) { const o = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 1), moss); o.position.set(x, y, z); o.scale.y = 0.6; o.castShadow = true; m.chest.add(o); } for (const s of [1, -1]) { const o = new THREE.Mesh(root([[s * 0.1, 0.2, 0], [s * 0.34, 0.36, 0.05], [s * 0.42, 0.62, -0.04], [s * 0.32, 0.84, -0.1]], [0.055, 0.045, 0.03, 0.004], 6), moss); o.castShadow = true; m.head.add(o); } }
   land(A, knock) { return land(this, A, knock); }
   rest() { this.attack = null; this.set('umkreisen'); this.pause = rnd(...AI.attackPause); if (this.ring) this.ring.visible = false; }

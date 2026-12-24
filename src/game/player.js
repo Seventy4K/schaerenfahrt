@@ -9,7 +9,7 @@ import { Trail } from './fx.js';
 import { weaponStats } from '../core/gear.js'; import { TRAIL, swingKeys } from './weapons.js';
 import { NP, basisQuat, pose, blend } from './rigmath.js'; import { stride, footPath, bodyGait, leapPose, steadyLong } from './gait.js';
 import { design as figur, hueterKopf, hueterFell, hueterSchild } from './figuren.js';
-import { evadeSpec, evadeSpeed, rollSpin, rollPose, groundRoll, stepPose, stepFoot } from './evade.js'; import { Inertia } from './inertia.js'; import { sampleCurve } from './rigmath.js';
+import { evadeSpec, evadeSpeed, rollSpin, rollPose, groundRoll, stepPose, stepFoot } from './evade.js'; import { Inertia } from './inertia.js'; import { sampleCurve } from './rigmath.js'; import { BAU, Cape, Impact, Ragdoll } from './ragdoll.js';
 export { basisQuat, pose, blend };
 const C = data.player, R = C.response, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 const damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt);
@@ -164,13 +164,14 @@ export class Player {
     this._reset(); this.camera = ctx.camera;
   }
   _reset() { this.deck = this.ride = null; this.leaning = this.bailing = false;
+    this.imp = new Impact(0.8); this.lastBlow = null; if (this.rag) this._rise();
     this.vel.set(0, 0, 0); this.grounded = true; this.airT = 0; this.atk = null; this.roll = null; this.combo = 0; this.comboT = -9; this.buf = null; this.regenAt = 0; this.heal = 0; this.hurtT = -9; this.guardT = -9; this.parryT = -9; this.eatT = -9; this.deadT = -9; this.knock = 0; this.climb = null;
     this.jumpBuf = -9; this.stepSide = [false, false]; this.smoothY = 0; this.exhausted = false; this.def.guard.reset(); this.def.posture.value = 0; this.def.chain.clear(); this.def.brokenUntil = -99; this.sliding = false; this.wasHeld = false; this.gear(true);
   }
   get wp() { return this.ctx.loot?.weapon || weaponStats('axt', 1); } // Waffe in der Hand (core/gear.js)
   // Design wechseln (z. B. wenn der Gastgeber den Platz vergibt); Zustand und Haltung bleiben
   setLook(look) {
-    if (look === this.look) return; const old = this.m, par = old.root.parent; this.look = look; this.m = buildWanderer(look); const m = this.m;
+    if (look === this.look) return; if (this.rag) this._rise(); const old = this.m, par = old.root.parent; this.look = look; this.m = buildWanderer(look); const m = this.m;
     m.root.position.copy(old.root.position); m.root.quaternion.copy(old.root.quaternion); m.root.visible = old.root.visible; par?.add(m.root); old.root.removeFromParent();
     for (const g of [old.root, old.axe, old.shield]) { g.removeFromParent(); g.traverse(o => { o.geometry?.dispose(); for (const x of [].concat(o.material || [])) { x.map?.dispose(); x.dispose(); } }); }
     if (this.stowed && par) this._stow(par); else { const h = this.inHand; this.inHand = undefined; this.gear(h); }
@@ -215,6 +216,7 @@ export class Player {
         default: fx?.hitstop(80); fx?.shake(0.6); this._sfx('verletzt'); if (r.tooEarly) fx?.text('Zu früh', top, { color: '#b9b2a4', size: 0.85 }); push = 4;
       }
       if (r.result === 'treffer' || r.result === 'bruch') { this.hurtT = t; this.atk = null; this.roll = null; this.buf = null; }
+      { const d = { x: -dx / l, z: -dz / l }, k = { ausgewichen: 0, perfekt: 0.35, pariert: 0.5, block: 0.65, bruch: 1.5 }[r.result] ?? 1.15; if (k) this.imp.hit(d, this.heading, k * (opts.knock ?? 1), opts.side || 0); this.lastBlow = { dir: d, kick: 1.1 * (opts.knock ?? 1) }; }
       push *= opts.knock ?? 1; this.vel.x -= dx / l * push; this.vel.z -= dz / l * push; this.knock = Math.min(0.25, push * 0.06);
       this.hp -= r.damage; if (r.stamina < 0) this.spend(-r.stamina); else this.stamina = Math.min(this.maxStamina, this.stamina + r.stamina);
     }
@@ -319,7 +321,7 @@ export class Player {
     if (p1 > 0 && p0 < 1) {
       for (const e of c.enemies?.list || []) {
         if (e.dead || k.hit.has(e) || Math.abs(e.pos.y - this.pos.y) > 1.9 || !sweepHit(this.pos.x, this.pos.z, this.heading, A.arcs[k.i], p0, p1, A.range, e.pos.x, e.pos.z, 0.45)) continue;
-        k.hit.add(e); const bonus = this.def.chain.bonus(this.t); this.def.chain.clear(); e.takeHit({ damage: A.damage * A.combo[k.i], posture: A.posture * A.combo[k.i], ambush: A.ambush, bonus, weapon: A.kind, tier: A.tier, from: this.pos, dir: { x: hx, z: hz } });
+        k.hit.add(e); const bonus = this.def.chain.bonus(this.t); this.def.chain.clear(); e.takeHit({ damage: A.damage * A.combo[k.i], posture: A.posture * A.combo[k.i], ambush: A.ambush, bonus, weapon: A.kind, tier: A.tier, from: this.pos, dir: { x: hx, z: hz }, side: clamp((A.arcs[k.i][1] - A.arcs[k.i][0]) / 140, -1, 1) });
       }
       if (A.chop && !k.tree && p1 >= 0.45 && !k.hit.size && c.terrain?.hitTree) {
         k.tree = true; const r = c.terrain.hitTree(this.pos.x, this.pos.z, hx, hz, A.range, A.chop); if (r) { const p = _a.set(r.x, r.y ?? this.pos.y + 1, r.z); if (Math.abs(p.y - this.pos.y) < 0.3) p.y = this.pos.y + 1; c.fx?.splinters(p, { n: r.felled ? 16 : 8, color2: 0xe0c08a }); c.fx?.hitstop(r.felled ? 90 : 60); c.fx?.shake(r.felled ? 0.4 : 0.22); this._sfx('hack'); if (r.felled) { this.wood += C.woodPerTree; this._sfx('baum'); c.fx?.text(`+${C.woodPerTree} Holz`, _b.set(this.pos.x, this.pos.y + 2.1, this.pos.z), { color: '#e6c58c', size: 0.9 }); } else c.fx?.leaves(_b.set(p.x, p.y + 1.6, p.z), 4); }
@@ -331,6 +333,7 @@ export class Player {
 
   // -------------------------------------------------------------- Animation
   _animate(dt) {
+    if (this.rag) { if (this.mode === 'tot') return this._fallen(dt); this._rise(); this.gear(this.mode === 'land'); }
     const m = this.m, o = this.o, W = this.w, t = this.t, T = this.tmp, sp = this.speed || 0, swim = this.mode === 'schwimmen', boot = this.mode === 'boot' || this.mode === 'gast', dead = this.mode === 'tot', air = !this.grounded && !swim && !boot && !dead;
     const to = (k, v, r) => W[k] = damp(W[k], v, r, dt); to('move', clamp(sp / 1.2, 0, 1), 14); to('run', smooth(1, 4.4, sp), 12); to('sprint', smooth(5, 7.4, sp) * (this.sprinting ? 1 : 0.5), 9); W.air = air ? 1 : 0; W.block = this.def.guard.up ? 1 : 0; W.swim = swim ? 1 : 0; W.atk = this.atk ? 1 : 0; const step = this.roll?.step, ru = this.roll ? clamp(this.roll.t / evadeSpec(this.roll).time, 0, 1) : 1; W.roll = this.roll && !step ? 1 : 0; W.step = step ? 1 : 0; W.broken = this.def.broken(t) ? 1 : 0; to('dead', dead ? 1 : 0, 5); to('eat', t - this.eatT < 0.75 ? 1 : 0, 12); to('leg', 0, 1);
     W.tuck = damp(W.tuck || 0, W.roll, 22, dt); W.sail = damp(W.sail || 0, W.air, 12, dt); this._transition(dead, boot, step);
@@ -351,7 +354,7 @@ export class Player {
     if (W.block > 0.01) { T.set(BLOCK); const g = clamp(1 - (t - this.guardT) / 0.28, 0, 1); blend(T, GUARDHIT, g * g * (3 - 2 * g)); T[1] += (o[1] - REST[1]) * 0.6; blend(o, T, W.block); }
     { const g = t - this.parryT; if (g < 0.42) blend(o, PARRY, smooth(0, 0.05, g) * (1 - smooth(0.16, 0.42, g))); }
     if (this.atk || W.atk > 0.01) { if (this.atk) { const [p, u] = attackPhase(this.wp, this.atk.t); this.akT = p === 'startup' ? u : p === 'active' ? 1 + u : p === 'recovery' ? 2 + u : 3; this.akI = this.atk.i; } this.durs ||= [0, 0, 0]; this.durs[0] = this.wp.startup; this.durs[1] = this.wp.active; this.durs[2] = this.wp.recovery; sampleCurve(T, swingKeys(this.wp, this.akI || 0, SWINGS), this.akT ?? 3, this.durs); blend(o, T, W.atk); }
-    { const g = t - this.hurtT; if (g < 0.4 && !dead) blend(o, HURT, smooth(0, 0.08, g) * (1 - smooth(0.12, 0.4, g))); }
+    { const g = t - this.hurtT; if (g < 0.4 && !dead) blend(o, HURT, 0.55 * smooth(0, 0.08, g) * (1 - smooth(0.12, 0.4, g))); }
     if (W.broken > 0.01) { T.set(BROKEN); T[8] += Math.sin(t * 5) * 0.06; T[1] += Math.sin(t * 4) * 0.015; blend(o, T, W.broken); }
     if (W.eat > 0.01) { const k = W.eat; for (let i = 0; i < 3; i++) o[11 + i] += (EAT[i] + (i === 1 ? Math.sin(t * 16) * 0.015 : 0) - o[11 + i]) * k; o[9] -= 0.1 * k; }
     if (W.roll > 0.01) rollPose(o, ru, W.roll);
@@ -364,6 +367,7 @@ export class Player {
       if (W.rowing > 0.01) { const q = this.tmp2 ||= new Float32Array(NP); q.set(ROW); const a = (this.ctx.time ?? t) * 4 * (row < 0 ? -1 : 1), s = Math.sin(a), k = Math.cos(a); q[6] += 0.06 + s * 0.28; q[3] += s * 0.1; q[13] += 0.13 + s * 0.16; q[20] += 0.13 + s * 0.16; q[12] += k * 0.05; q[19] += k * 0.05; blend(T, q, W.rowing); } o.set(T); { const k = 1 - W.rowing; o[4] -= 0.4 * k; o[7] -= 0.35 * k; o[10] += 0.6 * k; for (const i of [25, 28]) { const x = o[i], z = o[i + 2], a = 0.4 * k; o[i] = x * Math.cos(a) + z * Math.sin(a); o[i + 2] = z * Math.cos(a) - x * Math.sin(a); } } o[0] -= 0.27 * (1 - W.rowing); o[2] -= 0.24 * (1 - W.rowing) + 1.3 * W.rowing; o[1] += 0.12 * Math.sin(Math.PI * clamp(W.rowing, 0, 1)); }
     if (W.dead > 0.001) { const g = clamp((t - this.deadT) / 0.75, 0, 1); T.set(BROKEN); T[1] = 0.55; blend(T, DEAD, g * g); blend(o, T, clamp((t - this.deadT) / 0.18, 0, 1)); }
     this.dipV += (-this.dip * 190 - this.dipV * 19) * dt; this.dip += this.dipV * dt; if (onG) o[1] += clamp(this.dip, -0.3, 0.05);
+    this.imp.step(dt); if (!boot) this.imp.pose(o); // Treffer schwingen im Körper nach
     // Knochen setzen
     if (!boot) { m.root.position.set(this.pos.x, this.pos.y + this.smoothY, this.pos.z); m.root.rotation.set(0, this.heading, 0); }
     const spin = this.roll && !step ? rollSpin(ru) : 0; m.spin.position.set(0, 0, 0); m.spin.rotation.x = 0;
@@ -396,8 +400,9 @@ export class Player {
     // Umhang und Zopf
     const fwd = -(vx * -sn + vz * -cs), wind = this.ctx.wind?.speed ?? 5, pitchC = o[3] + o[6]; let goal = 0.06 + clamp(-fwd * 0.075, -0.05, 0.44) + clamp(-this.vel.y * 0.07, 0, 1.2) * W.sail - pitchC * (swim || dead ? 0.15 : 0.85) * (1 - W.roll) + (boot ? 0.25 : 0);
     if (this.atk) goal += 0.12; if (this.roll) goal = step ? 0.16 : 0.1; this.capeV += ((goal - this.capeA) * 85 - this.capeV * 13) * dt; this.capeA = clamp(this.capeA + this.capeV * dt, -0.05, 1.9); this.sideA = damp(this.sideA, clamp((this.turn || 0) * 0.05, -0.35, 0.35) - (step ? this.sdx * 0.8 : 0), step ? 18 : 8, dt);
-    this._cape(clamp(sp / 7.6, 0, 1), wind, back, boot || (dead && t - this.deadT > 0.55)); m.braid.rotation.set(clamp(-(this.capeA * 0.45) - o[9] * 0.7 * (1 - W.roll) + 0.05, -1, 0.1), 0, this.sideA * -0.8);
+    this._cape(dt, boot ? this.pos.y + o[1] - 0.14 : null); m.braid.rotation.set(clamp(-(this.capeA * 0.45) - o[9] * 0.7 * (1 - W.roll) + 0.05, -1, 0.1), 0, this.sideA * -0.8);
     if (this.trail.mesh.visible || this.atk) { const on = !!this.atk && this.akT > 0.9 && this.akT < 2.12; if (on) { m.root.updateMatrixWorld(true); const [i, e] = TRAIL[this.wp.kind]; _a.fromArray(i).applyMatrix4(m.axe.matrixWorld); _b.fromArray(e).applyMatrix4(m.axe.matrixWorld); } this.trail.update(dt, on, _a, _b); }
+    if (dead && t - this.deadT < 1) { const b = this.lastBlow || {}; this.rag = new Ragdoll(this.ctx, m.root, BAU.mensch(m), { vel: this.vel, dir: b.dir, kick: b.kick, density: 0.95, loose: this.inHand ? [m.axe, m.shield] : [], water: (x, z) => this._water(x, z) }); }
   }
   // Wechsel der Bewegung: je schneller die Eingabe wirken muss, desto kürzer klingt der alte Schwung nach
   _transition(dead, boot, step) {
@@ -415,16 +420,13 @@ export class Player {
     this.ctx.shanty?.pose(this, o, row);
   }
   _step(s) { const P = this.pos, c = this.ctx, g = this.surf ?? -9; let surface = P.y < 1.1 ? 'sand' : 'gras'; if (g - P.y > 0.05) surface = 'wasser'; else if (c.world?.heightAt && P.y - c.world.heightAt(P.x, P.z) > 0.15) surface = 'holz'; else if (c.world?.riverAt?.(P.x, P.z) > 0.75) surface = 'wasser'; this._sfx('schritt', { surface, vol: this.sprinting ? 1 : 0.65 }); if (surface === 'wasser') c.fx?.splash(_a.set(P.x, Math.max(P.y, g) + 0.05, P.z), 5, 0.6); else if (this.sprinting && surface !== 'holz') c.fx?.dust(P, 2, { a: 0.2, size: 0.15 }); }
-  _cape(k, wind, back, flat) {
-    const m = this.m, A = m.cape.geometry.attributes.position, W = m.CW, H = m.CH, t = this.t, amp = 0.012 + 0.03 * k + clamp(wind, 0, 15) * 0.0016, f = 3 + k * 7, seg = 0.96 / (H - 1); let y = 0.4, z = 0.15;
-    for (let j = 0; j < H; j++) {
-      const v = j / (H - 1), tuck = this.w.tuck || 0, a = -Math.max(0, v - 0.4) * 2.9 * tuck + this.capeA * (0.55 + 0.6 * v) + Math.sin(t * f - j * 0.85) * amp * 2.2 * v; if (j) { y -= Math.cos(a) * seg; z += Math.sin(a) * seg; }
-      const min = y > 0.05 ? 0.165 : 0.2 + Math.min(1, -(y - 0.05) / 0.4) * (0.075 + Math.max(0, back) * 1.05); if (!flat && z < min + m.dick) z = lerp(min + m.dick, z, y > 0.05 ? 0 : tuck); if (flat && y < -0.16) { y = -0.16; }
-      const w = (0.23 + 0.12 * v) * (1 - 0.1 * k * v), curl = 0.17 * (1 - v * 0.62);
-      for (let i = 0; i < W; i++) { const u = i / (W - 1) * 2 - 1, fold = (i % 2 ? 1 : -1) * 0.013 * (0.3 + v); A.setXYZ(j * W + i, u * w + this.sideA * v * v * 0.5, y + 0.02 * (1 - u * u) * (1 - v), z - curl * u * u + fold + Math.sin(t * f * 0.8 - j * 0.8 + u * 2.3) * amp * v * 1.3); }
-    }
-    A.needsUpdate = true;
+  // Umhang als Stoff (ragdoll.js): Fahrtwind, Wetter und der eigene Körper bewegen ihn
+  _cape(dt, seat = null) {
+    const m = this.m, c = this.ctx, C = c.camera?.position; if (this.cloth?.m !== m) this.cloth = new Cape(m); if (!m.root.visible || (C && C.distanceToSquared(this.pos) > 2500)) return this.cloth.reset(); this.cloth.step(dt, c, (x, z) => this._ground(x, z), seat);
   }
+  // Tod: Körper, Waffe und Schild fallen nach Physik
+  _fallen(dt) { const r = this.rag, p = r.pos; r.step(dt); if (!this.ages) { this.pos.x = p[0]; this.pos.z = p[2]; } const m = this.m; m.flapF.rotation.x = damp(m.flapF.rotation.x, 0.08, 7, dt); m.flapB.rotation.x = damp(m.flapB.rotation.x, 0, 7, dt); this.trail.update(dt, false, _a, _b); this._cape(dt); }
+  _rise() { this.rag.free(); this.rag = null; this.inHand = undefined; this.inertia?.reset(); this.cloth?.reset(); }
 
   // -------------------------------------------------------------- Kamera
   updateCamera(dt) {
