@@ -1,6 +1,7 @@
 :root{color-scheme:dark;--ink:#f3ead6;--deep:#10262d;--red:#b8392b;--gold:#e6b45a;--teal:#6fb7b4}
 *{box-sizing:border-box;min-width:0}html,body{height:100%;margin:0;overflow:hidden;background:#10262d;color:var(--ink);font:16px/1.45 "Segoe UI",system-ui,sans-serif}
 [hidden]{display:none!important}
+html,body,section,aside{touch-action:pan-x pan-y}html.gezoomt :is(body,section,aside,#tc,#tc button,#yardDrag),html.gezoomt{touch-action:auto!important}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
 #hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 3px #000a}
 #hud p,#toasts p{margin:0}
