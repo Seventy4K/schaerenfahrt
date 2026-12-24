@@ -391,8 +391,8 @@ export class Player {
   _boatHands(o, row) {
     const bv = this.ctx.boatView, m = this.m, sp = bv?.seat?.position; if (!sp) return; m.root.updateMatrixWorld(true); _m4b.copy(m.chest.matrix).premultiply(m.pelvis.matrix).invert();
     const put = (i, w) => { _t.sub(sp).applyMatrix4(_m4b); o[i] += (_t.x - o[i]) * w; o[i + 1] += (_t.y - o[i + 1]) * w; o[i + 2] += (_t.z - o[i + 2]) * w; };
-    if (bv.rudder && row < 0.99) { bv.rudder.updateMatrix(); _t.set(0.03, 0.66, -0.9).applyMatrix4(bv.rudder.matrix); _t.sub(sp).applyMatrix4(_m4b); _t.x = Math.max(_t.x, 0.16); _t.z = Math.min(_t.z, 0.3); for (let k = 0; k < 3; k++) o[11 + k] += (_t.getComponent(k) - o[11 + k]) * (1 - row); }
-    if (bv.oars && row > 0.01) for (const { o: g, s } of bv.oars) { g.updateMatrix(); _t.set(-s * 0.78, 0, 0).applyMatrix4(g.matrix); put(s > 0 ? 11 : 18, row); }
+    if (bv.rudder && row < 0.99) { bv.rudder.updateMatrix(); _t.copy(bv.tiller).applyMatrix4(bv.rudder.matrix); _t.sub(sp).applyMatrix4(_m4b); _t.x = Math.max(_t.x, 0.16); _t.z = Math.min(_t.z, 0.3); for (let k = 0; k < 3; k++) o[11 + k] += (_t.getComponent(k) - o[11 + k]) * (1 - row); }
+    if (bv.oars && row > 0.01) for (const { o: g, s, grip } of bv.oars) { g.updateMatrix(); _t.set(-s * grip, 0, 0).applyMatrix4(g.matrix); put(s > 0 ? 11 : 18, row); }
   }
   _step(s) { const P = this.pos, c = this.ctx, g = this.surf ?? -9; let surface = P.y < 1.1 ? 'sand' : 'gras'; if (g - P.y > 0.05) surface = 'wasser'; else if (c.world?.heightAt && P.y - c.world.heightAt(P.x, P.z) > 0.15) surface = 'holz'; else if (c.world?.riverAt?.(P.x, P.z) > 0.75) surface = 'wasser'; this._sfx('schritt', { surface, vol: this.sprinting ? 1 : 0.65 }); if (surface === 'wasser') c.fx?.splash(_a.set(P.x, Math.max(P.y, g) + 0.05, P.z), 5, 0.6); else if (this.sprinting && surface !== 'holz') c.fx?.dust(P, 2, { a: 0.2, size: 0.15 }); }
   _cape(k, wind, back, flat) {
@@ -411,7 +411,7 @@ export class Player {
     const cam = this.ctx.camera, K = this.cam; if (!cam) return; const boot = this.mode === 'boot', swim = this.mode === 'schwimmen', P = this.pos;
     const bp = boot && this.ctx.boat?.pos, py = boot ? (bp ? bp[1] : P.y) + 1.5 : P.y + (swim ? 1.75 : 1.55); _a.set(bp ? bp[0] : P.x, py, bp ? bp[2] : P.z);
     if (!K.init || K.p.distanceToSquared(_a) > 400) { K.p.copy(_a); K.d = this.dist; K.init = true; K.m = boot ? 1 : 0; } const kh = boot ? 14 : 22; K.p.x = damp(K.p.x, _a.x, kh, dt); K.p.z = damp(K.p.z, _a.z, kh, dt); K.p.y = damp(K.p.y, _a.y, boot ? 4 : 11, dt); K.m = damp(K.m, boot ? 1 : 0, 3, dt);
-    const hx = -Math.sin(this.yaw), hz = -Math.cos(this.yaw), rx = -hz, rz = hx, sh = 0.7 * (1 - K.m) * clamp(this.dist / 4, 0.7, 1.1), sx = K.p.x + rx * sh, sz = K.p.z + rz * sh, sy = K.p.y, want = lerp(this.dist, 11 + (this.dist - 3.9) * 1.6, K.m), N = 12;
+    const hx = -Math.sin(this.yaw), hz = -Math.cos(this.yaw), rx = -hz, rz = hx, sh = 0.7 * (1 - K.m) * clamp(this.dist / 4, 0.7, 1.1), sx = K.p.x + rx * sh, sz = K.p.z + rz * sh, sy = K.p.y, want = lerp(this.dist, (this.ctx.boat?.d?.look.view ?? 11) + (this.dist - 3.9) * 1.6, K.m), N = 12;
     // Hang hinter der Figur: die Kamera steigt darüber (bis 50°), erst wenn das nicht reicht, rückt sie heran
     let el = -this.pitch; for (let i = 1; i <= N; i++) { const d = want * i / N; el = Math.max(el, Math.atan((this._ground(sx - hx * d, sz - hz * d) + 0.35 - sy) / d)); }
     el = Math.min(el, Math.max(0.87, -this.pitch));

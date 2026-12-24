@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Wandelsturm as Core } from '../core/wandelsturm.js';
 import data from '../data/storm.json';
 import { clamp, hash2, lerp, smooth } from '../core/noise.js';
+import { berth } from './shipyard.js';
 const TAU = Math.PI * 2, $ = id => document.getElementById(id);
 
 // Umriss um die Mittellinie: s läuft 0..1 einmal herum, R ist der Abstand. Lokal: x quer über den Ring (nach außen), z in Zugrichtung
@@ -77,12 +78,12 @@ export class Wandel {
     if (d <= data.killAt) return this.kill(); if ((this.tickT += dt) < data.tick) return; this.tickT = 0; const k = this.core.damageAt(d), boat = p.mode === 'boot'; p.damage(k, { silent: d > 150, storm: true }); c.fx?.shake?.(0.12 + 0.3 * this.near); if (p.mode === 'tot') this.lost(boat);
   }
   kill() { const p = this.ctx.player, boat = p.mode === 'boot'; this.ctx.fx?.shake?.(1); p.damage(1e4, { silent: true, storm: true }); if (p.mode === 'tot') this.lost(boat); }
-  lost(boat) { const c = this.ctx, s = c.world.boatSpot; c.toast('Der Wandelsturm hat dich verschlungen.', 5); if (boat) { c.abandon?.(); c.boat.place(s.x, s.z, s.heading); c.boat.moored = { ...s }; } }
+  lost(boat) { const c = this.ctx, s = berth(c.world, c.boat.d); c.toast('Der Wandelsturm hat dich verschlungen.', 5); if (boat) { c.abandon?.(); c.boat.place(s.x, s.z, s.heading); c.boat.moored = { ...s }; } }
   rescueBoat(t) { // verlassene Boote gehen nie verloren, die Strömung trägt sie vor dem Sturm her nach innen
     const c = this.ctx, b = c.boat; if (b.crew || c.player.mode === 'boot' || this.core.distance(b.pos[0], b.pos[2], t) > data.boatRescue) return; const x0 = b.pos[0], z0 = b.pos[2], a0 = Math.atan2(z0, x0), R = c.world.core;
     for (let r = R - 60; r > 80; r -= 12) for (let i = 0; i < 40; i++) { const a = a0 + (i & 1 ? 1 : -1) * (i >> 1) * 0.05, x = Math.cos(a) * r, z = Math.sin(a) * r; let ok = true; for (let k = 0; ok && k < 8; k++) { const u = x + Math.cos(k * 0.785) * 4, v = z + Math.sin(k * 0.785) * 4; ok = c.terrain.groundAt(u, v) < -1.6 && !c.seaLife?.L.solidNear(u, v, 1); }
       if (ok) { const h = Math.atan2(x, z); b.place(x, z, h); b.moored = { x, z, heading: h }; c.toast('Die Strömung hat dein Boot vor dem Wandelsturm in Sicherheit getragen.', 5); return; } }
-    const s = c.world.boatSpot; b.place(s.x, s.z, s.heading); b.moored = { ...s };
+    const s = berth(c.world, b.d); b.place(s.x, s.z, s.heading); b.moored = { ...s };
   }
   words(d) {
     const c = this.ctx, w = c.world, p = c.player.pos, r = Math.hypot(p.x, p.z), el = $('storm'), lv = d < data.hurtAt ? 2 : d < data.warnAt ? 1 : 0;
