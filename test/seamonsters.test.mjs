@@ -6,7 +6,7 @@ writeFileSync(entry, ['worldgen', 'sealife', 'seamonsters', 'boat', 'ocean', 'fo
 execFileSync(path.join(root, 'node_modules/.bin/esbuild'), [entry, '--bundle', '--format=esm', '--platform=node', '--log-level=error', '--outfile=' + out]); const M = await import(out);
 for (const seed of ['Nebelholm-12', 'test', 'Salzvik-40']) {
   const w = M.generateWorld(seed), L = new M.SeaLayout(w), S = new M.SeaMonsters(L), S2 = new M.SeaMonsters(L), s = w.boatSpot; assert.deepEqual(S.lairs, S2.lairs);
-  for (const o of [...S.lairs, ...S.fields]) assert.ok(Math.hypot(o.x - s.x, o.z - s.z) > 125); for (const f of S.fields) for (const j of f.jelly) assert.ok(w.heightAt(j.hx, j.hz) < -2);
+  for (const o of [...S.lairs, ...S.fields]) assert.ok(Math.hypot(o.x - s.x, o.z - s.z) > 125); for (const f of S.fields) for (const j of f.jelly) assert.ok(w.heightAt(j.hx, j.hz) < -2); { const J = S.fields.flatMap(f => f.jelly); for (const a of J) for (const b of J) if (a !== b) assert.ok(Math.hypot(a.hx - b.hx, a.hz - b.hz) > 20, 'Quallen zu dicht für ein Boot'); }
   const foes = M.assignFoes(w), n = {}; for (const f of foes) { n[f.type] = (n[f.type] || 0) + 1; const d = Math.hypot(f.x - w.start.x, f.z - w.start.z); assert.ok(d > 130, 'Gegner am Start'); if (d < 260) assert.ok(['wurzling', 'dornspucker', 'klippenkrabbe'].includes(f.type)); }
   for (const a of foes) for (const b of foes) if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 38, 'zu eng'); assert.deepEqual(foes, M.assignFoes(w));
   console.log(seed, 'Fangarme', S.lairs.length, 'Quallenfelder', S.fields.length, 'Quallen', S.fields.reduce((a, f) => a + f.jelly.length, 0), JSON.stringify(n)); assert.ok(S.lairs.length >= 2 && S.fields.length >= 3);
@@ -26,6 +26,10 @@ function run(kind, pilot, wind, sea) {
     assert.doesNotThrow(() => JSON.stringify(S.snapshot())); 
   } return res;
 }
+// Rammfisch: nach dem Einrasten bleibt das Ziel stehen und der Stoß kommt react Sekunden später dort an
+{ const S = new M.SeaMonsters({ world: fake, sea: [], solidNear: () => null }), b = { pos: [0, 0, 0], vel: [0, 0, -9], w: [0, 0, 0], tel: { speed: 9 }, heading: () => 0 }, R = M.monsterData.rammfisch; S.wait = S.giantWait = 1e9; S.call('rammfisch', b); let at = -1, aim, near = 1e9, when = 0;
+  for (let t = 0; t < 40 && S.hunter?.state !== 'vorbei'; t += 1 / 60) { b.pos[2] -= (at < 0 ? 9 : 0) / 60; S.update(1 / 60, { boat: b, sailing: at < 0 }); const H = S.hunter; if (at < 0 && H.state === 'fest') { at = t; aim = [...H.aim]; b.vel[2] = 0; S.target = () => b; } if (at >= 0 && H.aim) { assert.deepEqual(H.aim, aim); const d = Math.hypot(H.x - aim[0], H.z - aim[1]); if (d < near) { near = d; when = t - at; } } }
+  console.log('Rammfisch: Zeit vom Einrasten bis zum Stoß', when.toFixed(1), 's'); assert.ok(near < 1 && Math.abs(when - R.react) < 0.3); }
 const T = {}; for (const [wn, wind, sea] of [['ruhig', 6, 0.4], ['Sturm', 13, 1.8]]) for (const kind of ['rammfisch', 'seeschlange', 'fangarme']) for (const pilot of ['gerade', 'weicht']) { let v = 0, h = 0, c = 0, n = 0, d = 0; for (let i = 0; i < N; i++) { const r = run(kind, pilot, wind, sea); v += r.v; h += r.hits; c += r.cap; n += r.tries; d += r.dmg || 0; } T[[wn, kind, pilot]] = [h / n, c / N]; console.log(wn, kind, pilot, `Treffer je Angriff ${(h / n * 100).toFixed(0)} %`, `Kentern je Begegnung ${(c / N * 100).toFixed(0)} %`, `Tempo ${(v / N).toFixed(1)}`, `Schaden ${(d / N).toFixed(0)}`); }
 for (const k of ['rammfisch', 'seeschlange', 'fangarme']) { assert.ok(T[['ruhig', k, 'gerade']][0] > 0.5, k + ' zu harmlos'); assert.ok(T[['ruhig', k, 'weicht']][0] < (k === 'fangarme' ? 0.8 : 0.6) * T[['ruhig', k, 'gerade']][0], k + ' nicht ausweichbar'); assert.equal(T[['ruhig', k, 'gerade']][1], 0, k + ' kentert bei ruhigem Wetter'); }
 // Großtiere mit breiter Welle. pilot: 'gerade' hält Kurs, 'reitet' lenkt vor einen Kamm und bleibt dort, 'gasse' fährt durch die ruhige Lücke
