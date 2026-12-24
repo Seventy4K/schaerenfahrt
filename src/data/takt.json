@@ -5,7 +5,8 @@
   "vorlauf": 4, "aufhoeren": 7, "traegtAb": 0.85, "traegt": 45, "abklingen": 0.05,
   "zug": { "fein": 5, "weit": 9, "auf": 3.5, "ab": 1.6, "minFahrt": 1.2 },
   "boee": { "anstieg": 1.13, "mittel": 14, "zug": 0.5, "dauer": 5, "pause": 14 },
-  "hilfe": { "zug": 0.12, "takt": 0.2, "beides": 0.12, "boee": 0.12, "chor": 0.06, "max": 0.5, "krank": 36 },
+  "tempo": { "rudern": 0.5, "segel": 0.2, "chor": 0.05, "folgt": 1.2 },
+  "hilfe": { "zug": 0.12, "boee": 0.12, "krank": 36 },
   "chor": { "nah": 70, "anBord": 9, "frisch": 6 },
   "lieder": [
     { "name": "Stilles Wasser", "bis": 5.5, "bpm": 88, "grund": 146.8, "strophen": [

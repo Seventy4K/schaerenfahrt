@@ -24,7 +24,7 @@ export class Boat {
     this.stage = 0; this.row = 0; this.sheet = 45; this.autoTrim = true; this.boom = 0; this.rudder = 0; this.steer = 0;
     this.schub = new Schub(); this.crew = true; this.moored = null; this.righting = 0; this.capsized = false; this.time = 0;
     this.water = 0; this.slosh = [0, 0]; this.hike = 0; this.bail = false; this.help = { bail: 0, hike: 0 }; this.swing = 0; this.events = []; // Wasser im Boot (kg), Hinauslehnen 0..1, Ösfass; events: brecher, halse, kentern
-    this.hitWait = 0; this.capSide = 1; this.ease = 0; this.turn = 0; this.risk = 0; // ease: Anteil Widerstand, den Takt und Trimm abnehmen (core/takt.js), turn: geglättete Drehrate, risk: Kurve in Kipprichtung 0..1
+    this.hitWait = 0; this.capSide = 1; this.ease = 0; this.song = 0; this.stroke = 0; this.beat = null; this.turn = 0; this.risk = 0; // aus core/takt.js: ease Anteil Widerstand, den guter Trimm abnimmt, song Tempozuwachs durch das Seelied, beat Schlagfolge des Lieds; stroke: Phase des Riemenschlags, turn: geglättete Drehrate, risk: Kurve in Kipprichtung 0..1
     this.tel = { speed: 0, leeway: 0, heel: 0, pitch: 0, tw: 0, twa: 0, aw: 0, awa: 0, alpha: 0, luff: 0, drive: 0, side: 0, best: 45, grounded: false, water: 0, forces: [] };
     this._s = {}; this._w = {}; this.F = [0, 0, 0]; this.T = [0, 0, 0]; this.setShip(ship);
   }
@@ -73,7 +73,7 @@ export class Boat {
     const up = this.rot([0, 1, 0]), vl = this.unrot(this.vel);
     // pace: Das Boot legt pace-mal so viel Strecke zurück, wie Segel, Kiel und Widerstand rechnen. So bleiben Krängung, Trimm und Drehrate beim höheren Tempo gleich.
     // vel und tel.speed sind echte m/s; vs, vw, u, v und alle Werte in boat.json (hullSpeed, maxSpeed …) sind Rechenfahrt = echte Fahrt / pace
-    const P = d.pace, vs = this.unrot([this.vel[0] / P, this.vel[1], this.vel[2] / P]);
+    const P = d.pace * (1 + this.song), vs = this.unrot([this.vel[0] / P, this.vel[1], this.vel[2] / P]);
     const surf = [0, 0]; // Schub der Wellen: wirkt in echten m/s, sonst würde das schnelle Boot auf jeder Welle davonschießen
     const wet = { n: 0 }, cur = [0, 0, 0]; let near = 0, ship = 0, hit = 0, hitX = 0; // cur: Bahngeschwindigkeit der Wellen am Rumpf
 
@@ -150,8 +150,9 @@ export class Boat {
     }
 
     // --- Rudern ---
+    { const B = this.beat; this.stroke += dt * (B ? B.rate + 2 * clamp(wrap(B.phase - this.stroke), -1, 1) : 4); if (B) B.phase += B.rate * dt; } // im Lied zieht die Crew auf den Schlag
     if (this.row && (inWater > 0.4 || (tel.grounded && (push || this.steer))) && this.crew) {
-      const o = d.oars, lim = clamp(1 - (this.row * u) / o.maxSpeed, 0, 1), pulse = 0.65 + 0.35 * Math.sin(t * 4);
+      const o = d.oars, lim = clamp(1 - (this.row * u) / o.maxSpeed, 0, 1), pulse = 0.65 + 0.35 * Math.sin(this.stroke);
       this.addLocal(0, 0, -this.row * (this.row > 0 ? o.force : o.reverseForce) * (tel.grounded ? (push ? o.push : inWater > 0.4 ? 1 : 0) : 1) * lim * pulse, 0, -0.05, 0);
       this.T[1] += -this.steer * o.turn;
     }
@@ -225,6 +226,10 @@ export class Boat {
     // --- Integration (semi-implizit) ---
     for (let i = 0; i < 3; i++) this.vel[i] += this.F[i] / mass * dt; // Höhe, Wellenschub
     this.vel[0] += (this.F[0] - surf[0] * (1 - d.buoyancy.surf)) / mass * (P - 1) * dt; this.vel[2] += (this.F[2] - surf[1] * (1 - d.buoyancy.surf)) / mass * (P - 1) * dt;
+    if (this.row > 0 && this.song > 0) { // Rudern vor der See: sonst hängt das schnellere Boot auf dem Wellenrücken fest. Im Lied zieht die Crew über den Kamm
+      const f = this.rot([0, 0, -1]), hold = surf[0] * f[0] + surf[1] * f[2], astern = clamp((-wl[2] / (Math.hypot(wl[0], wl[2]) || 1) - 0.8) * 5, 0, 1);
+      if (hold < 0) { const k = -hold * this.song * d.oars.crest * astern / mass * (1 + d.buoyancy.surf * (P - 1)) * dt; this.vel[0] += f[0] * k; this.vel[2] += f[2] * k; }
+    }
     const I = [d.inertia.pitch, d.inertia.yaw, d.inertia.roll], L = [I[0] * w[0], I[1] * w[1], I[2] * w[2]];
     w[0] += (this.T[0] - (w[1] * L[2] - w[2] * L[1])) / I[0] * dt;
     w[1] += (this.T[1] - (w[2] * L[0] - w[0] * L[2])) / I[1] * dt;

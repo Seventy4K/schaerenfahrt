@@ -39,7 +39,7 @@ export class Shanty {
   // ---- je Bild
   update(dt) {
     const c = this.ctx, b = c.boat, T = this.takt, on = this.aboard, helm = on && c.player.mode === 'boot'; if (on && !helm && c.input) this.input(c.input); this.flash.t += dt; this.beatHit += dt; this.sang += dt;
-    if (!on && T.phase !== 'still') T.stop(); if (!on) T.carry = 0; const N = on ? this.near() : []; T.choir = T.phase !== 'still' && N.length ? 1 : 0; T.guest = helm ? Math.max(0, ...N.filter(m => m.fig.mode === 'gast' && m.fig.pos.distanceTo(c.player.pos) < data.chor.anBord).map(m => m.lied.power)) : 0; T.update(dt); this.told = (this.told || 0) + dt; if (on && T.phase === 'traegt' && this.told > 2) this.tell(2); b.ease = helm ? T.trim(b, dt) : (T.zug = 0);
+    if (!on && T.phase !== 'still') T.stop(); if (!on) T.carry = 0; const N = on ? this.near() : []; T.choir = T.phase !== 'still' && N.length ? 1 : 0; T.guest = helm ? Math.max(0, ...N.filter(m => m.fig.mode === 'gast' && m.fig.pos.distanceTo(c.player.pos) < data.chor.anBord).map(m => m.lied.power)) : 0; T.update(dt); this.told = (this.told || 0) + dt; if (on && T.phase === 'traegt' && this.told > 2) this.tell(2); b.ease = helm ? T.trim(b, dt) : (T.zug = 0); b.song = helm ? T.pace(b, dt) : 0; b.beat = helm && T.phase !== 'still' ? T.stroke : null;
     for (const e of T.events.splice(0)) {
       if (e.type === 'traegt') { c.toast('Das Lied trägt! Es läuft jetzt von allein weiter.', 3); if (this.ac) [0, 7, 12].forEach((s, i) => this.voice(T.S.grund * 2 ** (s / 12), 1.6, 0.3, i, null, this.now + i * 0.04)); }
       if (e.type === 'boee') { this.boee = 2.5; const A = c.audio, d = this.ac && A._out({ vol: 1 }, 0.3); if (d) A._n(d, this.now, 1.5, 'bandpass', 420, 1500, 0.7, 0.34, 0.5); }
@@ -47,9 +47,10 @@ export class Shanty {
     this.boee = Math.max(0, (this.boee || 0) - dt); this.sched(); this.feel(dt, helm); this.prop(helm); this.draw(on); this.hint(dt, helm);
   }
   hint(dt, on) { // jeder Hinweis einmal je Sitzung
-    const b = this.ctx.boat, H = this.hints; if (!on || !b.stage || b.tel.speed < 2) return; this.sailT += dt; const say = (k, s) => { if (!H.has(k)) { H.add(k); this.ctx.toast(s, 7); } };
-    if (this.sailT > 12) say('lied', 'Stimm ein Seelied an: Q trommelt, E singt. Im Takt wird das Boot schneller.');
-    if (this.sailT > 60 && b.autoTrim) say('hand', 'Von Hand getrimmt bringt das Lied fast das Doppelte: linke Maus holt die Schot dicht, rechte lässt sie aus.');
+    const b = this.ctx.boat, H = this.hints; const say = (k, s) => { if (!H.has(k)) { H.add(k); this.ctx.toast(s, 7); } }; if (on && b.row > 0 && (this.rowT = (this.rowT || 0) + dt) > 4 && !H.has('lied')) say('lied', 'Ruder im Takt: Q trommelt, E singt. So ruderst du bis zu 50 % schneller.');
+    if (!on || !b.stage || b.tel.speed < 2) return; this.sailT += dt;
+    if (this.sailT > 12) say('lied', 'Stimm ein Seelied an: Q trommelt, E singt. Das macht dich unter Segel bis zu 20 % schneller, beim Rudern sogar 50 %.');
+    if (this.sailT > 60 && b.autoTrim) say('hand', 'Von Hand getrimmt kommt das Boot in Zug und wird noch schneller: linke Maus holt die Schot dicht, rechte lässt sie aus.');
   }
   // Schot und Segel hören: Knarren beim Holen, Flattern beim Killen, leises Summen „im Zug“
   feel(dt, on) {
@@ -100,7 +101,7 @@ export class Shanty {
 
   // ---- Notenbahn
   draw(on) {
-    const el = $('takt'), T = this.takt; if (!el) return; const show = on && (T.phase !== 'still' || T.level > 0.02) && !this.ctx.spy; if (el.hidden === show) el.hidden = !show; const touch = !!this.ctx.input?.touch;
+    const el = $('takt'), T = this.takt, b = this.ctx.boat; if (!el) return; const show = on && (T.phase !== 'still' || T.level > 0.02) && !this.ctx.spy; if (el.hidden === show) el.hidden = !show; const touch = !!this.ctx.input?.touch;
     if (touch) for (const [id, k] of [['trommel', 'T'], ['gesang', 'S']]) { const b = document.querySelector(`[data-b=${id}]`), i = Math.round(T.pos / T.S.step), n = show && T.singing && !T.done.has(i) && Math.abs(T.pos - i * T.S.step) < 0.11 && T.noteAt(i); b?.classList.toggle('dran', !!n && n.k === k); }
     if (!show) return; const c = this.cv ||= el.querySelector('canvas'), g = c.getContext('2d'), s = T.S.step, solo = !T.singing; c.width !== W * 2 && (c.width = W * 2, c.height = H * 2); g.setTransform(2, 0, 0, 2, 0, 0); g.clearRect(0, 0, W, H);
     const y = 34, grad = g.createLinearGradient(0, 0, W, 0); for (const [q, a] of [[0, 0], [0.08, 0.66], [0.85, 0.66], [1, 0]]) grad.addColorStop(q, `rgba(11,26,31,${a})`); g.fillStyle = grad; g.fillRect(0, 2, W, H - 2); g.textAlign = 'center'; g.textBaseline = 'middle';
@@ -116,7 +117,7 @@ export class Shanty {
       if (this.flash.s && this.flash.t < 0.5) { g.fillStyle = this.flash.c; g.globalAlpha = 1 - this.flash.t * 2; g.font = '600 13px "Segoe UI",sans-serif'; g.textAlign = 'right'; g.fillText(this.flash.s.split(' ').pop() === 'dran' ? 'falsch' : this.flash.s.replace('etwas ', ''), RING - 30, y + 2); g.globalAlpha = 1; }
     } else { g.fillStyle = '#ffe39a'; g.font = '600 17px "Segoe UI",sans-serif'; g.fillText(T.phase === 'traegt' ? `Das Lied trägt, noch ${Math.ceil(T.carry)} s` : 'Das Lied verklingt', W / 2, 24); g.fillStyle = '#f3ead6'; g.font = '14px "Segoe UI",sans-serif'; g.fillText(touch ? 'Trommel oder Gesang: weitersingen' : 'Q oder E: weitersingen', W / 2, 47); }
     const x0 = W * 0.16, w = W * 0.68, k = T.power; g.fillStyle = '#0b1a1fc0'; g.fillRect(x0, 70, w, 6); g.fillStyle = k >= data.traegtAb ? '#ffe39a' : '#e6b45a'; g.fillRect(x0, 70, w * k, 6); g.fillStyle = '#f3ead6aa'; g.fillRect(x0 + w * data.traegtAb, 67, 2, 12);
-    const line = `${T.S.name}${T.choir ? ', ihr singt zusammen' : ''}`; g.fillStyle = '#f3ead6'; g.font = '13px "Segoe UI",sans-serif'; g.textAlign = 'center'; g.fillText(line, W / 2, 85);
+    const line = `${T.S.name}${T.choir ? ', ihr singt zusammen' : ''}${b.song > 0.01 ? `, ${Math.round(b.song * 100)} % schneller` : ''}`; g.fillStyle = '#f3ead6'; g.font = '13px "Segoe UI",sans-serif'; g.textAlign = 'center'; g.fillText(line, W / 2, 85);
   }
 }
 function drumMesh() {

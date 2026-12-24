@@ -1,4 +1,4 @@
-// Seelied im Takt und Handtrimm „im Zug“: reine Regeln ohne Grafik und Ton. Ergebnis ist boat.ease, der Anteil Rumpfwiderstand, der wegfällt.
+// Seelied im Takt und Handtrimm „im Zug“: reine Regeln ohne Grafik und Ton. Ergebnis: boat.song (Tempo durch das Lied) und boat.ease (Anteil Rumpfwiderstand, den guter Trimm abnimmt).
 import data from '../data/takt.json';
 import { clamp } from './noise.js';
 export const SONGS = data.lieder.map(l => ({ ...l, step: 30 / l.bpm, verses: l.strophen.map(s => s.trim().split(/\s+/).map(x => x === '.' ? null : x === 'T' ? { k: 'T' } : { k: 'S', semi: +x.slice(1) })) }));
@@ -46,8 +46,14 @@ export class Takt {
     this.zug = clamp(this.zug + (on && d <= Z.fein ? dt / Z.auf : on && d <= Z.weit ? 0 : -dt / Z.ab), 0, 1);
     this.avg = this.avg ? this.avg + (t.tw - this.avg) * Math.min(1, dt / B.mittel) : t.tw; this.gust = Math.max(0, this.gust - dt); this.gustWait = Math.max(0, this.gustWait - dt);
     if (t.tw > this.avg * B.anstieg && !this.gustWait && on) { if (this.zug >= B.zug && d <= Z.weit) { this.gust = B.dauer; this.gustWait = B.pause; this.emit('boee'); } }
-    const H = data.hilfe, p = Math.max(this.power, this.guest); // guest: Takt eines Mitfahrers
-    const calm = clamp((H.krank - Math.abs(t.heel)) / 14, 0, 1); // stark gekrängt schiebt nichts zusätzlich, sonst singt man sich in die Kenterung
-    return calm * Math.min(H.max, this.zug * H.zug + p * H.takt + p * this.zug * H.beides + (this.gust > 0 ? H.boee * Math.min(1, this.gust) : 0) + (this.choir ? H.chor * p : 0));
+    const H = data.hilfe; return this.calm(b) * (this.zug * H.zug + (this.gust > 0 ? H.boee * Math.min(1, this.gust) : 0));
   }
+  calm(b) { return clamp((data.hilfe.krank - Math.abs(b.tel.heel)) / 14, 0, 1); } // stark gekrängt schiebt nichts zusätzlich, sonst singt man sich in die Kenterung
+  // Tempo durch das Lied: Anteil, um den das Boot schneller fährt. Rudern gewinnt am meisten, unter Segel hilft es weniger
+  pace(b, dt) {
+    const V = data.tempo, p = Math.max(this.power, this.guest), goal = b.capsized || !p ? 0 : (b.stage > 0 ? V.segel * this.calm(b) : b.row ? V.rudern : 0) * p + (this.choir && (b.stage > 0 || b.row) ? V.chor * p : 0); // guest: Takt eines Mitfahrers
+    return b.song + (goal - b.song) * (1 - Math.exp(-dt / V.folgt));
+  }
+  // Riemenschlag im Lied: zwei Züge je Takt, jeder beginnt auf einer Zählzeit
+  get stroke() { const T = this.S.step * 4; return { rate: 2 * Math.PI / T, phase: this.pos / T * 2 * Math.PI }; }
 }
