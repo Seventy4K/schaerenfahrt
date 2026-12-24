@@ -25,6 +25,12 @@ assert(w.seed === 'Koopholm-7' && w.tree && w.rune && Math.abs(w.day - 0.45) < 0
 await B.evaluate(() => { __t.ctx.player.yaw = 1; keys.add('KeyW'); }); await wait(1500); await B.evaluate(() => { keys.clear(); __t.input.down.clear(); }); await wait(700);
 const pos = p => p.evaluate(() => __t.ctx.player.pos.toArray()), seen = p => p.evaluate(() => __t.coop.list[0].fig.pos.toArray()), D = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]); const d1 = D(await pos(B), await seen(A)), d2 = D(await pos(A), await seen(B)); console.log('Abweichung', d1, d2); assert(d1 < 0.4 && d2 < 0.4);
 const face = (p, d = 4) => p.evaluate(d => { const c = __t.ctx, m = __t.coop.list[0].fig.pos, q = c.player.pos; c.player.yaw = Math.atan2(-(m.x - q.x), -(m.z - q.z)); }, d); await face(A); await wait(300); await shot(A, '2-A-sieht-B');
+// Ausweichschritt und Rolle von B: A sieht die richtige Bewegung in die richtige Richtung, nichts springt
+for (const [k, step] of [['KeyE', true], ['KeyC', false]]) {
+  await A.evaluate(() => { const f = __t.coop.list[0].fig, u = f._animate.bind(f); window.dodge = []; window.org = u; f._animate = (...a) => { u(...a); if (f.roll) dodge.push([!!f.roll.step, f.roll.t, f.roll.x, f.roll.z, f.pos.x, f.pos.z]); }; });
+  const want = await B.evaluate(k => { __t.ctx.player.stamina = 100; press(k); const r = __t.ctx.player.roll; return r && [!!r.step, r.x, r.z]; }, k); assert(want?.[0] === step, 'B weicht aus'); await wait(1100); const got = await A.evaluate(() => { __t.coop.list[0].fig._animate = org; return dodge; });
+  console.log('Ausweichen', k, 'Bilder bei A', got.length, 'Richtung', want.slice(1), got[1]?.slice(2, 4)); assert(got.length > 2 && got.every(g => g[0] === step) && got[1][2] * want[1] + got[1][3] * want[2] > 0.95); const e = D(await pos(B), await seen(A)); assert(e < 0.4, 'Endlage ' + e);
+}
 // Welt-Taten in beide Richtungen
 await B.evaluate(() => { const c = __t.ctx, o = c.terrain.objs.find(o => o.type === 'birke' && !o.gone); c.terrain.fell(o, 0, 1); window.t2 = o.id; }); const t2 = await B.evaluate(() => window.t2); await until(A, i => __t.ctx.terrain.objs[i].gone, 'Baum von B fehlt auch bei A', 5000, t2);
 await B.evaluate(() => { const c = __t.ctx, p = c.player; p.wood = 4; press('KeyB'); }); await until(A, () => __t.coop.fires.length === 1, 'Feuer von B brennt bei A', 5000);

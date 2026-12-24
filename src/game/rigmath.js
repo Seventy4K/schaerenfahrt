@@ -15,3 +15,17 @@ export function blend(o, b, w) {
   for (const k of [14, 21]) { let d = 0; for (let i = 0; i < 4; i++) d += o[k + i] * b[k + i]; const s = d < 0 ? -1 : 1; let l = 0; for (let i = 0; i < 4; i++) { o[k + i] += (b[k + i] * s - o[k + i]) * w; l += o[k + i] ** 2; } l = 1 / Math.sqrt(l || 1); for (let i = 0; i < 4; i++) o[k + i] *= l; }
   return o;
 }
+// Schlüsselbilder als durchgehende Kurve: kein Anhalten an jedem Bild, kein Überschwingen. keys wie sampleKeys, durs = Dauer von Ausholen, Treffer, Erholung in Sekunden
+const CURVES = new WeakMap(), isQ = i => (i >= 14 && i <= 17) || (i >= 21 && i <= 24);
+function curve(keys, durs) {
+  const real = t => t <= 1 ? t * durs[0] : t <= 2 ? durs[0] + (t - 1) * durs[1] : durs[0] + durs[1] + (t - 2) * durs[2], X = keys.map(k => real(k[0])), Y = keys.map(k => Float32Array.from(k[1])), n = keys.length, M = Y.map(() => new Float32Array(NP));
+  for (let k = 1; k < n; k++) for (const s of [14, 21]) { let d = 0; for (let i = 0; i < 4; i++) d += Y[k][s + i] * Y[k - 1][s + i]; if (d < 0) for (let i = 0; i < 4; i++) Y[k][s + i] *= -1; }
+  for (let k = 1; k < n - 1; k++) for (let i = 0; i < NP; i++) { const h0 = X[k] - X[k - 1], h1 = X[k + 1] - X[k], a = (Y[k][i] - Y[k - 1][i]) / h0, b = (Y[k + 1][i] - Y[k][i]) / h1; M[k][i] = isQ(i) ? (a * h1 + b * h0) / (h0 + h1) : a * b <= 0 ? 0 : 3 * (h0 + h1) / ((2 * h1 + h0) / a + (h1 + 2 * h0) / b); }
+  return { X, Y, M, real };
+}
+export function sampleCurve(o, keys, t, durs) {
+  let c = CURVES.get(keys); if (!c) CURVES.set(keys, c = new Map()); const id = durs[0] * 1e6 + durs[1] * 1e3 + durs[2]; let K = c.get(id); if (!K) c.set(id, K = curve(keys, durs));
+  const { X, Y, M } = K, x = clamp(K.real(t), X[0], X[X.length - 1]); let k = 0; while (k < X.length - 2 && x >= X[k + 1]) k++; const h = X[k + 1] - X[k], u = (x - X[k]) / h, u2 = u * u, u3 = u2 * u, a = 2 * u3 - 3 * u2 + 1, b = (u3 - 2 * u2 + u) * h, c1 = 3 * u2 - 2 * u3, d = (u3 - u2) * h;
+  for (let i = 0; i < NP; i++) o[i] = a * Y[k][i] + b * M[k][i] + c1 * Y[k + 1][i] + d * M[k + 1][i];
+  for (const s of [14, 21]) { const l = 1 / (Math.hypot(o[s], o[s + 1], o[s + 2], o[s + 3]) || 1); for (let i = 0; i < 4; i++) o[s + i] *= l; } return o;
+}

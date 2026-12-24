@@ -46,6 +46,9 @@ Fertig (nicht ändern ohne es zu melden): core/noise.js, core/ocean.js, core/win
 `class Player { constructor(ctx); update(dt); updateCamera(dt); pos:Vector3 (Füße); heading; yaw,pitch (Kamera); hp,stamina,posture; mode:'land'|'schwimmen'|'boot'|'tot';
    food (Beeren), wood; board(), leave(x,z); damage(...); respawn(x,z,heading); }`
   Figur aus Primitiven mit prozeduralen Animationen (Laufen, Sprint, Sprung, Rolle, Axthieb, Block, Schwimmen, Sitzen/Steuern). Third-Person-Kamera, Kollision mit Gelände.
+  Ausweichen: `player.roll = {t, x, z, step}` für Rolle (C, Alt) und Ausweichschritt (Q, E, `step: true`), Werte in `combat.json` unter `player.dodge`, Bewegung in `evade.js`. Im Koop reist der Schritt als Bit 16 der Zustandsbits mit.
+  Reaktion und Abbruchpunkte: `player.response` in `combat.json`. Übergänge: Zielhaltung wechselt sofort, `inertia.js` lässt den Abstand ausklingen. Neue Haltungen über `_transition` anmelden, nach Ortswechseln `inertia.reset()`.
+  Prüfen: `node tools/anim.mjs <ordner> ruck schutz` misst Ruckler je Waffe sowie Schutzzeit, Weg und Kosten.
   Im Boot: Figur sitzt auf ctx.boatView.seat, Kamera umkreist das Boot weiter weg (~11 m).
 `class Enemies { constructor(ctx); list; update(dt) }`, `class Fx { constructor(ctx); update(dt); sparks(p); splinters(p); hitstop(ms); shake(a); hitScale (0..1 Zeitfaktor) }`,
 `class Audio { constructor(ctx); unlock(); update(dt); play(name, opts) }` synthetisiert (WebAudio): Wind, Wellen, Rumpfrauschen, Schritte, 'hack','baum','parry','perfekt','block','treffer','tot','rune','beere','cue_leicht','cue_schwer','cue_unblockbar'.
