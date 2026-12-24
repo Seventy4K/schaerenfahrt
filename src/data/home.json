@@ -6,7 +6,7 @@
   "placeDistance": 10, "snap": 9, "discover": 45,
   "rest": { "seconds": 300, "stamina": 30, "foeRadius": 25 },
   "reveal": 260,
-  "sites": { "ruine": 2, "bucht": 2, "minDistance": 180, "startDistance": 110, "runeDistance": 32, "foeDistance": 32 },
+  "sites": { "ruine": 2, "bucht": 2, "minDistance": 180, "startDistance": 110, "runeDistance": 32, "foeDistance": 26 },
   "names": {
     "ruine": ["Krähenwacht", "Alte Zinne", "Hochmauer", "Falkenstieg"],
     "bucht": ["Stille Bucht", "Otterwinkel", "Seehundrast", "Ankergrund"]

@@ -1,7 +1,7 @@
 // node test/world.maps.mjs ziel.png seed1 seed2 …  – Übersichtskarten (Höhe schattiert | Biome/Flüsse/Orte) als PNG
 import { build } from 'esbuild'; import zlib from 'node:zlib'; import fs from 'node:fs';
 const out = '/tmp/w/wm.mjs'; await build({ entryPoints: ['src/core/worldgen.js'], bundle: true, format: 'esm', outfile: out, logLevel: 'error' });
-const { generateWorld } = await import(out); const [file, ...seeds] = process.argv.slice(2), N = 513, cols = Math.min(4, seeds.length), rows = Math.ceil(seeds.length / cols), W = cols * N, Hh = rows * N, px = Buffer.alloc(W * Hh * 3);
+const { generateWorld } = await import(out); const [file, ...seeds] = process.argv.slice(2), N = 673, cols = Math.min(4, seeds.length), rows = Math.ceil(seeds.length / cols), W = cols * N, Hh = rows * N, px = Buffer.alloc(W * Hh * 3);
 seeds.forEach((s, n) => {
   const w = generateWorld(s), H = w.H, ox = (n % cols) * N, oy = ((n / cols) | 0) * N, set = (i, j, c) => { if (i < 0 || j < 0 || i >= N || j >= N) return; const k = ((oy + j) * W + ox + i) * 3; for (let q = 0; q < 3; q++) px[k + q] = Math.max(0, Math.min(255, c[q])); };
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -10,7 +10,7 @@ seeds.forEach((s, n) => {
     else { const f = w.forest[k], hi = Math.min(1, Math.max(0, (h - 35) / 35)), sh = 1 + ((H[Math.min(k + 1, N * N - 1)] - H[Math.max(0, k - 1)]) + (H[Math.min(N * N - 1, k + N)] - H[Math.max(0, k - N)])) * 0.07; c = [150 - 90 * f, 175 - 75 * f, 85 - 25 * f].map((v, q) => (v * (1 - hi) + [190, 185, 178][q] * hi) * sh); if (h < 1.1) c = [225, 210, 160]; }
     set(i, j, c);
   }
-  const P = (x, z) => [Math.round((x + 768) / 3), Math.round((z + 768) / 3)], dot = (x, z, r, c) => { const [a, b] = P(x, z); for (let v = -r; v <= r; v++) for (let u = -r; u <= r; u++) if (u * u + v * v <= r * r) set(a + u, b + v, c); };
+  const P = (x, z) => [Math.round((x + 1008) / 3), Math.round((z + 1008) / 3)], dot = (x, z, r, c) => { const [a, b] = P(x, z); for (let v = -r; v <= r; v++) for (let u = -r; u <= r; u++) if (u * u + v * v <= r * r) set(a + u, b + v, c); };
   for (const r of w.rivers) for (const p of r.points) dot(p[0], p[2], 0, [30, 90, 200]);
   for (const e of w.enemySpawns) dot(e.x, e.z, 1, [200, 30, 30]); for (const r of w.runes) dot(r.x, r.z, 4, [255, 60, 255]); dot(w.start.x, w.start.z, 4, [255, 255, 0]);
   for (let d = 0; d < 40; d++) set(30 + Math.round(Math.cos(w.windDir) * d * .6), 30 + Math.round(Math.sin(w.windDir) * d * .6), d > 32 ? [255, 80, 0] : [255, 255, 255]);

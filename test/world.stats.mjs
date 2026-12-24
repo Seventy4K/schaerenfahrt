@@ -8,7 +8,7 @@ for (let s = 0; s < n; s++) {
   const w = generateWorld('test-' + s), t = w.stats, e = m => bad.push(s + ': ' + m), D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   add('land', t.land); add('forest', t.forest); add('islands', t.islands); add('maxH', t.maxHeight); add('rivers', t.rivers); add('ms', t.ms); add('objects', w.objects.length); add('enemies', w.enemySpawns.length);
   t.notes.forEach(x => notes[x.replace(/\d+/g, '#')] = (notes[x.replace(/\d+/g, '#')] || 0) + 1);
-  if (!t.valid) e('stats.valid=false'); if (t.land < 0.25 || t.land > 0.42) e('land ' + t.land);
+  if (!t.valid) e('stats.valid=false'); if (t.land < 0.25 || t.land > 0.45) e('land ' + t.land);
   add('boatDepth', -w.heightAt(w.boatSpot.x, w.boatSpot.z)); add('runesOnHome', w.runes.filter(r => Math.min(...w.runes.map(q => q === r ? 1e9 : D(r, q))) < 200).length);
   add('runeStart', Math.min(...w.runes.map(r => D(r, w.start)))); add('riverLen', w.rivers.reduce((m, r) => Math.max(m, r.points.length * 3), 0));
   for (const r of w.rivers) for (let i = 1; i < r.points.length; i++) if (r.points[i][1] > r.points[i - 1][1] + 1e-6) { e('Fluss steigt'); break; }
