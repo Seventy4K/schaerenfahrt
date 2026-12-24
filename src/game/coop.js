@@ -26,9 +26,9 @@ class Figure extends Player {
   show(dt, A, B, k) {
     this.t += dt; const t = this.t, L = i => lerp(A[i], B[i], k), mode = MODES[A[0]] || 'land', jump = Math.hypot(B[1] - A[1], B[3] - A[3]) > 12, f = A[11];
     if (mode !== this.mode) { if (mode === 'boot') this.board(); else { if (this.mode === 'boot') this._detach(); this.mode = mode; if (mode !== 'tot') this.gear(mode === 'land'); } if (mode === 'land') this.deadT = -9; }
-    if (mode === 'boot') this._boat(); else { if (jump) this.pos.set(B[1], B[2], B[3]); else this.pos.set(L(1), L(2), L(3)); this.heading = angleTo(A[4], B[4], k); this.vel.set(L(6), L(7), L(8)); }
+    if (mode === 'boot') this._boat(); else { if (jump) { this.pos.set(B[1], B[2], B[3]); this.inertia?.reset(); } else this.pos.set(L(1), L(2), L(3)); this.heading = angleTo(A[4], B[4], k); this.vel.set(L(6), L(7), L(8)); }
     this.yaw = angleTo(A[5], B[5], k); this.speed = mode === 'boot' ? 0 : L(9); this.turn = L(10); this.grounded = !!(f & 1); this.sprinting = !!(f & 2); this.def.guard.up = !!(f & 4); this.def.brokenUntil = f & 8 ? t + 0.1 : -99;
-    this.roll = A[12] >= 0 ? { t: B[12] >= A[12] ? L(12) : A[12], x: A[13], z: A[14] } : null;
+    this.roll = A[12] >= 0 ? { t: B[12] >= A[12] ? L(12) : A[12], x: A[13], z: A[14], step: !!(f & 16) } : null;
     if (A[15] >= 0) { const i = clamp(A[16] | 0, 0, 2); if (!this.atk || this.atk.i !== i || A[15] < this.atk.t - 0.2) { this.atk = { i, t: 0 }; this._sfx('schwung'); } this.atk.t = B[15] >= A[15] && B[16] === A[16] ? L(15) : A[15]; } else this.atk = null;
     ['guardT', 'parryT', 'hurtT', 'eatT', 'deadT'].forEach((n, j) => { const a = A[17 + j], old = this.ages[j] ?? 99; this[n] = t - a; if (a < old - 0.15 && a < 0.4) { if (n === 'parryT') { this._sfx('parry'); this.ctx.fx?.sparks({ x: this.pos.x - Math.sin(this.heading) * 0.5, y: this.pos.y + 1.25, z: this.pos.z - Math.cos(this.heading) * 0.5 }, { n: 14 }); } else this._sfx({ guardT: 'block', hurtT: 'verletzt', eatT: 'beere', deadT: 'tot' }[n], { vol: 0.7 }); } this.ages[j] = a; });
     if (B[25] !== this.gearCode) { this.gearCode = B[25]; this.ctx.dressGear?.(this.m, B[25]); } this.hp = B[22]; this.maxHp = Math.max(1, B[23]); if (mode === 'schwimmen') this.strokeS = ((this.strokeS || 0) + dt * (0.55 + this.speed * 0.3)) % 1;
@@ -167,7 +167,7 @@ export class Coop {
     if (t - this.sentAt >= data.sendEvery) { this.sentAt = t; this.sendState(c, t); }
   }
   sendState(c, t) {
-    const p = c.player, v = p.vel, b = c.boat, l = b.tel, G = p.def, k = p.t, flags = (p.grounded ? 1 : 0) | (p.sprinting ? 2 : 0) | (G.guard.up ? 4 : 0) | (G.broken(k) ? 8 : 0);
+    const p = c.player, v = p.vel, b = c.boat, l = b.tel, G = p.def, k = p.t, flags = (p.grounded ? 1 : 0) | (p.sprinting ? 2 : 0) | (G.guard.up ? 4 : 0) | (G.broken(k) ? 8 : 0) | (p.roll?.step ? 16 : 0);
     const row = [MODES.indexOf(p.mode), p.pos.x, p.pos.y + (p.smoothY || 0), p.pos.z, p.heading, p.yaw, v.x, v.y, v.z, p.speed || 0, p.turn || 0, flags, p.roll ? p.roll.t : -1, p.roll?.x || 0, p.roll?.z || 0, p.atk ? p.atk.t : -1, p.atk?.i || 0, ago(k, p.guardT), ago(k, p.parryT), ago(k, p.hurtT), ago(k, p.eatT), ago(k, p.deadT), p.hp, p.maxHp, p.stamina, this.gearCode(c)].map(x => round(x, 1000));
     const boat = [...b.pos, ...b.q.map(x => round(x, 1e4)), b.boom, b.rudder, b.stage, b.row, b.steer, b.crew && p.mode === 'boot' ? 1 : 0, b.capsized ? 1 : 0, b.moored ? 1 : 0, l.speed, l.side, l.drive, l.alpha, l.aw, l.awa, l.wind?.[0] || 0, l.wind?.[1] || 0, l.grounded ? 1 : 0, l.heel || 0].map((x, i) => i > 2 && i < 7 ? x : round(x, 1000));
     const foes = c.enemies.list.filter(e => !e.far).map(e => { const a = e.state === 'angriff' ? e.attack : null; if (a && !a.n) a.n = ++this.atkN; e.nid ??= e.src ? e.src.i : 2e9 + Math.floor(Math.random() * 1e9); return [e.nid, Math.max(0, TYPES.indexOf(e.type ?? (e.ranged ? 'dornspucker' : 'wurzling'))), e.pos.x, e.pos.z, e.heading, STATES.indexOf(e.state), e.foe.hp, e.foe.posture.value, a ? e.d.attacks.indexOf(a.a) : -1, a ? a.t : 0, a ? a.n : 0, e.vel.x, e.vel.z, e.home.x, e.home.z, 0].map(x => round(x)); });
