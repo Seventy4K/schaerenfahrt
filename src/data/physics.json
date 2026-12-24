@@ -4,5 +4,5 @@
   "timber": { "drag": 0.22, "snap": 1.15, "friction": 0.6, "roll": 0.3, "dent": 0.075, "density": 0.62, "maxSpeed": 16, "crush": 2.3, "mass": 240, "shove": 3, "stay": 26, "stayLow": 12, "max": 6, "maxLow": 3 },
   "impact": { "chest": [16, 0.34], "hip": [19, 0.5], "head": [24, 0.3], "power": 7.2, "big": 1.7, "limit": 0.75 },
   "clash": { "back": 0.5, "stick": 0.03, "snap": 0.05, "hold": 0.1, "settle": 0.36, "body": 0.42, "log": 1.6, "block": 0.6 },
-  "cloth": { "substeps": 7, "substepsLow": 4, "gravity": 17, "air": 0.95, "damping": 0.8, "wind": 0.5, "bend": 0.12, "slack": 1.16, "whip": 6 }
+  "cloth": { "substeps": 7, "substepsLow": 4, "gravity": 22, "lift": 0.62, "fall": 0.72, "air": 0.95, "damping": 1.6, "wind": 0.5, "bend": 0.12, "slack": 1.16, "whip": 4 }
 }
