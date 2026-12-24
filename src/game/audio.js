@@ -1,4 +1,6 @@
 // Alle Klänge synthetisiert (WebAudio), bewusst weich gefiltert. Startet erst mit unlock() nach einer Nutzereingabe.
+// Treffer, Parade und Block kommen aus hitAudio.js: hell, hart und auf eigenem Ausgang.
+import { HitAudio } from './hitAudio.js';
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -8,7 +10,7 @@ export class Audio {
   get volume() { return this._vol; }
   set volume(v) { this._vol = clamp(v, 0, 1); this._applyVol(); }
   setMuted(m) { this.muted = m; this._applyVol(); }
-  _applyVol() { if (this.ac) this.master.gain.setTargetAtTime(this.muted ? 0 : this._vol * this._vol * 2, this.ac.currentTime, 0.05); }
+  _applyVol() { if (this.ac) for (const g of [this.master, this.hits.gain]) g.gain.setTargetAtTime(this.muted ? 0 : this._vol * this._vol * 2, this.ac.currentTime, 0.05); }
 
   unlock() {
     if (this.ac) { if (this.ac.state === 'suspended') this.ac.resume(); return; }
@@ -16,7 +18,7 @@ export class Audio {
     let ac; try { ac = this.ac = new AC(); } catch { return; }
     this.master = ac.createGain(); this.master.gain.value = 0; const comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
     const top = ac.createBiquadFilter(); top.type = 'highshelf'; top.frequency.value = 6000; top.gain.value = -7; // nimmt Schärfe
-    this.master.connect(comp); comp.connect(top); top.connect(ac.destination);
+    this.hits = new HitAudio(ac); this.master.connect(this.hits.duck); this.hits.duck.connect(comp); comp.connect(top); top.connect(ac.destination);
     const len = ac.sampleRate * 3, mk = f => { const b = ac.createBuffer(1, len, ac.sampleRate), d = b.getChannelData(0); f(d); const x = 4000; for (let i = 0; i < x; i++) { const u = i / x; d[i] = d[i] * u + d[len - x + i] * (1 - u); } b.loopLen = (len - x) / ac.sampleRate; return b; };
     this.white = mk(d => { for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1; });
     this.brown = mk(d => { let l = 0; for (let i = 0; i < len; i++) { l = (l + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = l * 3.5; } });
@@ -46,10 +48,10 @@ export class Audio {
     const day = c.day ?? 0.5; if (!c.paused && (this.birdAt -= dt) <= 0) { this.birdAt = rnd(5, 14); if (day > 0.25 && day < 0.75 && w < 11 && this.near < 0.9 && c.player?.mode !== 'boot') this._bird(); }
   }
 
-  _out(o, wet = 0) { // Lautstärke, Entfernung und Seite relativ zur Kamera
+  _out(o, wet = 0, bus = this.master) { // Lautstärke, Entfernung und Seite relativ zur Kamera
     const ac = this.ac; let v = o.vol ?? 1, pan = 0;
     if (o.pos && this.ctx.camera) { const cam = this.ctx.camera, dx = o.pos.x - cam.position.x, dy = o.pos.y - cam.position.y, dz = o.pos.z - cam.position.z, d = Math.hypot(dx, dy, dz); v *= 1 / (1 + (Math.max(0, d - 4) / 9) ** 2); if (v < 0.012) return null; const e = cam.matrixWorld.elements; pan = clamp((dx * e[0] + dz * e[2]) / (d + 2), -1, 1) * 0.7; }
-    const g = ac.createGain(), p = ac.createStereoPanner(); g.gain.value = v; p.pan.value = pan; g.connect(p); p.connect(this.master); if (wet) { const s = ac.createGain(); s.gain.value = wet; p.connect(s); s.connect(this.rev); } return g;
+    const g = ac.createGain(), p = ac.createStereoPanner(); g.gain.value = v; p.pan.value = pan; g.connect(p); p.connect(bus); if (wet) { const s = ac.createGain(); s.gain.value = wet; p.connect(s); s.connect(this.rev); } return g;
   }
   _n(out, t, dur, type, f0, f1, q, vol, att = 0.003, buf = this.white) { const ac = this.ac, s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = buf; s.loop = true; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f); f.connect(g); g.connect(out); s.start(t, Math.random() * 2); s.stop(t + dur + 0.02); }
   _o(out, t, dur, type, f0, f1, vol, att = 0.004) { const ac = this.ac, o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.02); }
@@ -57,7 +59,8 @@ export class Audio {
 
   play(name, o = {}) {
     if (!this.ac || this.ac.state !== 'running') return; const t = this.ac.currentTime + 0.001, k = (o.pitch ?? 1) * rnd(0.95, 1.05), N = (...a) => this._n(...a), O = (...a) => this._o(...a);
-    const wet = { perfekt: 0.7, parry: 0.4, rune: 1, baum: 0.5, tot: 0.6, cue_unblockbar: 0.6, cue_schwer: 0.4, bruch: 0.4 }[name] ?? 0.12, d = this._out(BOOST[name] ? { ...o, vol: (o.vol ?? 1) * BOOST[name] } : o, wet); if (!d) return;
+    if (this.hits.has(name)) { const d = this._out(o, this.hits.wet(name), this.hits.gain); if (d) this.hits.play(name, d, { chain: this.ctx.player?.def?.chain.stacks, ...o }); return; }
+    const wet = { rune: 1, baum: 0.5, tot: 0.6, cue_unblockbar: 0.6, cue_schwer: 0.4 }[name] ?? 0.12, d = this._out(BOOST[name] ? { ...o, vol: (o.vol ?? 1) * BOOST[name] } : o, wet); if (!d) return;
     switch (name) {
       case 'schritt': { const s = o.surface; if (s === 'wasser') { N(d, t, 0.22, 'bandpass', 900 * k, 420, 0.8, 0.12, 0.02); break; } if (s === 'holz') { O(d, t, 0.09, 'triangle', 170 * k, 95, 0.16); N(d, t, 0.05, 'lowpass', 900, 300, 0.5, 0.1); break; } N(d, t, 0.1, 'lowpass', (s === 'sand' ? 700 : 520) * k, 180, 0.4, 0.2, 0.008); N(d, t + 0.02, 0.09, 'bandpass', (s === 'sand' ? 2600 : 1900) * k, 1200, 0.6, 0.025, 0.02); break; }
       case 'sprung': N(d, t, 0.16, 'bandpass', 500, 900, 0.8, 0.07, 0.04); break;
@@ -67,12 +70,6 @@ export class Audio {
       case 'platsch': N(d, t, 0.45, 'bandpass', 1100 * k, 350, 0.6, 0.28, 0.01); N(d, t + 0.05, 0.3, 'lowpass', 500, 180, 0.5, 0.25); break;
       case 'hack': O(d, t, 0.1, 'triangle', 235 * k, 95, 0.45); N(d, t, 0.06, 'bandpass', 1500 * k, 700, 1, 0.35); N(d, t + 0.03, 0.12, 'lowpass', 700, 220, 0.5, 0.15); break;
       case 'baum': for (let i = 0; i < 7; i++) N(d, t + i * i * 0.022, 0.06, 'bandpass', rnd(600, 1500), 400, 2, 0.22); N(d, t + 0.4, 0.9, 'bandpass', 500, 1300, 0.5, 0.16, 0.6); O(d, t + 1.25, 0.4, 'sine', 85, 34, 0.7); N(d, t + 1.25, 0.6, 'lowpass', 700, 120, 0.4, 0.45); break;
-      case 'treffer': O(d, t, 0.13, 'sine', 170 * k, 60, 0.5); N(d, t, 0.1, 'lowpass', 1300, 300, 0.6, 0.38); break;
-      case 'verletzt': O(d, t, 0.18, 'sine', 120 * k, 48, 0.6); N(d, t, 0.14, 'lowpass', 800, 200, 0.5, 0.4); break;
-      case 'block': O(d, t, 0.13, 'triangle', 185 * k, 88, 0.42); N(d, t, 0.09, 'lowpass', 1700, 400, 0.7, 0.32); break;
-      case 'parry': O(d, t, 0.1, 'triangle', 280 * k, 140, 0.35); N(d, t, 0.06, 'bandpass', 2100, 1200, 1, 0.25); for (const [f, v] of [[640, 0.13], [1010, 0.07], [1490, 0.035]]) O(d, t, 0.35, 'sine', f * k, f * k * 0.99, v); break;
-      case 'perfekt': O(d, t, 0.22, 'sine', 120, 52, 0.55); N(d, t, 0.07, 'bandpass', 2400, 1300, 0.9, 0.3); for (const [f, v, l] of [[587, 0.2, 1.1], [880, 0.13, 0.95], [1174, 0.08, 0.7], [1760, 0.028, 0.45]]) O(d, t + 0.005, l, 'sine', f, f * 0.998, v, 0.006); break;
-      case 'bruch': O(d, t, 0.35, 'triangle', 150, 45, 0.6); N(d, t, 0.25, 'bandpass', 900, 260, 0.8, 0.45); N(d, t + 0.07, 0.1, 'bandpass', 1500, 700, 2, 0.2); break;
       case 'tot': [293, 246, 196, 146].forEach((f, i) => O(d, t + i * 0.28, 1.3, 'triangle', f, f * 0.985, 0.16, 0.05)); break;
       case 'zerfall': for (let i = 0; i < 9; i++) N(d, t + rnd(0, 0.4), 0.07, 'bandpass', rnd(500, 1700), 400, 2, 0.24); N(d, t, 0.6, 'lowpass', 900, 150, 0.4, 0.3); O(d, t, 0.7, 'sine', 190, 55, 0.22, 0.03); break;
       case 'taumeln': O(d, t, 0.45, 'triangle', 130 * k, 72, 0.25, 0.03); N(d, t + 0.02, 0.2, 'bandpass', 650, 380, 3, 0.2); break;
