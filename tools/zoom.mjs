@@ -3,9 +3,9 @@ import { createRequire } from 'node:module'; import fs from 'node:fs'; import pa
 const { chromium } = createRequire('/opt/node22/lib/node_modules/')('playwright');
 const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const p = await (await b.newContext({ viewport: { width: 1180, height: 820 }, hasTouch: true, isMobile: true })).newPage(); let fail = 0; p.on('pageerror', e => { fail++; console.log('FEHLER', e.message); });
-await p.addInitScript(() => { window.__hold = true; localStorage.setItem('schaerenfahrt-1', '{"quality":"niedrig"}'); }); 
+await p.addInitScript(() => { Element.prototype.requestFullscreen = undefined; window.__hold = true; localStorage.setItem('schaerenfahrt-1', '{"quality":"niedrig"}'); }); 
 const html = fs.readFileSync(path.resolve(process.env.HTML || 'dist/index.html'), 'utf8').replace(',maximum-scale=1,user-scalable=no', ''); await p.route('http://spiel.test/', r => r.fulfill({ contentType: 'text/html', body: html })); await p.goto('http://spiel.test/'); await p.waitForFunction(() => window.__t?.ctx && document.getElementById('load').hidden, null, { timeout: 90000 });
-// Ohne user-scalable=no, so wie iOS es behandelt
+// Ohne user-scalable=no, so wie iOS es behandelt, und ohne Vollbild, denn dort zoomt Chrome nie
 const cdp = await p.context().newCDPSession(p);
 const scale = () => p.evaluate(() => visualViewport.scale), ok = (n, v, i) => { if (!v) fail++; console.log(v ? 'ok    ' : 'FALSCH', n, i ?? ''); };
 const pinch = async () => { const t = (type, d) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ id: 1, x: 690 - d, y: 400 }, { id: 2, x: 690 + d, y: 400 }] }); await t('touchStart', 40); for (let d = 60; d <= 300; d += 30) await t('touchMove', d); await t('touchEnd'); await p.waitForTimeout(300); };
@@ -13,4 +13,9 @@ const probe = async n => { await pinch(); let s = await scale(); ok(n + ': Sprei
 await probe('Menü'); ok('iOS-Geste gesperrt', await p.evaluate(() => { const e = new Event('gesturestart', { bubbles: true, cancelable: true }); document.getElementById('menu').dispatchEvent(e); return e.defaultPrevented; }));
 await p.evaluate(() => document.getElementById('go').click()); await p.evaluate(() => { __t.tick(1 / 60); }); await probe('Spiel');
 await p.evaluate(() => { document.getElementById('map').hidden = false; }); await probe('Karte');
+// Rückweg: Sperre kurz aushebeln, im Menü vergrößern, Sperre wieder an, weiterspielen, dann mit zwei Fingern zurück.
+await p.evaluate(() => { document.getElementById('map').hidden = true; document.getElementById('menu').hidden = false; __t.tick(1 / 60); const st = document.createElement('style'); st.id = 'frei'; st.textContent = 'html,html *{touch-action:auto!important}'; document.head.append(st); window.frei = true; for (const n of ['touchstart', 'touchmove']) window.addEventListener(n, e => { if (window.frei) e.stopImmediatePropagation(); }, { capture: true, passive: true }); }); await p.waitForTimeout(200);
+await pinch(); const z0 = await scale(); ok('vergrößert (Vorbereitung)', z0 > 1.5, z0); await p.evaluate(() => { document.getElementById('frei').remove(); window.frei = false; document.getElementById('menu').hidden = true; __t.tick(1 / 60); }); await p.waitForTimeout(200); ok('im Spiel, kein Menü', await p.evaluate(() => document.getElementById('menu').hidden && !document.getElementById('tc').hidden));
+const two = async (y, from, to) => { const t = (type, d) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ id: 1, x: 590 - d, y }, { id: 2, x: 590 + d, y }] }); await t('touchStart', from); for (let i = 1; i <= 10; i++) await t('touchMove', from + (to - from) * i / 10); await t('touchEnd'); await p.waitForTimeout(400); };
+await two(300, 450, 30); const z1 = await scale(); ok('Zusammenziehen im Spiel führt zurück', z1 < 1.02, z1); await probe('danach wieder gesperrt');
 console.log(fail ? `${fail} Fehler` : 'alles in Ordnung'); await b.close(); process.exit(fail ? 1 : 0);
