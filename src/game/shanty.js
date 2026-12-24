@@ -50,7 +50,7 @@ export class Shanty {
     const b = this.ctx.boat, H = this.hints; const say = (k, s) => { if (!H.has(k)) { H.add(k); this.ctx.toast(s, 7); } }; if (on && b.row > 0 && (this.rowT = (this.rowT || 0) + dt) > 4 && !H.has('lied')) say('lied', 'Ruder im Takt: Q trommelt, E singt. So ruderst du bis zu 50 % schneller.');
     if (!on || !b.stage || b.tel.speed < 2) return; this.sailT += dt;
     if (this.sailT > 12) say('lied', 'Stimm ein Seelied an: Q trommelt, E singt. Das macht dich unter Segel bis zu 20 % schneller, beim Rudern sogar 50 %.');
-    if (this.sailT > 60 && b.autoTrim) say('hand', 'Von Hand getrimmt kommt das Boot in Zug und wird noch schneller: linke Maus holt die Schot dicht, rechte lässt sie aus.');
+    if (this.sailT > 60 && b.autoTrim) say('hand', 'Von Hand getrimmt kommt das Boot in Zug und wird noch schneller: Shift+Q holt die Schot dicht, Shift+E lässt sie aus.');
   }
   // Schot und Segel hören: Knarren beim Holen, Flattern beim Killen, leises Summen „im Zug“
   feel(dt, on) {

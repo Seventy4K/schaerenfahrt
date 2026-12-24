@@ -100,6 +100,8 @@ Wetter ist eine reine Funktion von (Seed, ctx.time): gleiche Uhr = gleicher Wind
 `ctx.sky.stormBoost` 0..1 verdunkelt zusätzlich, `ctx.sky.flash` ist das Blitzlicht. `ctx.storm` (Regen, Blitz, Donner, Ansagen) läuft VOR sky.update.
 Meer: 18 Wellen (`WAVE_N`), aktive zuerst im Uniform. `ocean.sample` liefert zusätzlich `br` (brechender Kamm 0..1).
 Örtliche Wellen: `ocean.setPackets([{x,z,dx,dz,v,amp,len,long,wide,curve,flow}])`, höchstens 6, je Bild vor der Bootsphysik setzen; wirken in Physik und Bild gleich (`uPacket`).
+Volllaufen: `boat.full` = Wasserstand 0..1. Der Tempoverlust folgt genau `flood.loss` (10 % Wasser kosten 5 %, 50 % kosten 30 %, 99 % rund 75 %) und wirkt über `pace`. `flood.fastest` begrenzt den Einbruch (Anteil je Sekunde), `flood.low` ist der Auftriebsverlust bei vollem Boot. Bei 1 beginnt `boat.sunk` (Sekunden) zu laufen, Ereignis `sinken`; nach `flood.goneAfter` setzt `sunken()` in main.js Crew und Boot nach Hause oder an den Steg. `boat.safe` (Menü, unverwundbar) verhindert das Sinken. Optionales Spielstandfeld `nass` (Prozent).
+
 Boot: `water` (kg im Rumpf, schwappt nach Lee), `bail` (schöpfen), `hike` 0..1 (hinauslehnen), `events` [{type:'brecher'|'halse'|'kentern', power, side}] (main.js leert sie), `env.rain`. Werte in boat.json unter `breaker`, `flood`, `capsize.hold`, `sail.hikeOut/gybe/byLee`, `drag.plane`.
 Kentern: Geradeaus wirft der Wind allein das Boot nicht um. `boat.risk` 0..1 = Kurve, deren Fliehkraft in Kipprichtung drückt (Anluven); sie hebt den Schutz auf und kippt mit. Werte in boat.json unter `steady`: heel/spill (Segel verliert Kippmoment), hold/stiff (Rumpf stützt sich ab), from/to (ab wann eine Kurve zählt), arm/max (Fliehkraft).
 
@@ -194,7 +196,7 @@ Neue Spielstandfelder sind optional, fehlende bekommen einen Startwert. `SAVE` i
 
 ## Seelied und Handtrimm – core/takt.js, game/shanty.js, data/takt.json
 `Takt` rechnet ohne Grafik: `start(wind, at?)`, `press('T'|'S')`, `update(dt)`, `trim(boat, dt)` liefert den Anteil Rumpfwiderstand, den guter Trimm abnimmt (`boat.ease`). `pace(boat, dt)` liefert den Tempozuwachs durch das Lied (`boat.song`, Werte in `takt.json` unter `tempo`: Rudern 0,5, Segel 0,2); er vergrößert `pace` in `boat.js`, deshalb gilt er bei jedem Schiff und Wind gleich, ohne Krängung und Trimm zu ändern. `oars.crest` in `boat.json` hilft beim Rudern im Lied vor der See über die Wellenkämme. `boat.beat` legt den Riemenschlag (`boat.stroke`) auf die Zählzeiten. `phase`: still, lied (mitmachen), traegt (läuft allein). `zug` 0..1: Segel von Hand länger im Fenster von ±5° um `tel.best`. Lieder stehen als Achtel in `takt.json` (T Trommel, S0 bis S12 Gesang in Halbtönen, 32 Schritte je Strophe). Ab 22° Krängung lässt die Hilfe nach und ist bei 36° null.
-Tasten im Boot: Q Trommel, E Gesang, Schot auf linker und rechter Maustaste sowie KeyZ (Y) und KeyX.
+Tasten im Boot: Q Trommel, E Gesang, Schot auf Shift+Q und Shift+E, dazu Maustasten sowie KeyZ (Y) und KeyX.
 Koop: Tat `takt` = [0 Trommel, 1 Gesang, 2 nur Stand; Halbton; Lied; Stelle in s; Stärke 0..1]. Boote bis 70 m singen als Chor; ein Mitfahrer mit `mode === 'gast'` in 9 m Nähe treibt das Boot des Steuermanns an.
 
 

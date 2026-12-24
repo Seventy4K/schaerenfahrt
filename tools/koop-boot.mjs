@@ -60,6 +60,8 @@ await A.evaluate(() => { __t.setGear(3); }); await wait(2500); await shot(A, '5-
 await C.close(); await until(A, () => __t.coop.list.length === 1, 'C ist weg', 20000);
 // Kentern wirft alle ins Wasser, danach geht es wieder an Bord
 await A.evaluate(() => { const b = __t.ctx.boat; b.q = [0, 0, Math.sin(1.4), Math.cos(1.4)]; }); await until(B, () => __t.ctx.player.mode === 'schwimmen', 'Kentern: B schwimmt', 8000);
+// Volllaufen: das Boot geht unter, der Mitfahrer schwimmt und wird nicht mit nach Hause gezogen
+await helm('schnigge'); await wait(900); await B.evaluate(() => { __t.ctx.aboard.sit(__t.ctx.player, __t.ctx.aboard.ship(0)); }); await wait(400); await A.evaluate(() => { const b = __t.ctx.boat; b.water = b.d.flood.max * 1.01; }); await until(B, () => __t.ctx.player.mode === 'schwimmen', 'Sinken: B schwimmt', 8000); await until(A, () => __t.ctx.player.mode === 'land' && !__t.ctx.boat.sunk, 'Sinken: A ist zurück an Land', 15000); assert(await B.evaluate(S => Math.hypot(__t.ctx.player.pos.x - S.x, __t.ctx.player.pos.z - S.z) < 60, spot), 'B bleibt am Ort');
 // Gastgeber geht: B landet im Wasser und kann sein Boot rufen
 await helm('schnigge'); await wait(900); await B.evaluate(() => { __t.ctx.aboard.sit(__t.ctx.player, __t.ctx.aboard.ship(0)); }); await wait(400); await A.evaluate(() => document.getElementById('coopLeave').onclick()); await until(B, () => __t.ctx.player.mode === 'schwimmen', 'Boot weg: B schwimmt', 20000);
 assert.equal(errors, 0); console.log('alles gut'); await b.close(); process.exit(0);

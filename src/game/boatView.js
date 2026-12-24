@@ -158,7 +158,7 @@ export class BoatView {
   }
   emit(x, y, z, vx, vy, vz, size, life) { const s = this.spr, k = this.sprK = (this.sprK + 1) % s.n; s.p[k * 3] = x; s.p[k * 3 + 1] = y; s.p[k * 3 + 2] = z; s.v[k * 3] = vx; s.v[k * 3 + 1] = vy; s.v[k * 3 + 2] = vz; s.a[k * 2] = life; s.a[k * 2 + 1] = size; }
   updateBilge(b) {
-    const w = b.water, m = this.bilge; m.visible = w > 8 && !b.capsized; if (!m.visible) return; const p = m.geometry.attributes.position, h = b.tel.heel * Math.PI / 180, tx = Math.tan(clamp(h, -0.6, 0.6)), tz = clamp((b.slosh[1] || 0) * 0.12, -0.12, 0.12), { keelAt, sheerAt, beamAt, hl: HL } = this.shape, lvl = this.ship.look.seat[0] + FLOOR - 0.035 + 0.42 * this.kb * Math.sqrt(w / b.d.flood.max), t = this.t;
+    const w = b.water, m = this.bilge; m.visible = w > 8 && !b.capsized; if (!m.visible) return; const p = m.geometry.attributes.position, h = b.tel.heel * Math.PI / 180, tx = Math.tan(clamp(h, -0.6, 0.6)), tz = clamp((b.slosh[1] || 0) * 0.12, -0.12, 0.12), { keelAt, sheerAt, beamAt, hl: HL } = this.shape, lvl = this.ship.look.seat[0] + FLOOR - 0.035 + this.kb * (0.3 * Math.sqrt(b.full) + 0.25 * b.full), t = this.t;
     for (let i = 0; i <= this.nb; i++) { const u = -0.86 + 1.72 * i / this.nb; for (const s of [0, 1]) { const sg = s ? 1 : -1; let x = 0.5, y = 0; for (let k = 0; k < 4; k++) { y = clamp(lvl + sg * x * tx + u * tz * 3 + 0.012 * Math.sin(t * 5 + u * 9 + s), keelAt(u) + 0.03, sheerAt(u) - 0.03); const v = clamp((y - keelAt(u)) / (sheerAt(u) - keelAt(u)), 0, 1); x = beamAt(u) * Math.pow(Math.sqrt(1 - (1 - v) ** 2), 0.85) - 0.02; } p.setXYZ(i * 2 + s, sg * Math.max(0, x), y, u * HL); } }
     p.needsUpdate = true;
   }
@@ -191,7 +191,7 @@ export class BoatView {
     if (this.sq) { // Die Rahe schwenkt quer über das Schiff: das Segel zeigt immer dieselbe Seite nach achtern
       const y = b.boom < -Math.PI / 2 ? b.boom + Math.PI : b.boom > Math.PI / 2 ? b.boom - Math.PI : b.boom; if (!this.side || Math.abs(y) > 0.2) this.side = y < 0 ? -1 : 1; const goal = this.side > 0 ? y : y + Math.PI; this.psi = dt ? this.psi + clamp(goal - this.psi, -dt * 2.4, dt * 2.4) : goal; } else this.psi = b.boom;
     this.rig.rotation.y = this.psi; this.rudder.rotation.y = b.rudder; g.updateMatrixWorld(true);
-    const up = this._v.set(0, 1, 0).applyQuaternion(g.quaternion).y; this.hullDry = !b.capsized && up > 0.35;
+    const up = this._v.set(0, 1, 0).applyQuaternion(g.quaternion).y; this.hullDry = !b.capsized && !b.sunk && up > 0.35;
     { const k = (b.hike || 0) * clamp(tel.heel / 8, -1, 1), s = this.seat; s.position.x += (-k * (0.62 + (this.kb - 1) * 0.5) - s.position.x) * Math.min(1, dt * 7); s.position.y = sy + Math.abs(s.position.x) * 0.42; s.rotation.z = -s.position.x * 0.75; } // nach Luv hinauslehnen
     this.updateBilge(b); this.updateSail(dt, tel, this.psi);
     // Schot: vom Baumende zur Heckducht

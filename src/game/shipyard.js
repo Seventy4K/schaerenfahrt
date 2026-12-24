@@ -36,7 +36,7 @@ export class Shipyard {
   }
   mark() { const c = this.host.ctx(); if (c) for (const b of $('yard').querySelectorAll('.ship')) { const on = shipOf(b.dataset.ship).nr === c.boat.ship; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } }
   choose(id) {
-    const c = this.host.ctx(), b = c.boat, p = c.player, d = shipOf(id), H = this.host, name = d.name; if (b.capsized) return H.toast('Richte erst dein Boot auf.'); if (p.mode === 'tot') return; const aboard = p.mode === 'boot', same = d.nr === b.ship, old = shipOf(b.ship), [x, , z] = b.pos, h = b.heading();
+    const c = this.host.ctx(), b = c.boat, p = c.player, d = shipOf(id), H = this.host, name = d.name; if (b.sunk) return; if (b.capsized) return H.toast('Richte erst dein Boot auf.'); if (p.mode === 'tot') return; const aboard = p.mode === 'boot', same = d.nr === b.ship, old = shipOf(b.ship), [x, , z] = b.pos, h = b.heading();
     if (!same && aboard) { H.setGear(0); p._detach(); p.gear(false); }
     if (!same) this.swap(d.nr);
     const near = Math.hypot(x - p.pos.x, z - p.pos.z) < 35, put = (x, z, h) => { b.place(x, z, h); b.moored = aboard ? null : { x, z, heading: h }; }, P = c.world.pier, atPier = P && Math.hypot(x - P.x1, z - P.z1) < 12, q = atPier ? berth(c.world, d) : { x, z, heading: h };
