@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import data from '../data/coop.json';
 import { openRoom } from '../net/room.js';
+import { unpackGear, weaponStats } from '../core/gear.js';
 import { Track, angleTo, cleanName, nums, round, wins } from '../net/wire.js';
 import { clamp, lerp } from '../core/noise.js';
 import { Player } from './player.js'; import { BoatView } from './boatView.js';
@@ -19,6 +20,7 @@ function nameTag(name, color) {
 // Figur eines Mitspielers: gleiche Gestalt und Bewegung wie die eigene, gesteuert von den empfangenen Ständen
 class Figure extends Player {
   constructor(ctx, look) { super(ctx, look); this.ages = []; this.gearCode = -1; }
+  get wp() { if (this.wpCode !== this.gearCode) { const g = unpackGear(Math.max(0, this.wpCode = this.gearCode)); this.wpStats = weaponStats(g.kind, g.tier); } return this.wpStats ||= weaponStats('axt', 1); } // Waffe des Mitspielers, nicht die eigene
   _sfx(n, o) { this.ctx.audio?.play(n, { pos: this.pos, ...o }); }
   damage() { return null; } // darüber entscheidet nur sein eigener Rechner
   show(dt, A, B, k) {

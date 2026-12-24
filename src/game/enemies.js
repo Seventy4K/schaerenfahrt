@@ -91,7 +91,7 @@ class Wurzling {
   takeHit(hit) {
     if (this.dead) return null; const t = this.mgr.t, fx = this.ctx.fx, unaware = !this.aware && this.state !== 'heimkehr', r = this.foe.receive(hit, t, unaware); this.combatT = t; this.hitT = t; const dir = hit.dir || { x: 0, z: 0 };
     const p = _p.set(this.pos.x - dir.x * 0.25, this.pos.y + 1.05, this.pos.z - dir.z * 0.25), big = r.kind !== 'treffer', top = _b.set(this.pos.x, this.pos.y + 2.05, this.pos.z);
-    fx?.splinters(p, { n: big ? 15 : 8, color: R.rinde2, color2: R.holz, dir }); fx?.leaves(p, big ? 7 : 3); if (!hit.by) { fx?.hitstop(r.killed ? 120 : big ? 95 : 62); fx?.shake(r.killed ? 0.55 : big ? 0.45 : 0.25); } this.sfx('treffer', { pitch: big ? 0.8 : 1, big: big || r.killed || r.broke });
+    fx?.splinters(p, { n: big ? 15 : 8, color: R.rinde2, color2: R.holz, dir }); fx?.leaves(p, big ? 7 : 3); if (!hit.by) { fx?.hitstop(r.killed ? 120 : big ? 95 : 62); fx?.shake(r.killed ? 0.55 : big ? 0.45 : 0.25); } this.sfx('treffer', { pitch: big ? 0.8 : 1, big: big || r.killed || r.broke, weapon: hit.weapon, tier: hit.tier });
     if (r.kind === 'hinterhalt') fx?.text('Hinterhalt!', top, { color: '#c9e08a', size: 1.1 }); else if (r.kind === 'konter' && (hit.bonus || 1) > 1) fx?.text('Konter!', top, { color: '#ffd873' });
     if (this.far) { this.mgr.net.hit(this, hit); return r; } // der Besitzer entscheidet, was daraus wird
     if (hit.by) { this.T = hit.by; this.lockT = t + 4; }
@@ -101,7 +101,7 @@ class Wurzling {
     if (!this.aware) this.set('verfolgen'); this.mgr.alarm(this); return r;
   }
   stagger() { this.attack = null; this.foe.stagger(this.mgr.t); this.set('taumeln'); this.sfx('taumeln'); this.combatT = this.mgr.t; }
-  die(dir) { const fx = this.ctx.fx, P = this.pos; this.dead = true; this.attack = null; this.set('tot'); this.sfx('zerfall'); for (let i = 0; i < 4; i++) { fx?.splinters(_a.set(P.x, P.y + 0.4 + i * 0.35, P.z), { n: 11, color: R.rinde, color2: i % 2 ? R.holz : R.rinde2, size: 1.7, speed: 3.1, dir }); fx?.leaves(_a, 6); } fx?.dust(_a.set(P.x, P.y + 0.3, P.z), 12, { size: 0.4, color: [0.42, 0.36, 0.26] }); if (this.model) this.model.bar.visible = false; }
+  die(dir) { const fx = this.ctx.fx, P = this.pos; this.ctx.loot?.drop(this.type ?? (this.ranged ? 'dornspucker' : 'wurzling'), this.d.stufe ?? 1, P.x, P.z); this.dead = true; this.attack = null; this.set('tot'); this.sfx('zerfall'); for (let i = 0; i < 4; i++) { fx?.splinters(_a.set(P.x, P.y + 0.4 + i * 0.35, P.z), { n: 11, color: R.rinde, color2: i % 2 ? R.holz : R.rinde2, size: 1.7, speed: 3.1, dir }); fx?.leaves(_a, 6); } fx?.dust(_a.set(P.x, P.y + 0.3, P.z), 12, { size: 0.4, color: [0.42, 0.36, 0.26] }); if (this.model) this.model.bar.visible = false; }
 
   walkable(x, z) { const w = this.ctx.world; if (!w?.heightAt) return true; if (w.heightAt(x, z) < -0.5) return false; const n = w.normalAt?.(x, z); return !n || n[1] > 0.62; }
   // gewünschte Geschwindigkeit; weicht Wasser und Steilhang seitlich aus

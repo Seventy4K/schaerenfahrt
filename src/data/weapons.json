@@ -1,0 +1,24 @@
+{
+  "tiers": [
+    { "name": "Stein", "damage": 1, "posture": 1, "chop": 1, "block": 16, "color": "#cfc8b4" },
+    { "name": "Bronze", "damage": 1.35, "posture": 1.25, "chop": 1.34, "block": 21, "color": "#e8a855" },
+    { "name": "Eisen", "damage": 1.8, "posture": 1.55, "chop": 2, "block": 27, "color": "#b9d3e2" },
+    { "name": "Runenstahl", "damage": 2.4, "posture": 1.9, "chop": 4, "block": 34, "color": "#6fe3f5" }
+  ],
+  "moves": { "rechts": [75, -75], "links": [-75, 75], "hoch": [-22, 22], "stich": [-9, 9], "stichhoch": [-9, 9] },
+  "kinds": {
+    "axt": { "label": "Axt", "names": ["Steinaxt", "Bronzeaxt", "Eisenaxt", "Runenaxt"], "hint": "ausgewogen, fällt Bäume",
+      "damage": 15, "posture": 14, "cost": 9, "startup": 0.2, "active": 0.14, "recovery": 0.24, "range": 2.3, "ambush": 3, "combo": [1, 1, 1.35], "moves": ["rechts", "links", "hoch"], "pitch": 1, "chop": true },
+    "schwert": { "label": "Schwert", "names": ["Steinzahnschwert", "Bronzeschwert", "Eisenschwert", "Runenklinge"], "hint": "schnell, dritter Schlag ist ein Stich",
+      "damage": 13, "posture": 10, "cost": 8, "startup": 0.16, "active": 0.13, "recovery": 0.2, "range": 2.4, "ambush": 3, "combo": [1, 1, 1.4], "moves": ["rechts", "links", "stich"], "pitch": 1.15 },
+    "speer": { "label": "Speer", "names": ["Feuersteinspeer", "Bronzespeer", "Eisenspeer", "Runenspeer"], "hint": "große Reichweite, schmaler Stoß",
+      "damage": 13, "posture": 11, "cost": 8, "startup": 0.22, "active": 0.12, "recovery": 0.26, "range": 3.3, "ambush": 3.5, "long": true, "combo": [1, 1, 1.3], "moves": ["stich", "stichhoch", "stich"], "pitch": 1.05 },
+    "keule": { "label": "Keule", "names": ["Steinkeule", "Bronzekeule", "Eisenkeule", "Runenhammer"], "hint": "langsam, bricht die Haltung",
+      "damage": 25, "posture": 28, "cost": 15, "startup": 0.36, "active": 0.16, "recovery": 0.38, "range": 2.3, "ambush": 2.2, "combo": [1, 1.2, 1.5], "moves": ["rechts", "links", "hoch"], "pitch": 0.7 },
+    "messer": { "label": "Messer", "names": ["Feuersteinmesser", "Bronzemesser", "Eisenmesser", "Runenmesser"], "hint": "sehr schnell, stark gegen Ahnungslose",
+      "damage": 8, "posture": 5, "cost": 5, "startup": 0.1, "active": 0.1, "recovery": 0.14, "range": 1.9, "ambush": 5, "combo": [1, 1, 1.3], "moves": ["links", "rechts", "stich"], "pitch": 1.35 }
+  },
+  "shields": ["Holzschild", "Bronzeschild", "Eisenschild", "Runenschild"],
+  "loot": { "chance": 0.55, "sureFrom": 3, "maxMiss": 1, "better": 0.2, "betterFar": 0.25, "pickup": 1.7, "pickupBoat": 5, "max": 12,
+    "likes": { "dornspucker": "speer", "wurzling": "keule", "klippenkrabbe": "schild", "fahlwolf": "messer", "felsling": "keule", "urwurz": "schwert" }, "likeWeight": 2 }
+}

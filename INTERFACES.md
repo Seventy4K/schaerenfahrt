@@ -79,3 +79,8 @@ Welt entsteht bei allen aus dem Seed. Einmalige Änderungen (Baum, Rune, Feuer, 
 Mitspieler = `Figure extends Player` mit `ctx`-Ableitung ohne Eingabe: `show()` setzt die übertragenen Felder, danach läuft das normale `_animate`. Neue Animationen wirken also von selbst, wenn sie nur diese Felder lesen. Gestalt: `new Player(ctx, look)` → `buildWanderer(look)`, `look = data.looks[platz]` mit `design` 0/1; Platz 0 = Gastgeber, vom Gastgeber vergeben, bei allen gleich.
 Boote der anderen: `ctx.otherBoats` (BoatView), Wasser schneidet bis zu `maxPlayers` Rümpfe aus. Treffer auf die eigene Figur prüft nur der eigene Rechner, Treffer auf fremde Gegner gehen als `schlag` an den Besitzer.
 Bewusst einfach: Beeren, Wracks und erkundete Karte hat jeder für sich, niemand kann im Boot des anderen mitfahren.
+
+## Ausrüstung – core/gear.js, game/weapons.js, data/weapons.json
+`ctx.loot = new Loot(ctx)` (nach Player und Enemies). Gegner rufen beim Tod einmal `ctx.loot?.drop(typ, stufe 1..4, x, z, {sure?})`; Vorlieben je Gegner in weapons.json unter `loot.likes`. `place(art, stufe, x, z)` legt etwas Bestimmtes hin (z. B. Truhen). Art: axt, schwert, speer, keule, messer, schild.
+`player.wp` = Werte der Waffe in der Hand (damage, startup, active, recovery, range, arcs, moves, chop, long ...). `takeHit(hit)` bekommt zusätzlich `weapon`, `tier`; 'schwung' in audio.play ebenso.
+`loot.code` (0..79) = Waffe und Schild als eine Zahl, `ctx.dressGear(modell, code)` zieht sie einer Figur aus buildWanderer() an. Spielstand-Feld `gear`. `terrain.hitTree(..., power)`: Schläge je Treffer, 0 = nur nachsehen, ob ein Baum da ist.

@@ -84,6 +84,7 @@ export class Audio {
       case 'cue_unblockbar': for (const s of [0, 0.17]) { O(d, t + s, 0.42, 'triangle', 311, 305, 0.2, 0.015); O(d, t + s, 0.42, 'sine', 440, 431, 0.17, 0.015); } O(d, t, 0.8, 'sine', 55, 68, 0.4, 0.3); break;
       case 'cue_projektil': O(d, t, 0.55, 'sine', 330 * k, 620 * k, 0.2, 0.3); N(d, t, 0.5, 'bandpass', 700, 1500, 4, 0.22, 0.3); break;
       case 'schuss': N(d, t, 0.22, 'bandpass', 1500 * k, 450, 1.6, 0.4, 0.01); O(d, t, 0.14, 'triangle', 420 * k, 160, 0.22); break;
+      case 'beute': N(d, t, 0.06, 'bandpass', 2600 * k, 1500, 1.2, 0.18); [440, 659, 988].forEach((f, i) => O(d, t + 0.04 + i * 0.075, 0.55 - i * 0.08, 'sine', f * k, f * k * 0.998, 0.13 - i * 0.025, 0.006)); break;
       case 'zu_frueh': O(d, t, 0.12, 'triangle', 160, 120, 0.12); break;
     }
   }
