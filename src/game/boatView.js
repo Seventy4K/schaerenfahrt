@@ -145,6 +145,9 @@ export class BoatView {
     const wood = this.wood = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, flatShading: true, side: THREE.DoubleSide });
     this.hull = buildHull(wood); g.add(this.hull); this.hullDry = true;
     this.seat = new THREE.Object3D(); this.seat.position.set(0, 0.2, 2.12); g.add(this.seat);
+    // Wasser im Boot
+    const bl = this.bilge = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ color: '#0c3338', roughness: 0.55, transparent: true, opacity: 0.86, side: THREE.DoubleSide })), NB = this.nb = 18, ix = []; bl.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array((NB + 1) * 6), 3).setUsage(THREE.DynamicDrawUsage)); bl.geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array((NB + 1) * 6).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+    for (let i = 0; i < NB; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); bl.geometry.setIndex(ix); bl.frustumCulled = false; bl.visible = false; bl.receiveShadow = true; g.add(bl);
     // Mast
     let b = new Build(8); b.color('#8c6640', 0.03); b.tube([[0, -0.3, 0], [0, 1.6, 0], [0, 3.4, 0], [0, 4.55, 0]], [0.075, 0.07, 0.055, 0.035], 8); b.color(IRON, 0); b.tube([[0, 0.24, 0], [0, 0.34, 0]], 0.095, 8); b.color('#b08a3e', 0); b.tube([[0, 4.5, 0], [0, 4.6, 0], [0, 4.68, 0]], [0.03, 0.055, 0.015], 6);
     const mast = b.mesh(wood); mast.position.z = -0.6; g.add(mast);
@@ -167,7 +170,7 @@ export class BoatView {
     // Wimpel zeigt den scheinbaren Wind
     const pg = this.penGeo = new THREE.PlaneGeometry(1, 0.2, 8, 1); this.pennant = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ color: '#b8432e', side: THREE.DoubleSide, roughness: 0.9, emissive: '#5a1c12', emissiveIntensity: 0.35 })); this.pennant.castShadow = true; this.pennant.position.set(0, 4.42, -0.6); g.add(this.pennant); this.penA = 0;
     // Gischt
-    this.sprN = 0; this.spr = { n: 140, p: new Float32Array(420), a: new Float32Array(280), v: new Float32Array(420) }; const pgm = new THREE.BufferGeometry(); pgm.setAttribute('position', new THREE.BufferAttribute(this.spr.p, 3)); pgm.setAttribute('aS', new THREE.BufferAttribute(this.spr.a, 2));
+    this.sprN = 0; this.spr = { n: 260, p: new Float32Array(780), a: new Float32Array(520), v: new Float32Array(780) }; const pgm = new THREE.BufferGeometry(); pgm.setAttribute('position', new THREE.BufferAttribute(this.spr.p, 3)); pgm.setAttribute('aS', new THREE.BufferAttribute(this.spr.a, 2));
     this.sprMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, fog: true, uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uH: { value: 800 }, uLight: { value: new THREE.Color(1, 1, 1) } },
       vertexShader: `attribute vec2 aS; uniform float uH; varying float vA; varying float vR; \n#include <fog_pars_vertex>\nvoid main(){ vA=aS.x; vR=aS.y*37.; vec4 mvPosition=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mvPosition; gl_PointSize=clamp(aS.y*uH*projectionMatrix[1][1]*.5/max(-mvPosition.z,.1),0.,160.); if(aS.x<=0.) gl_Position=vec4(2.,2.,2.,1.);\n#include <fog_vertex>\n}`,
       fragmentShader: `uniform vec3 uLight; varying float vA; varying float vR; \n#include <fog_pars_fragment>\nvoid main(){ vec2 q=gl_PointCoord-.5; float a=atan(q.y,q.x), r=length(q)*(1.+.10*sin(a*3.+vR)+.08*sin(a*5.+vR*2.)); float s=smoothstep(.46,.12,r)*vA*.7; if(s<.01) discard; gl_FragColor=vec4(vec3(.86,.92,.93)*uLight,s);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n#include <fog_fragment>\n}` });
@@ -199,6 +202,14 @@ export class BoatView {
     const sun = this.ctx.sky?.uniforms?.uSunColor?.value; if (sun) this.sailMat.emissive.copy(sun).multiplyScalar(0.055);
   }
   emit(x, y, z, vx, vy, vz, size, life) { const s = this.spr, k = this.sprK = (this.sprK + 1) % s.n; s.p[k * 3] = x; s.p[k * 3 + 1] = y; s.p[k * 3 + 2] = z; s.v[k * 3] = vx; s.v[k * 3 + 1] = vy; s.v[k * 3 + 2] = vz; s.a[k * 2] = life; s.a[k * 2 + 1] = size; }
+  updateBilge(b) {
+    const w = b.water, m = this.bilge; m.visible = w > 8 && !b.capsized; if (!m.visible) return; const p = m.geometry.attributes.position, h = b.tel.heel * Math.PI / 180, tx = Math.tan(clamp(h, -0.6, 0.6)), tz = clamp((b.slosh[1] || 0) * 0.12, -0.12, 0.12), lvl = -0.27 + 0.42 * Math.sqrt(w / b.d.flood.max), t = this.t;
+    for (let i = 0; i <= this.nb; i++) { const u = -0.86 + 1.72 * i / this.nb; for (const s of [0, 1]) { const sg = s ? 1 : -1; let x = 0.5, y = 0; for (let k = 0; k < 4; k++) { y = clamp(lvl + sg * x * tx + u * tz * 3 + 0.012 * Math.sin(t * 5 + u * 9 + s), keelAt(u) + 0.03, sheerAt(u) - 0.03); const v = clamp((y - keelAt(u)) / (sheerAt(u) - keelAt(u)), 0, 1); x = beamAt(u) * Math.pow(Math.sqrt(1 - (1 - v) ** 2), 0.85) - 0.02; } p.setXYZ(i * 2 + s, sg * Math.max(0, x), y, u * HL); } }
+    p.needsUpdate = true;
+  }
+  splash(side, power) { // Brecher schlägt auf die Bordwand
+    const r = this.rnd, g = this.group, wx = this.ctx.boat.vel; for (let i = 0, n = 26 + 40 * power; i < n; i++) { const q = this._w.set(-side * (0.9 + r() * 0.4), 0.2 + r() * 0.5, (r() - 0.5) * 4.6).applyQuaternion(g.quaternion).add(g.position), d = this._v.set(side * (0.6 + r() * 2.6), 0, (r() - 0.5) * 2).applyQuaternion(g.quaternion); this.emit(q.x, q.y, q.z, d.x + wx[0], 1.6 + r() * 3.2 * power, d.z + wx[2], 0.16 + r() * 0.34, 0.95); }
+  }
   updateSpray(dt, b, dir) {
     const s = this.spr, r = this.rnd, v = b.tel.speed || 0, oc = this.ctx.ocean, t = this.ctx.time ?? 0;
     if (dt && oc && !b.capsized) {
@@ -223,7 +234,8 @@ export class BoatView {
     const { ctx, group: g } = this, b = ctx.boat; if (!b) return; this.t += dt; const tel = b.tel, t = this.t;
     g.position.set(b.pos[0], b.pos[1], b.pos[2]); g.quaternion.set(b.q[0], b.q[1], b.q[2], b.q[3]); this.rig.rotation.y = b.boom; this.rudder.rotation.y = b.rudder; g.updateMatrixWorld(true);
     const up = this._v.set(0, 1, 0).applyQuaternion(g.quaternion).y; this.hullDry = !b.capsized && up > 0.35;
-    this.updateSail(dt, tel, b.boom);
+    { const k = (b.hike || 0) * clamp(tel.heel / 8, -1, 1), s = this.seat; s.position.x += (-k * 0.62 - s.position.x) * Math.min(1, dt * 7); s.position.y = 0.2 + Math.abs(s.position.x) * 0.42; s.rotation.z = -s.position.x * 0.75; } // nach Luv hinauslehnen
+    this.updateBilge(b); this.updateSail(dt, tel, b.boom);
     // Schot: vom Baumende zur Heckducht
     const cb = Math.cos(b.boom), sb = Math.sin(b.boom), L = 1.9; this.sheetLine.visible = !b.capsized; this.drawLine(this.sheetLine, 0.07 * cb + sb * L, 1.05, -0.6 + cb * L, 0.12, 0.34, 1.98, 0.06 + 0.2 * this.flut);
     // Festmacher zum Steg

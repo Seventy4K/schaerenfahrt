@@ -1,16 +1,32 @@
 {
+  "_hinweis": "Wetterlagen. speed/gust: Wind in m/s und Böigkeit, squall: Böenwalzen (relativ zu gust), rain/dark/thunder 0..1. Der Wechsel ist eine reine Funktion von Seed und Zeit.",
   "cycles": [
     { "period": 1000, "speed": 0.40, "dir": 28 },
     { "period": 500,  "speed": 0.28, "dir": 14 },
     { "period": 250,  "speed": 0.20, "dir": 8 },
     { "period": 125,  "speed": 0.12, "dir": 5 }
   ],
-  "auto": { "mean": 7, "range": 4 },
-  "presets": {
-    "flaute": { "label": "Ruhig",  "speed": 3.5, "gust": 0.15 },
-    "brise":  { "label": "Brise",  "speed": 7.5, "gust": 0.3 },
-    "sturm":  { "label": "Sturm",  "speed": 14,  "gust": 0.45 }
+  "vary": 0.2,
+  "slot": 130, "blend": 45,
+  "maxCalm": 3, "maxQuiet": 5,
+  "opening": ["brise", "heiter"],
+  "next": {
+    "heiter":   { "heiter": 0.15, "brise": 0.85 },
+    "brise":    { "heiter": 0.35, "brise": 0.15, "regen": 0.5 },
+    "regen":    { "brise": 0.65, "regen": 0.05, "sturm": 0.3 },
+    "sturm":    { "regen": 0.5, "unwetter": 0.5 },
+    "unwetter": { "regen": 0.5, "brise": 0.5 }
   },
-  "sea": { "perWind2": 0.0125, "min": 0.12, "max": 2.6, "lag": 35 },
+  "presets": {
+    "flaute":   { "label": "Ruhig",    "speed": 3.5, "gust": 0.15, "squall": 0,   "rain": 0,    "dark": 0,    "thunder": 0 },
+    "heiter":   { "label": "Heiter",   "speed": 6,   "gust": 0.22, "squall": 0,   "rain": 0,    "dark": 0,    "thunder": 0 },
+    "brise":    { "label": "Brise",    "speed": 7.5, "gust": 0.3,  "squall": 0,   "rain": 0,    "dark": 0.05, "thunder": 0 },
+    "regen":    { "label": "Regen",    "speed": 9.5, "gust": 0.35, "squall": 0.2, "rain": 0.45, "dark": 0.5,  "thunder": 0 },
+    "sturm":    { "label": "Sturm",    "speed": 14,  "gust": 0.4,  "squall": 0.6, "rain": 0.75, "dark": 0.85, "thunder": 0.12 },
+    "unwetter": { "label": "Unwetter", "speed": 18.5,"gust": 0.38, "squall": 0.9, "rain": 1,    "dark": 1,    "thunder": 1 }
+  },
+  "sea": { "perWind2": 0.0125, "min": 0.12, "max": 4.0, "lag": 35 },
+  "squall": { "length": 520, "sharp": 7 },
+  "lightning": { "every": 7, "tile": 420 },
   "shelter": { "distances": [15, 35, 65, 110, 170], "slope": 0.12, "height": 24, "max": 0.75 }
 }

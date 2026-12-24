@@ -12,7 +12,7 @@ const KEYS = [
   { e: 0.35, zen: '#3b7ab4', zm: 0.68, hor: '#c3d6da', hm: 0.72, sun: '#ffe0b0', sm: 3.3, sky: '#b4d0e6', gnd: '#66634f', am: 1.5 },
   { e: 0.75, zen: '#3478b6', zm: 0.7, hor: '#bcd8e2', hm: 0.74, sun: '#fff0d4', sm: 3.7, sky: '#bcd8ec', gnd: '#6c6a54', am: 1.6 },
 ].map(k => ({ ...k, zen: new THREE.Color(k.zen).multiplyScalar(k.zm), hor: new THREE.Color(k.hor).multiplyScalar(k.hm), sun: new THREE.Color(k.sun), sky: new THREE.Color(k.sky), gnd: new THREE.Color(k.gnd) }));
-const MOON = new THREE.Color('#a8c4f0'), ST_ZEN = new THREE.Color('#3a4a55'), ST_HOR = new THREE.Color('#76868a');
+const FLASH = new THREE.Color('#cfdcff'), MOON = new THREE.Color('#a8c4f0'), ST_ZEN = new THREE.Color('#3a4a55'), ST_HOR = new THREE.Color('#76868a');
 
 // ACES wie im Renderer (three.js), damit Nebel (wird nach dem Tone-Mapping gemischt) exakt zum Horizont passt
 export function acesToRef(c, exposure, out) {
@@ -96,6 +96,7 @@ void main(){ vec3 d=normalize(vD); vec3 c=skyBase(d); vec4 cl=clouds(d); float o
   #include <colorspace_fragment>
   gl_FragColor.rgb=mix(gl_FragColor.rgb,linearToOutputTexel(vec4(uFog,1.)).rgb,1.-smoothstep(-.005,uHaze,d.y)); }` }));
     this.dome.frustumCulled = false; this.dome.renderOrder = 900; this.dome.matrixAutoUpdate = false; ctx.scene.add(this.dome);
+    this.stormBoost = 0; this.flash = 0; // stormBoost: zusätzliche Verdunklung von außen (Wandelsturm), flash: Blitzlicht 0..1
     this._a = C(); this._b = C(); this.update(0);
   }
   // Zweite Kuppel für die Nebelfarbe: gleiche Himmelswerte, Tone-Mapping im Shader
@@ -106,22 +107,25 @@ void main(){ vec3 d=normalize(vD); vec3 c=skyBase(d); vec4 cl=clouds(d); float o
     const S = o.uSunPos.value.set(Math.cos(a), Math.sin(a) * tilt, Math.sin(a) * Math.sqrt(1 - tilt * tilt)).normalize(); // Osten → Süden → Westen
     const M = o.uMoonPos.value.set(-S.x * 0.9, -S.y * 0.8 + 0.12, S.z * 0.9 * -1 + 0.25).normalize(), e = S.y;
     let i = 0; while (i < KEYS.length - 2 && KEYS[i + 1].e < e) i++; const A = KEYS[i], B = KEYS[i + 1], k = clamp((e - A.e) / (B.e - A.e), 0, 1);
-    const st = u.uStorm.value = smooth(9, 14, wind?.speed ?? 7), night = o.uNight.value = 1 - smooth(-0.2, -0.02, e), lum = lerp(A.hm, B.hm, k) * (1 - 0.55 * night);
+    const st = u.uStorm.value = Math.min(1, Math.max(wind?.dark ?? smooth(9, 14, wind?.speed ?? 7), this.stormBoost)), fury0 = wind?.thunder ?? 0, night = o.uNight.value = 1 - smooth(-0.2, -0.02, e), lum = lerp(A.hm, B.hm, k) * (1 - 0.55 * night), fury = fury0 * (1 - 0.75 * night);
     u.uZenith.value.lerpColors(A.zen, B.zen, k); u.uHorizon.value.lerpColors(A.hor, B.hor, k);
     // Sturm: graugrün, dunkler
     u.uZenith.value.lerp(this._a.copy(ST_ZEN).multiplyScalar(lum * 0.75), st * 0.85); u.uHorizon.value.lerp(this._a.copy(ST_HOR).multiplyScalar(lum * 0.72), st * 0.8);
+    if (fury > 0) { u.uZenith.value.multiplyScalar(1 - 0.45 * fury); u.uHorizon.value.multiplyScalar(1 - 0.34 * fury); }
+    if (this.flash > 0) { u.uZenith.value.lerp(FLASH, this.flash * 0.45); u.uHorizon.value.lerp(FLASH, this.flash * 0.55); }
     const sunI = lerp(A.sm, B.sm, k) * (1 - 0.72 * st), moonI = 1.35 * smooth(-0.02, -0.16, e) * smooth(0, 0.15, M.y) * (1 - 0.6 * st), useMoon = e < -0.02;
     const col = this._b.lerpColors(A.sun, B.sun, k); u.uGlowDir.value.copy(S); u.uGlow.value.copy(col).multiplyScalar(smooth(-0.22, 0.02, e) * lerp(1, 0.3, smooth(0.1, 0.5, e)) * (1 - 0.75 * st)); o.uDisc.value.copy(col).multiplyScalar(smooth(-0.06, 0, e) * (1 - 0.9 * st));
     if (night > 0.6) { u.uGlowDir.value.copy(M); u.uGlow.value.copy(MOON).multiplyScalar(0.12 * smooth(0.6, 1, night) * (1 - st)); }
     // Aktives Hauptlicht: Sonne oder Mond
     const dir = u.uSunDir.value.copy(useMoon ? M : S); if (dir.y < 0.06) { dir.y = 0.06; dir.normalize(); }
     this.sun.color.copy(useMoon ? MOON : col); this.sun.intensity = useMoon ? moonI : sunI; u.uSunColor.value.copy(this.sun.color).multiplyScalar(this.sun.intensity);
-    this.hemi.color.lerpColors(A.sky, B.sky, k); this.hemi.groundColor.lerpColors(A.gnd, B.gnd, k); this.hemi.intensity = lerp(A.am, B.am, k) * (1 - 0.32 * st);
+    this.hemi.color.lerpColors(A.sky, B.sky, k); this.hemi.groundColor.lerpColors(A.gnd, B.gnd, k); this.hemi.intensity = lerp(A.am, B.am, k) * (1 - 0.32 * st) * (1 - 0.25 * fury) + this.flash * 2.2; if (this.flash > 0) this.hemi.color.lerp(FLASH, this.flash * 0.7);
     u.uAmbient.value.copy(this.hemi.color).multiplyScalar(this.hemi.intensity);
     // Wolken
     u.uCover.value = lerp(0.42 + 0.12 * Math.sin((ctx.time ?? 0) * 0.004), 1.0, st);
     u.uCloudLit.value.copy(u.uHorizon.value).multiplyScalar(0.55).add(this._a.copy(u.uSunColor.value).multiplyScalar(0.17)).add(this._a.copy(u.uZenith.value).multiplyScalar(0.25));
     u.uCloudDark.value.copy(u.uZenith.value).multiplyScalar(0.55).add(this._a.copy(u.uHorizon.value).multiplyScalar(lerp(0.42, 0.24, st)));
+    if (fury > 0) { u.uCloudLit.value.multiplyScalar(1 - 0.35 * fury); u.uCloudDark.value.multiplyScalar(1 - 0.3 * fury); } if (this.flash > 0) u.uCloudLit.value.lerp(FLASH, this.flash * 0.7);
     const v = (wind?.speed ?? 7) * 0.0016 * dt; u.uCloudOff.value.x -= Math.cos(wind?.dir ?? 0) * v; u.uCloudOff.value.y -= Math.sin(wind?.dir ?? 0) * v;
     // Nebel = Horizontfarbe nach dem Tone-Mapping
     acesToRef(u.uHorizon.value, ctx.renderer?.toneMappingExposure ?? 1, u.uFog.value); const low = smooth(0.25, 0, Math.abs(e)); // Dunst in der Dämmerung

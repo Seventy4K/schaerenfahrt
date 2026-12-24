@@ -24,7 +24,7 @@ export class Audio {
     const ir = ac.createBuffer(2, ac.sampleRate * 1.3, ac.sampleRate); for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); let l = 0; for (let i = 0; i < d.length; i++) { l += 0.25 * ((Math.random() * 2 - 1) - l); d[i] = l * Math.pow(1 - i / d.length, 3.2); } }
     this.rev = ac.createConvolver(); this.rev.buffer = ir; const rg = ac.createGain(); rg.gain.value = 0.55; this.rev.connect(rg); rg.connect(this.master);
     const loop = (buf, type, f, q) => { const s = ac.createBufferSource(); s.buffer = buf; s.loop = true; s.loopEnd = buf.loopLen; s.playbackRate.value = rnd(0.94, 1.06); const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ac.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(this.master); s.start(0, Math.random() * 2); return { f: fl.frequency, g: g.gain }; };
-    this.loops = { wind: loop(this.brown, 'lowpass', 420, 0.3), pfeif: loop(this.white, 'bandpass', 520, 2.2), meer: loop(this.brown, 'lowpass', 700, 0.2), schaum: loop(this.white, 'bandpass', 1500, 0.5), rumpf: loop(this.white, 'bandpass', 700, 0.6), wald: loop(this.white, 'bandpass', 2300, 0.7) };
+    this.loops = { wind: loop(this.brown, 'lowpass', 420, 0.3), pfeif: loop(this.white, 'bandpass', 520, 2.2), meer: loop(this.brown, 'lowpass', 700, 0.2), schaum: loop(this.white, 'bandpass', 1500, 0.5), rumpf: loop(this.white, 'bandpass', 700, 0.6), wald: loop(this.white, 'bandpass', 2300, 0.7), regen: loop(this.white, 'highpass', 2600, 0.3), prassel: loop(this.white, 'bandpass', 900, 0.4), orgel: loop(this.brown, 'bandpass', 190, 1.6) };
     this._applyVol(); if (ac.state === 'suspended') ac.resume();
   }
 
@@ -35,7 +35,8 @@ export class Audio {
       this.probe = 0.5; let n = 0; for (let i = 0; i < 12; i++) { const a = i * 2.4, r = 6 + i * 4; if (c.world.heightAt(P.x + Math.cos(a) * r, P.z + Math.sin(a) * r) < 0) n += r < 26 ? 1.4 : 0.8; }
       this.near = clamp(n / 9, 0, 1); this.river = c.world.riverAt ? clamp(c.world.riverAt(P.x, P.z), 0, 1) : 0; this.forest = c.world.forestAt ? c.world.forestAt(P.x, P.z) : 0; if (this.ac.state === 'suspended' && !c.paused) this.ac.resume();
     }
-    const quiet = c.paused ? 0.35 : 1, t = this.t, gust = 0.75 + 0.25 * Math.sin(t * 0.43 + 1.3 * Math.sin(t * 0.17)), s = clamp(w / 14, 0, 1.2);
+    const quiet = c.paused ? 0.35 : 1, t = this.t, gust = 0.75 + 0.25 * Math.sin(t * 0.43 + 1.3 * Math.sin(t * 0.17)), s = clamp(w / 14, 0, 1.45), rain = c.wind?.rain ?? 0;
+    set(L.regen.g, 0.055 * rain * rain * quiet, 0.8); set(L.prassel.g, 0.075 * rain * (0.85 + 0.15 * gust) * quiet, 0.8); set(L.orgel.g, 0.5 * clamp(s - 0.95, 0, 0.5) * gust * quiet, 0.5); set(L.orgel.f, 150 + 90 * gust, 0.4);
     set(L.wind.g, (0.05 + 0.34 * s * s) * gust * quiet); set(L.wind.f, 260 + 520 * s * gust);
     set(L.pfeif.g, 0.05 * clamp(s - 0.45, 0, 1) * gust * quiet); set(L.pfeif.f, 420 + 260 * gust * s);
     const roll = 0.55 + 0.45 * Math.sin(t * 0.72 + Math.sin(t * 0.31) * 1.4), sea = clamp((c.ocean?.height ?? 0.5) / 2, 0.15, 1);
@@ -57,7 +58,7 @@ export class Audio {
 
   play(name, o = {}) {
     if (!this.ac || this.ac.state !== 'running') return; const t = this.ac.currentTime + 0.001, k = (o.pitch ?? 1) * rnd(0.95, 1.05), N = (...a) => this._n(...a), O = (...a) => this._o(...a);
-    const wet = { perfekt: 0.7, parry: 0.4, rune: 1, baum: 0.5, tot: 0.6, cue_unblockbar: 0.6, cue_schwer: 0.4, bruch: 0.4 }[name] ?? 0.12, d = this._out(BOOST[name] ? { ...o, vol: (o.vol ?? 1) * BOOST[name] } : o, wet); if (!d) return;
+    const wet = { donner: 0.8, perfekt: 0.7, parry: 0.4, rune: 1, baum: 0.5, tot: 0.6, cue_unblockbar: 0.6, cue_schwer: 0.4, bruch: 0.4 }[name] ?? 0.12, d = this._out(BOOST[name] ? { ...o, vol: (o.vol ?? 1) * BOOST[name] } : o, wet); if (!d) return;
     switch (name) {
       case 'schritt': { const s = o.surface; if (s === 'wasser') { N(d, t, 0.22, 'bandpass', 900 * k, 420, 0.8, 0.12, 0.02); break; } if (s === 'holz') { O(d, t, 0.09, 'triangle', 170 * k, 95, 0.16); N(d, t, 0.05, 'lowpass', 900, 300, 0.5, 0.1); break; } N(d, t, 0.1, 'lowpass', (s === 'sand' ? 700 : 520) * k, 180, 0.4, 0.2, 0.008); N(d, t + 0.02, 0.09, 'bandpass', (s === 'sand' ? 2600 : 1900) * k, 1200, 0.6, 0.025, 0.02); break; }
       case 'sprung': N(d, t, 0.16, 'bandpass', 500, 900, 0.8, 0.07, 0.04); break;
@@ -66,6 +67,9 @@ export class Audio {
       case 'schwung': N(d, t, 0.2, 'bandpass', 480 * k, 1500 * k, 1.4, 0.2, 0.09); break;
       case 'platsch': N(d, t, 0.45, 'bandpass', 1100 * k, 350, 0.6, 0.28, 0.01); N(d, t + 0.05, 0.3, 'lowpass', 500, 180, 0.5, 0.25); break;
       case 'hack': O(d, t, 0.1, 'triangle', 235 * k, 95, 0.45); N(d, t, 0.06, 'bandpass', 1500 * k, 700, 1, 0.35); N(d, t + 0.03, 0.12, 'lowpass', 700, 220, 0.5, 0.15); break;
+      case 'donner': { const q = o.near ?? 0.5; if (q > 0.55) { N(d, t, 0.35, 'highpass', 1800, 700, 0.4, 0.5 * q, 0.004); N(d, t + 0.05, 0.5, 'bandpass', 1300, 300, 0.6, 0.6 * q); } O(d, t + 0.03, 1.1, 'sine', 62, 30, 0.5 * (0.4 + q), 0.05); for (let i = 0; i < 6; i++) N(d, t + 0.1 + i * rnd(0.22, 0.42), rnd(0.8, 1.7), 'lowpass', rnd(140, 320) + 260 * q, 60, 0.5, rnd(0.35, 0.8) * (0.55 + 0.6 * q), rnd(0.08, 0.3), this.brown); break; }
+      case 'brecher': N(d, t, 0.18, 'lowpass', 420, 90, 0.7, 0.8, 0.004); O(d, t, 0.3, 'sine', 88, 36, 0.6); N(d, t + 0.03, 1.3, 'bandpass', 1500 * k, 420, 0.4, 0.34, 0.07); N(d, t + 0.35, 1.1, 'highpass', 2600, 1500, 0.3, 0.07, 0.2); break;
+      case 'halse': O(d, t, 0.16, 'triangle', 150 * k, 52, 0.75); N(d, t, 0.07, 'bandpass', 1100, 500, 1, 0.5); N(d, t + 0.02, 0.3, 'bandpass', 620, 260, 0.8, 0.4); for (let i = 0; i < 3; i++) N(d, t + 0.16 + i * 0.07, 0.06, 'lowpass', 1500, 500, 0.6, 0.18); break;
       case 'baum': for (let i = 0; i < 7; i++) N(d, t + i * i * 0.022, 0.06, 'bandpass', rnd(600, 1500), 400, 2, 0.22); N(d, t + 0.4, 0.9, 'bandpass', 500, 1300, 0.5, 0.16, 0.6); O(d, t + 1.25, 0.4, 'sine', 85, 34, 0.7); N(d, t + 1.25, 0.6, 'lowpass', 700, 120, 0.4, 0.45); break;
       case 'treffer': O(d, t, 0.13, 'sine', 170 * k, 60, 0.5); N(d, t, 0.1, 'lowpass', 1300, 300, 0.6, 0.38); break;
       case 'verletzt': O(d, t, 0.18, 'sine', 120 * k, 48, 0.6); N(d, t, 0.14, 'lowpass', 800, 200, 0.5, 0.4); break;

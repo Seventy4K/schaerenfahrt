@@ -70,3 +70,11 @@ Boot: Gang 4 = Mitpaddeln, `boat.startPaddle/stopPaddle/tickPaddle`, Werte in bo
 `findHomeSites(world) -> [{type:'ruine'|'bucht', x,z,y,heading,name, boat?}]`, `checkSpot(world,{x,z,heading}) -> {ok,reason,floor,low,uneven}`.
 `class Homestead { home, sites, placing; toggle(); aim(dt); interact(x,z); spawn(); update(dt); camera(); drawMap(canvas); save(); load(s) }` als ctx.home. Setzt sich selbst als `terrain.structures`; Terrain fragt dort `groundAt`, `collide` und `covers` (kein Gras) ab.
 
+
+## Wetter und Sturm – core/weather.js, core/wind.js, game/storm.js, data/weather.json
+Wetter ist eine reine Funktion von (Seed, ctx.time): gleiche Uhr = gleicher Wind, Böen, Seegang, Regen, Blitze. `ctx.time` steht im Spielstand (`time`).
+`new Wind(heightAt, prevailing, seed)`: Felder `speed, dir, gustAmp, squall, rain, dark, thunder (0..1), sea, seaDir, kind, coming, until`; `forecast()`; `save()`/`load(o)` nur nötig, wenn im Testpanel ein Wetter erzwungen ist, `load` darf oft kommen. `wind.local = (x, z, out) => {}` verändert den Wind örtlich (Wandelsturm).
+`ctx.sky.stormBoost` 0..1 verdunkelt zusätzlich, `ctx.sky.flash` ist das Blitzlicht. `ctx.storm` (Regen, Blitz, Donner, Ansagen) läuft VOR sky.update.
+Meer: 18 Wellen (`WAVE_N`), aktive zuerst im Uniform. `ocean.sample` liefert zusätzlich `br` (brechender Kamm 0..1).
+Örtliche Wellen: `ocean.setPackets([{x,z,dx,dz,v,amp,len,long,wide,curve,flow}])`, höchstens 6, je Bild vor der Bootsphysik setzen; wirken in Physik und Bild gleich (`uPacket`).
+Boot: `water` (kg im Rumpf, schwappt nach Lee), `bail` (schöpfen), `hike` 0..1 (hinauslehnen), `events` [{type:'brecher'|'halse'|'kentern', power, side}] (main.js leert sie), `env.rain`. Werte in boat.json unter `breaker`, `flood`, `capsize.hold`, `sail.hikeOut/gybe/byLee`, `drag.plane`.
