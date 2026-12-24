@@ -125,6 +125,7 @@ void main(){
   shore=smoothstep(.30,.75,shore*(.55+lace*.75));
   float wild=smoothstep(7.5,14.,uWind*(1.+gust*.5)); float big=texture2D(uNoise,P*.0127-uTime*.0021).a, gale=smoothstep(13.,19.,uWind), br=smoothstep(.15-.07*gale,.42-.16*gale,ws.z*(.35+1.45*big*(.6+.8*fb)))*wild;
   float streak=wild*smoothstep(.62-.1*gale,.95-.1*gale,fb*.75+gn*.4)*(.35+.4*gale); float fl=texture2D(uRipple,P*.71+.2).a, caps=clamp(smoothstep(1.02-br*.85,1.45-br*.85,lace*.62+fl*.38+.12*br)*step(.001,br)*(.72+.28*fl)+streak*smoothstep(.45,.85,lace),0.,1.);
+  caps=max(caps,smoothstep(.9,1.9,packetCrest+(lace-.5)*1.1)*.85); // weiße Kämme der Tierwellen, die Gassen dazwischen bleiben glatt
   float wl=mix(lace,texture2D(uRipple,P*.62).a,.55), wake=smoothstep(.12,.75,wk.x*(.4+wl*.95));
   float foam=clamp(max(max(shore,caps*smoothstep(.4,2.,col)),wake),0.,1.)*mix(1.,.6,smoothstep(60.,500.,dist));
   vec3 fc=vec3(.80,.86,.86)*(uSunColor*.26*max(dot(N,uSunDir)*.6+.4,0.)+uAmbient*.30);
