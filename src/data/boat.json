@@ -16,7 +16,7 @@
             "sprint": { "force": 1900, "maxSpeed": 12, "hullBonus": 2.6, "time": 15, "cooldown": 60 } },
   "breaker": { "force": 720, "speed": 7, "y": 0.5, "report": 1.6 },
   "flood": { "rail": 0.5, "rate": 60, "breaker": 6, "rain": 0.5, "drain": 1.5, "bail": 16, "moored": 6, "max": 480, "capsize": 230, "reach": 0.72, "lag": 0.45, "drag": 0.12 },
-  "capsize": { "angle": 75, "rightingTime": 3, "hold": 5200 },
-  "ground": { "stiffness": 9000, "damping": 1500, "friction": 0.5, "pushFriction": 0.05 },
+  "capsize": { "angle": 75, "rightingTime": 3, "hold": 5200, "right": 5200 },
+  "ground": { "stiffness": 9000, "max": 9000, "damping": 1500, "friction": 0.5, "pushFriction": 0.05 },
   "mooring": { "k": 900, "c": 900, "yaw": 3500 }
 }

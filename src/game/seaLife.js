@@ -117,7 +117,7 @@ export class SeaLife {
 
   // ---------- Bergen ----------
   target(x, z, boat) { // was gerade in Reichweite ist
-    const F = this.data.flotsam; let best = null, bd = boat ? F.range : 3; for (const p of this.pieces) { if (p.f.gone > 0 || p.sink) continue; const d = Math.hypot(p.f.x - x, p.f.z - z); if (d < bd) { bd = d; best = p; } }
+    const F = this.data.flotsam; let best = null, bd = boat ? F.range + this.ctx.boat.d.length / 2 - 3 : 3; for (const p of this.pieces) { if (p.f.gone > 0 || p.sink) continue; const d = Math.hypot(p.f.x - x, p.f.z - z); if (d < bd) { bd = d; best = p; } }
     if (best) return { piece: best, label: `${this.data.loot[best.f.kind].name} bergen` };
     for (const w of this.L.wrecks) if (!w.looted && Math.hypot(w.x - x, w.z - z) < this.data.wrecks.range - (boat ? 0 : 2.5)) return { wreck: w, label: 'Truhe aus dem Wrack bergen' }; return null;
   }
@@ -188,7 +188,7 @@ export class SeaLife {
     for (const r of this.L.reefs) { if (Math.hypot(r.x - cam.x, r.z - cam.z) > 110) continue; const o = r.rocks[Math.random() * r.rocks.length | 0]; if (!o || o.top < 0) continue; const a = Math.atan2(-this.ctx.ocean.dirZ, -this.ctx.ocean.dirX) + rnd(-0.8, 0.8), x = o.x + Math.cos(a) * o.r, z = o.z + Math.sin(a) * o.r, s = this.ctx.ocean.sample(x, z, t, this._r ||= {}); if (s.y > hs * 0.12) { this.ctx.fx?.splash?.(_w.set(x, s.y, z), 9, 0.8 + hs * 0.7); if (Math.random() < 0.3) this.ctx.audio?.play?.('platsch', { pos: _w, vol: 0.5, pitch: 0.6 }); } }
   }
   bump() { // Aufprall auf Fels oder Wrack
-    const b = this.ctx.boat, v = Math.hypot(b.vel[0], b.vel[2]), was = this.v0 || 0; this.v0 = v; if (!b.tel.grounded || this.t < this.hitAt || Math.max(v, was) < this.data.reefs.hitSpeed) return; const o = this.L.solidNear(b.pos[0], b.pos[2], 3.6); if (!o) return;
+    const b = this.ctx.boat, v = Math.hypot(b.vel[0], b.vel[2]), was = this.v0 || 0; this.v0 = v; if (!b.tel.grounded || this.t < this.hitAt || Math.max(v, was) < this.data.reefs.hitSpeed) return; const o = this.L.solidNear(b.pos[0], b.pos[2], 0.6 + b.d.length / 2); if (!o) return;
     this.hitAt = this.t + 1.6; const k = clamp(Math.max(v, was) / 5, 0.3, 1); _w.set(lerp(b.pos[0], o.x, 0.5), 0.4, lerp(b.pos[2], o.z, 0.5)); this.ctx.fx?.splinters?.(_w, { n: 10 * k | 0 }); this.ctx.fx?.shake?.(0.75 * k); this.ctx.audio?.play?.('bruch', { vol: k }); if (!this.told) { this.told = true; this.ctx.toast(o.wreck ? 'Du bist gegen das Wrack gefahren.' : 'Riff! Mit S rückwärts rudern bringt dich frei. Weiße Brandung verrät die Felsen.', 5); }
   }
   fogUpdate(dt, cam) {
