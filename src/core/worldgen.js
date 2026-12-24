@@ -1,6 +1,7 @@
 // Weltgenerator. Reihenfolge folgt der Ursache: Kontinente → Platten → Erosion → Klima → Abfluss → Biome → Orte.
 import data from '../data/world.json';
 import { hashString, rng, perlin, fbm, clamp, lerp, smooth, hash2 } from './noise.js';
+import { steppe, moorBasins, digPools, poolObject, steppePlant, moorPlant, biomes } from './biomes.js';
 
 export const N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 const curve = (pts, x) => { // stückweise lineare Spline mit weichen Übergängen
@@ -345,13 +346,16 @@ export function seaFloor(hn, x, z, L) { return lerp(Math.min(-0.25, curve(FLOOR,
 export const shoreMin = L => 0.12 + Math.min(Math.max(0, L - 4), 26) * 0.055; // Ebenen bleiben über der Brandung
 
 export const RING_FROM = 22; // bis hierhin (m außerhalb des Kerns) gehört alles noch zum festen Land
-// Bewuchs auf gestörtem Raster. at(x, z) -> { f: Wald, sl: Hang, wet: freihalten }
+// Bewuchs auf gestörtem Raster. at(x, z) -> { f: Wald, sl: Hang, wet: freihalten, dry: Steppe, moor: Moor }
 export function scatter({ x0, x1, z0, z1, or, dn, add, heightAt, at, skip }) {
   const sp = data.treeSpacing;
   for (let gz = z0; gz < z1; gz += sp) for (let gx = x0; gx < x1; gx += sp) {
     const x = gx + (or() - 0.5) * sp * 0.92, z = gz + (or() - 0.5) * sp * 0.92, a = or(), b = or(), h = heightAt(x, z);
-    if (h < -3 || skip(x, z)) continue; const { f, sl, wet } = at(x, z); if (wet) continue;
+    if (h < -3 || skip(x, z)) continue; const { f, sl, wet, dry = 0, moor = 0 } = at(x, z); if (wet) continue;
     if (h < 1.3) { if (h > -1.6 && a < 0.02 + 0.10 * smooth(0.3, 0.7, sl)) { const s = 0.6 + b * b * 2; add('fels', x, z, s, 0.95 * s); } continue; }
+    const w = hash2(971, Math.round(gx * 7), Math.round(gz * 7)); // welcher Lebensraum diesen Platz bekommt: am Rand mischen sich beide
+    if (w < dry || w > 1 - moor) { const p = (w < dry ? steppePlant : moorPlant)(a, b, or(), sl, h, dn(x / 58 + 90, z / 58 + 170)); if (p) add(p[0], x, z, p[1], p[2]); continue; }
+    if (h > data.treeLine - 26 && h < data.treeLine + 6 && sl < 1 && or() < 0.17 * smooth(data.treeLine - 26, data.treeLine - 14, h)) { add('latsche', x, z, 0.75 + b * 0.6, 0); continue; } // Krummholz an der Baumgrenze
     const clear = dn(x / 48, z / 48), high = smooth(data.treeLine - 22, data.treeLine, h), steep = smooth(0.55, 0.95, sl);
     let tree = lerp(0.045 + 0.30 * smooth(0.28, 0.6, dn(x / 60 + 40, z / 60)), 0.80 * smooth(-0.62, -0.25, clear) + 0.05, f) * (1 - high) * (1 - steep);
     // kleine Wäldchen auf den Wiesen, innen dicht und mit klarem Rand
@@ -448,14 +452,14 @@ export function generateWorld(seedString, onProgress = () => {}) {
 
   // 6) Biome: Dunkelwald auf der feuchten Seite, Startumgebung bleibt Wiese
   onProgress(0.82, 'Wald und Wiesen breiten sich aus');
-  const forest = new Float32Array(S), key = new Float32Array(S), fn = perlin(seed + 41), R = data.startMeadowRadius; let landN = 0;
+  const forest = new Float32Array(S), dry = new Float32Array(S), moor = new Float32Array(S), key = new Float32Array(S), fn = perlin(seed + 41), R = data.startMeadowRadius; let landN = 0;
   for (let i = 0; i < S; i++) {
     const x = X(i), z = Z(i); if (H[i] > 0 && inCore(i)) landN++;
     key[i] = moisture[i] + 0.10 * fbm(fn, x / 85, z / 85, 3) - 0.75 * (1 - smooth(R * 0.8, R * 1.55, Math.hypot(x - start.x, z - start.z)));
   }
   const kv = []; for (let i = 0; i < S; i += 1) if (H[i] > 0 && inCore(i)) kv.push(key[i]);
   const th = quantile(kv, 1 - data.forestShare); let fN = 0;
-  for (let i = 0; i < S; i++) { forest[i] = smooth(th - 0.075, th + 0.075, key[i]); if (H[i] > 0 && forest[i] > 0.5 && inCore(i)) fN++; }
+  for (let i = 0; i < S; i++) forest[i] = smooth(th - 0.075, th + 0.075, key[i]);
 
   // ---------- Abfragen (exakt auf den Dreiecken a-c-b / b-c-d) ----------
   const tri = A => (x, z) => {
@@ -463,7 +467,7 @@ export function generateWorld(seedString, onProgress = () => {}) {
     if (i > N - 2) i = N - 2; if (j > N - 2) j = N - 2; const fx = u - i, fz = v - j, k = j * N + i, b = A[k + 1], c = A[k + N];
     return fx + fz <= 1 ? A[k] + fx * (b - A[k]) + fz * (c - A[k]) : A[k + N + 1] + (1 - fx) * (c - A[k + N + 1]) + (1 - fz) * (b - A[k + N + 1]);
   };
-  const hq = tri(H), fq = tri(forest), rq = tri(river), heightAt = (x, z) => hq(x, z) ?? -40;
+  const hq = tri(H), fq = tri(forest), rq = tri(river), dq = tri(dry), mq = tri(moor), heightAt = (x, z) => hq(x, z) ?? -40;
   const normalAt = (x, z) => { const e = 1.5, a = heightAt(x - e, z) - heightAt(x + e, z), b = heightAt(x, z - e) - heightAt(x, z + e), l = 1 / Math.hypot(a, 2 * e, b); return [a * l, 2 * e * l, b * l]; };
   const slope = i => { const x = i % N, y = (i / N) | 0; if (x < 1 || y < 1 || x > N - 2 || y > N - 2) return 9; return Math.hypot(H[i + 1] - H[i - 1], H[i + N] - H[i - N]) / (2 * cell); };
 
@@ -501,27 +505,42 @@ export function generateWorld(seedString, onProgress = () => {}) {
     const y = heightAt(r.x, r.z); for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const k = idx(r.x + i * cell, r.z + j * cell); H[k] = lerp(H[k], y, 0.85 * (1 - smooth(4, 12, Math.hypot(i, j) * cell))); } r.y = heightAt(r.x, r.z);
   }
 
-  // Bewuchs: gestörtes Raster, Dichte aus Biom, Hang, Höhe und Lichtungsrauschen
-  onProgress(0.93, 'Bäume wachsen');
-  const objects = [], or = rng(seed + 61), dn = perlin(seed + 62), sp = data.treeSpacing, axis = (x, z) => { const a = x - B.x, b = z - B.z; return [a * B.dx + b * B.dz, Math.abs(-a * B.dz + b * B.dx)]; };
-  const add = (type, x, z, s, r) => objects.push({ id: objects.length, type, x, y: heightAt(x, z), z, s, rot: or() * Math.PI * 2, r });
-  scatter({ x0: -half + sp, x1: half - sp, z0: -half + sp, z1: half - sp, or, dn, add, heightAt, at: (x, z) => { const c = idx(x, z); return { f: forest[c], sl: slope(c), wet: river[c] > 0.8 || trail[c] > 0.35 }; },
-    skip: (x, z) => { if (Math.hypot(x, z) > data.core + RING_FROM) return true; const [t, l] = axis(x, z); return (t > -26 && t < 40 && l < 11) || Math.hypot(x - start.x, z - start.z) < 13 || runes.some(r => Math.hypot(r.x - x, r.z - z) < 9); } });
-  // ein paar Beeren garantiert nahe dem Start
-  for (let k = 0, n = 0; k < 200 && n < 5; k++) { const a = or() * 6.283, d = 20 + or() * 45, x = start.x + Math.cos(a) * d, z = start.z + Math.sin(a) * d, [t, l] = axis(x, z); if (heightAt(x, z) > 1.4 && rq(x, z) < 0.5 && !(t > -26 && l < 7) && !objects.some(o => Math.hypot(o.x - x, o.z - z) < 3)) { add('busch', x, z, 1 + or() * 0.3, 0); n++; } }
-
   // Gegner einzeln über alle Inseln, mit so viel Abstand, dass man sie nacheinander anlocken kann. Rund um den Start bleibt es frei.
   const enemySpawns = [], er = rng(seed + 71), okE = (x, z, gap) => { if (Math.hypot(x, z) > data.core - 8) return false; const c = idx(x, z); return H[c] > 1.5 && slope(c) < 0.6 && river[c] < 0.3 && reach[c] && Math.hypot(x - start.x, z - start.z) > data.enemyStartDistance && !enemySpawns.some(e => Math.hypot(e.x - x, e.z - z) < gap); };
   const foe = (x, z) => enemySpawns.push({ x, z, type: er() < 0.42 ? 'dornspucker' : 'wurzling' });
   for (const r of runes) for (let k = 0, n = 0; k < 120 && n < 2; k++) { const a = er() * 6.283, d = 20 + er() * 20, x = r.x + Math.cos(a) * d, z = r.z + Math.sin(a) * d; if (okE(x, z, 40)) { foe(x, z); n++; } }
   for (let gap = data.enemyGap; gap > 40 && enemySpawns.length < data.enemies; gap *= 0.88) for (let k = 0; k < 6000 && enemySpawns.length < data.enemies; k++) { const c = (er() * S) | 0; if (okE(X(c), Z(c), gap) && (forest[c] > 0.4 || er() < 0.5)) foe(X(c), Z(c)); }
 
+  // Steppe und Moor. Runen und Gegner stehen schon fest, damit sie in alten Spielständen bleiben, wo sie waren
+  dry.set(steppe({ N, H, moisture, river, start, seed: seed + 43, X, Z, land: i => H[i] > 0 && inCore(i) }));
+  moor.set(moorBasins({ N, cell, H, moisture, river, trail, dry, seed: seed + 44, X, Z, sea: i => toSea[i] * cell, free: (x, z, pad) => Math.hypot(x, z) < data.core - 14 - pad && Math.hypot(x - start.x, z - start.z) > biomes.moor.startDistance && !runes.some(q => Math.hypot(q.x - x, q.z - z) < biomes.moor.runeDistance + pad) }));
+  for (let i = 0; i < S; i++) { dry[i] *= 1 - moor[i]; forest[i] *= (1 - dry[i]) * (1 - moor[i]); if (H[i] > 0 && forest[i] > 0.5 && inCore(i)) fN++; }
+  // Moortümpel, mit Abstand zu Küste (dort liegen die Buchten), Fluss, Pfad und Runen
+  const bog = []; for (let i = 0; i < S; i++) if (moor[i] > 0.62 && inCore(i, 30) && toSea[i] * cell > biomes.pools.seaDistance) bog.push(i);
+  const pools = digPools({ H, n: N, cell, r: rng(seed + 65), X, Z, heightAt, cells: bog, ok: (x, z, R) => { for (let k = 0; k < 8; k++) { const c = idx(x + Math.cos(k * 0.785) * (R + 3), z + Math.sin(k * 0.785) * (R + 3)); if (river[c] > 0.4 || trail[c] > 0.2 || toSea[c] * cell < biomes.pools.seaDistance) return false; } return !runes.some(q => Math.hypot(q.x - x, q.z - z) < R + 14) && !enemySpawns.some(q => Math.hypot(q.x - x, q.z - z) < R + 2); } });
+  const inPool = (x, z, pad = 0) => pools.some(p => Math.hypot(p.x - x, p.z - z) < p.r + pad);
+
+  // Bewuchs: gestörtes Raster, Dichte aus Biom, Hang, Höhe und Lichtungsrauschen
+  onProgress(0.93, 'Bäume wachsen');
+  const objects = [], or = rng(seed + 61), dn = perlin(seed + 62), sp = data.treeSpacing, axis = (x, z) => { const a = x - B.x, b = z - B.z; return [a * B.dx + b * B.dz, Math.abs(-a * B.dz + b * B.dx)]; };
+  const add = (type, x, z, s, r) => objects.push({ id: objects.length, type, x, y: heightAt(x, z), z, s, rot: or() * Math.PI * 2, r });
+  scatter({ x0: -half + sp, x1: half - sp, z0: -half + sp, z1: half - sp, or, dn, add, heightAt, at: (x, z) => { const c = idx(x, z); return { f: forest[c], sl: slope(c), wet: river[c] > 0.8 || trail[c] > 0.35 || (moor[c] > 0.3 && inPool(x, z, 0.6)), dry: dry[c], moor: moor[c] }; },
+    skip: (x, z) => { if (Math.hypot(x, z) > data.core + RING_FROM) return true; const [t, l] = axis(x, z); return (t > -26 && t < 40 && l < 11) || Math.hypot(x - start.x, z - start.z) < 13 || runes.some(r => Math.hypot(r.x - x, r.z - z) < 9); } });
+  // ein paar Beeren garantiert nahe dem Start
+  for (let k = 0, n = 0; k < 200 && n < 5; k++) { const a = or() * 6.283, d = 20 + or() * 45, x = start.x + Math.cos(a) * d, z = start.z + Math.sin(a) * d, [t, l] = axis(x, z); if (heightAt(x, z) > 1.4 && rq(x, z) < 0.5 && !(t > -26 && l < 7) && !objects.some(o => Math.hypot(o.x - x, o.z - z) < 3)) { add('busch', x, z, 1 + or() * 0.3, 0); n++; } }
+
+  for (const p of pools) objects.push({ ...poolObject(p), id: objects.length, rot: 0 });
+  // Gerippe eines Riesen: Wegmarken der Steppe
+  { const list = []; for (let i = 0; i < S; i += 3) if (dry[i] > 0.85 && H[i] > 3 && H[i] < 34 && inCore(i, 40) && slope(i) < 0.24 && trail[i] < 0.2) list.push(i); const br = rng(seed + 66), set = [];
+    for (let k = 0; k < 900 && list.length && set.length < biomes.steppe.bones; k++) { const c = list[(br() * list.length) | 0], x = X(c), z = Z(c); if (set.some(q => Math.hypot(q.x - x, q.z - z) < biomes.steppe.boneGap) || runes.some(q => Math.hypot(q.x - x, q.z - z) < 40)) continue; set.push({ x, z }); for (let i = objects.length - 1; i >= 0; i--) if (Math.hypot(objects[i].x - x, objects[i].z - z) < 9) objects.splice(i, 1); add('gerippe', x, z, 0.85 + br() * 0.4, 0); } objects.forEach((o, i) => o.id = i); }
+
   let islands = 0; isl.sizes.forEach(s => { if (s * cell * cell > 2000) islands++; });
   const okBoat = -heightAt(boatSpot.x, boatSpot.z) > 1.6 && sailId && sail.sizes[sailId] > 40000;
-  const valid = !!(okBoat && forest[idx(start.x, start.z)] < 0.05 && runes.length === data.runes && runes.every(r => reach[idx(r.x, r.z)]) && fN / landN > 0.3 && enemySpawns.length >= 8);
+  const valid = !!(okBoat && forest[idx(start.x, start.z)] < 0.05 && runes.length === data.runes && runes.every(r => reach[idx(r.x, r.z)]) && fN / landN > 0.2 && enemySpawns.length >= 8);
+  const share = A => { let n = 0; for (let i = 0; i < S; i++) if (A[i] > 0.5 && H[i] > 0 && inCore(i)) n++; return n / landN; };
   let maxH = 0; for (let i = 0; i < S; i++) if (H[i] > maxH) maxH = H[i];
   onProgress(1, 'Fertig');
-  return { seed: seedString, N, cell, half, H, forest, moisture, flow, river, upliftMap, windDir, heightAt, normalAt, forestAt: (x, z) => fq(x, z) ?? 0, riverAt: (x, z) => rq(x, z) ?? 0,
-    rivers, trail, trails: paths, core: data.core, radius: data.radius, edge: data.radius - 15, base: { f: C.f, th: C.th, land: C.land, H: H.slice(), forest: forest.slice(), moisture: moisture.slice() }, start, pier, boatSpot, runes, enemySpawns, objects,
-    stats: { land: landN * cell * cell / (Math.PI * data.core ** 2), forest: fN / landN, islands, maxHeight: maxH, rivers: rivers.length, ms: (globalThis.performance?.now?.() ?? Date.now()) - t0, valid, notes } };
+  return { seed: seedString, N, cell, half, H, forest, dry, moor, moisture, flow, river, upliftMap, windDir, heightAt, normalAt, forestAt: (x, z) => fq(x, z) ?? 0, riverAt: (x, z) => rq(x, z) ?? 0, dryAt: (x, z) => dq(x, z) ?? 0, moorAt: (x, z) => mq(x, z) ?? 0, pools,
+    rivers, trail, trails: paths, core: data.core, radius: data.radius, edge: data.radius - 15, base: { f: C.f, th: C.th, land: C.land, H: H.slice(), forest: forest.slice(), dry: dry.slice(), moor: moor.slice(), moisture: moisture.slice() }, start, pier, boatSpot, runes, enemySpawns, objects,
+    stats: { steppe: share(dry), moor: share(moor), pools: pools.length, land: landN * cell * cell / (Math.PI * data.core ** 2), forest: fN / landN, islands, maxHeight: maxH, rivers: rivers.length, ms: (globalThis.performance?.now?.() ?? Date.now()) - t0, valid, notes } };
 }

@@ -192,7 +192,7 @@ export class Player {
   _stow(s) { const { axe, shield } = this.m; s.add(shield, axe); shield.position.set(0.26, -0.1, -0.98); basisQuat([0, 1, -0.32], [-0.15, 0.3, 1], shield.quaternion); axe.position.set(-0.2, -0.25, -0.95); basisQuat([-0.55, 0.5, -0.5], [0.3, 0, 1], axe.quaternion); this.axeHand = false; this.stowed = true; } // Gerät lehnt an der Ducht
   _detach() { if (this.m.root.parent !== this.ctx.scene) this.ctx.scene.add(this.m.root); this.m.root.quaternion.identity(); this.m.root.visible = true; }
   leave(x, z) { this._reset(); this._detach(); this.mode = 'land'; const g = this._ground(x, z), wy = this._water(x, z); this.pos.set(x, Math.max(g, wy - 1.35), z); this.heading = this.ctx.boat?.heading?.() ?? this.heading; if (wy - g > 1.3) { this.mode = 'schwimmen'; this.gear(false); } }
-  _water(x, z) { const o = this.ctx.ocean; return o?.sample ? o.sample(x, z, this.ctx.time ?? 0, this.ws).y : -99; }
+  _water(x, z) { const o = this.ctx.ocean; return Math.max(o?.sample ? o.sample(x, z, this.ctx.time ?? 0, this.ws).y : -99, this.ctx.terrain?.poolAt?.(x, z) ?? -99); }
   spend(c) { this.stamina = Math.max(0, this.stamina - c); this.regenAt = this.t + C.regenDelay; if (this.stamina <= 0) this.exhausted = true; }
   _sfx(n, o) { this.ctx.audio?.play(n, o); }
 

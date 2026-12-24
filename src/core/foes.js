@@ -8,7 +8,7 @@ export function assignFoes(world) {
   const r = rng(hashString(world.seed + '|arten')), st = world.start, far = p => Math.hypot(p.x - st.x, p.z - st.z), near = (a, p, d) => a.some(o => Math.hypot(o.x - p.x, o.z - p.z) < d);
   for (const s of list) {
     const u = r(), v = r(); if (far(s) < S.calm) continue; const h = world.heightAt(s.x, s.z), f = world.forestAt(s.x, s.z);
-    if (h > S.mountain) { if (u < S.stone) s.type = 'felsling'; } else if (u < (f < 0.45 ? S.wolfMeadow : S.wolfForest)) s.type = 'fahlwolf';
+    if (h > S.mountain) { if (u < S.stone) s.type = 'felsling'; } else if (u < (world.moorAt?.(s.x, s.z) > 0.5 ? S.wolfForest : world.dryAt?.(s.x, s.z) > 0.5 ? S.wolfSteppe : f < 0.45 ? S.wolfMeadow : S.wolfForest)) s.type = 'fahlwolf';
     s.rank = v;
   }
   // Urwurze: die abgelegensten Waldplätze, nie direkt am Runenstein

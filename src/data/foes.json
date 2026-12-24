@@ -1,6 +1,6 @@
 {
   "_hinweis": "Neue Landgegner. tier = Beutestufe (1..4). arc in Grad, Zeiten in s. radius = Reichweite von Flächenangriffen.",
-  "spawn": { "calm": 260, "mountain": 17, "crabs": 9, "crabGap": 70, "elders": 3, "elderDistance": 330, "elderRune": 60, "stone": 0.75, "wolfMeadow": 0.62, "wolfForest": 0.18 },
+  "spawn": { "calm": 260, "mountain": 17, "crabs": 9, "crabGap": 70, "elders": 3, "elderDistance": 330, "elderRune": 60, "stone": 0.75, "wolfMeadow": 0.62, "wolfSteppe": 0.8, "wolfForest": 0.18 },
   "enemies": {
     "klippenkrabbe": { "name": "Klippenkrabbe", "tier": 1, "hp": 48, "speed": 3.6, "sight": 13, "leash": 32, "postureMax": 24, "stagger": 2.6, "armor": 0.3, "turn": 2.4,
       "attacks": [

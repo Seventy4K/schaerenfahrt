@@ -7,7 +7,7 @@ const D = data;
 export const toWorld = (p, lx, lz) => { const c = Math.cos(p.heading), s = Math.sin(p.heading); return [p.x + lx * c + lz * s, p.z - lx * s + lz * c]; };
 export const toLocal = (p, x, z) => { const c = Math.cos(p.heading), s = Math.sin(p.heading), dx = x - p.x, dz = z - p.z; return [dx * c - dz * s, dx * s + dz * c]; };
 
-/** Passt das Haus hierhin? -> { ok, reason, floor (Bodenhöhe des Hauses), low, uneven } */
+/** Passt das Haus hierhin? -> { ok, reason, floor (Bodenhöhe des Hauses), low, uneven, boggy (nur ein Moortümpel stört) } */
 export function checkSpot(world, pose) {
   let lo = 1e9, hi = -1e9, river = 0;
   const front = -(D.halfDepth + D.porch);
@@ -25,6 +25,7 @@ export function checkSpot(world, pose) {
   if (Math.hypot(pose.x - p.x0 - (p.x1 - p.x0) * u, pose.z - p.z0 - (p.z1 - p.z0) * u) < 7) return no('Der Steg muss frei bleiben');
   for (const q of world.runes) if (Math.hypot(q.x - pose.x, q.z - pose.z) < 8) return no('Zu nah am Runenstein');
   if (world.arena && Math.hypot(world.arena.x - pose.x, world.arena.z - pose.z) < 26) return no('Hier ruht der Ankertote. Such dir einen anderen Platz');
+  if (world.pools?.some(q => Math.hypot(q.x - pose.x, q.z - pose.z) < q.r + D.halfWidth + 1)) { r.boggy = true; return no('Hier ist das Moor zu nass'); }
   r.ok = true; return r;
 }
 
