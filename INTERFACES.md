@@ -93,3 +93,16 @@ Wetter ist eine reine Funktion von (Seed, ctx.time): gleiche Uhr = gleicher Wind
 Meer: 18 Wellen (`WAVE_N`), aktive zuerst im Uniform. `ocean.sample` liefert zusätzlich `br` (brechender Kamm 0..1).
 Örtliche Wellen: `ocean.setPackets([{x,z,dx,dz,v,amp,len,long,wide,curve,flow}])`, höchstens 6, je Bild vor der Bootsphysik setzen; wirken in Physik und Bild gleich (`uPacket`).
 Boot: `water` (kg im Rumpf, schwappt nach Lee), `bail` (schöpfen), `hike` 0..1 (hinauslehnen), `events` [{type:'brecher'|'halse'|'kentern', power, side}] (main.js leert sie), `env.rain`. Werte in boat.json unter `breaker`, `flood`, `capsize.hold`, `sail.hikeOut/gybe/byLee`, `drag.plane`.
+
+
+## Schiffe – core/ships.js, data/ships.json, game/shipHull.js, game/shipyard.js
+`SHIPS` in fester Reihenfolge (jolle, schnigge, langschiff, knorr; Nummer = Koop), `shipOf(nummer|id)`, `hullOf(ship)` → hl, hb, beamAt, sheerAt, keelAt, widthAt(t, y), point(t, s, side, off). `after` = Vorgänger für das spätere Freischalten, noch ohne Wirkung. `look` = Aussehen (Sitz, Duchten, Mast, Rigg, Kameraabstand).
+`new Boat(env, ship)`, `boat.setShip(ship)`; `boat.ship` Nummer, `boat.d` Werte, `boat.style` frei für die Gestaltung. Physik misst mit `boat.d`, nie mit boat.json direkt. `sail.square` = Rahsegel (wechselt vor dem Wind ohne Patenthalse die Seite).
+Sitz, Ducht davor, eigene Riemen und Waffenablage liegen auf jedem Schiff gleich zueinander (`look.seat`, Boden = Sitz + FLOOR). Wer den Sitz verschiebt, verschiebt alles mit; Player muss kein Schiff kennen.
+BoatView: `ship, shape, mounts {bug, heck, goetze, laterne, masttop}, stemHead, sternHead, sailMat, sailSize, pennant, showSail, tiller, dispose()`. Schiffswechsel baut eine neue BoatView (`ctx.boatView` nicht zwischenspeichern) und ruft `ctx.styleShip?.(view)`.
+`berth(world, d)` Liegeplatz am Steg je Größe, `floats(ctx, d, x, z, h)` genug Wasser. Koop: letzte Zahl der Bootszeile = Schiffstyp. Spielstand-Feld `ship` = id.
+## Schiffsgestaltung – core/shipstyle.js, game/shipStyle.js, shipParts.js, shipSail.js, styleYard.js, data/shipstyle.json
+`boat.style` = Platznummern in den Listen aus shipstyle.json (`muster, tuchA, tuchB, zeichen, farbe, holz, zier, bug, heck, goetze, laterne`, `planken` als Bitfeld). Immer ein neues Objekt setzen, nie Felder ändern: `ShipStyle.sync()` vergleicht das Objekt. Listen nur hinten erweitern.
+`ctx.styleShip(view)` ruft BoatView am Ende des Konstruktors auf (eigene Boote und Mitspieler). Gelesen werden `view.mounts`, `shape`, `stemHead`, `sternHead`, `sailMat`, `sailSize`, `pennant`, `oars`, `geometry.userData.tag` (1 Planken, 2 Zierplanke, 3/4 Tuch A/B).
+Neues Teil: Funktion in shipParts.js (Fuß im Ursprung, -z vorn, 0,9 m hoch) und Zeile in shipstyle.json. Neues Zeichen: `EMBLEMS` in shipSail.js. Keine Sonnenräder, Einzelrunen, Triskelen, Valknuts oder dunkle Zeichen auf heller Scheibe (Verwechslung mit rechtsextremen Symbolen).
+Gespeichert je Schiffstyp in `store.schiffe[id]` (gilt für alle Welten). Koop: Feld `o` in der Nachricht `s`, bei Änderung sofort, sonst jede Sekunde. `view.showSail` zeigt das Segel gesetzt, solange das Fenster offen ist.

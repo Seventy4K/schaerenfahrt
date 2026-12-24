@@ -145,7 +145,7 @@ export class Water {
     this.uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uWave: { value: Array.from({ length: WAVE_N }, () => new THREE.Vector4()) }, uWaveP: { value: new Float32Array(WAVE_N) }, uPacket: { value: Array.from({ length: PACKETS * 3 }, () => new THREE.Vector4()) }, uTime: { value: 0 },
       uHeight: { value: dummy }, uGrid: { value: new THREE.Vector3(2, 1536, 768) }, uOrigin: { value: V2() }, uCam: { value: V2() }, uBase: { value: base }, uEdge: { value: new THREE.Vector4(ed[0], ed[1], ed[2], ed[3] ?? ed[n - 1]) },
       uGust: { value: V2() }, uGustAmp: { value: 0.3 }, uSquall: { value: new THREE.Vector3() }, uRain: { value: 0 }, uWind: { value: 7 }, uHs: { value: 0.5 }, uRipple: { value: rippleTexture() }, uScroll: { value: new THREE.Vector4() },
-      uWake: { value: null }, uWakeBox: { value: new THREE.Vector3() }, uHullInv: { value: Array.from({ length: HULLS }, () => new THREE.Matrix4()) }, uHullOn: { value: new Float32Array(HULLS).fill(-1) } };
+      uWake: { value: null }, uWakeBox: { value: new THREE.Vector3() }, uHullInv: { value: Array.from({ length: HULLS }, () => new THREE.Matrix4()) }, uHullOn: { value: new Float32Array(HULLS).fill(-1) }, uHullA: { value: Array.from({ length: HULLS }, () => new THREE.Vector4(3, 1, 2.5, 0.72)) }, uHullB: { value: Array.from({ length: HULLS }, () => new THREE.Vector4(0.5, 0.5, 0.34, -0.4)) } };
     this.outer = ed[n - 1]; this.uniforms.uOuter = { value: this.outer };
     this.material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT.replaceAll('uEdge.w*', 'uOuter*').replace('uniform float uBase;', 'uniform float uBase,uOuter;'), fragmentShader: FRAG, defines: ctx.quality === 'niedrig' ? { LOW: 1, HULLS } : { HULLS }, transparent: true, fog: true, side: THREE.DoubleSide });
     this.mesh = new THREE.Mesh(geo, this.material); this.mesh.frustumCulled = false; this.mesh.renderOrder = -5; this.mesh.matrixAutoUpdate = false; ctx.scene.add(this.mesh); this.update(0);
@@ -159,6 +159,6 @@ export class Water {
     if (wind) { u.uGust.value.set(wind.gx || 0, wind.gz || 0); u.uGustAmp.value = wind.gustAmp; if (wind.sq) u.uSquall.value.set(wind.sq[0], wind.sq[1], wind.squall); u.uRain.value = wind.rain || 0; u.uWind.value = wind.speed;
       const s = u.uScroll.value, c = Math.cos(wind.dir) * dt, d = Math.sin(wind.dir) * dt, a = 0.35 + wind.speed * 0.05, b = 0.7 + wind.speed * 0.11; s.x -= c * a; s.y -= d * a; s.z -= c * b; s.w -= d * b; }
     const bv = ctx.boatView; if (bv) { u.uWake.value = bv.wakeTexture; u.uWakeBox.value.copy(bv.wakeBox); }
-    const hulls = [bv, ...(ctx.otherBoats || [])]; for (let i = 0; i < HULLS; i++) { const h = hulls[i]; u.uHullOn.value[i] = !h ? -1 : h.hullDry ? 1 : 0; if (h) u.uHullInv.value[i].copy(h.group.matrixWorld).invert(); }
+    const hulls = [bv, ...(ctx.otherBoats || [])]; for (let i = 0; i < HULLS; i++) { const h = hulls[i]; u.uHullOn.value[i] = !h ? -1 : h.hullDry ? 1 : 0; if (h) { u.uHullInv.value[i].copy(h.group.matrixWorld).invert(); const q = h.ship.hull; u.uHullA.value[i].set(q.hl, q.hb, ...q.full); u.uHullB.value[i].set(q.sheer, ...q.rise, q.keel); } }
   }
 }

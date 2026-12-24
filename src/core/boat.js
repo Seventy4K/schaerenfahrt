@@ -1,31 +1,35 @@
 // Segelboot als Starrkörper mit 6 Freiheitsgraden. Lokal: -z = Bug, +x = Steuerbord, +y = oben.
 // Auftrieb aus Rumpf-Samples, Segel / Kiel / Ruder als Flügel. Keine Three.js-Abhängigkeit, läuft auch headless.
-import data from '../data/boat.json';
+import { shipOf } from './ships.js';
 import { clamp, smooth } from './noise.js';
 const RHO_W = 1000, RHO_A = 1.225, G = 9.81, D = Math.PI / 180;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Unter ~10° Anstellwinkel killt das Tuch und verliert Auftrieb: daraus entsteht die No-Go-Zone.
-export function sailCoef(a, s = data.sail) { return [s.cl * Math.sin(2 * a) * smooth(s.luffFrom * D, s.luffTo * D, Math.abs(a)), s.cd * (1 - Math.cos(2 * a)) + s.cd0]; }
-export function bestSailAngle(phi) { // Segelwinkel mit dem meisten Vortrieb für scheinbaren Wind phi (0 = von vorn)
+export function sailCoef(a, s = shipOf(0).sail) { return [s.cl * Math.sin(2 * a) * smooth(s.luffFrom * D, s.luffTo * D, Math.abs(a)), s.cd * (1 - Math.cos(2 * a)) + s.cd0]; }
+export function bestSailAngle(phi, s = shipOf(0).sail) { // Segelwinkel mit dem meisten Vortrieb für scheinbaren Wind phi (0 = von vorn)
   const p = Math.abs(phi); let best = -1e9, b = 0;
-  for (let deg = data.sail.minAngle; deg <= data.sail.maxAngle; deg++) {
-    const [cl, cd] = sailCoef(Math.max(0, p - deg * D)), f = cl * Math.sin(p) - cd * Math.cos(p);
+  for (let deg = s.minAngle; deg <= s.maxAngle; deg++) {
+    const [cl, cd] = sailCoef(Math.max(0, p - deg * D), s), f = cl * Math.sin(p) - cd * Math.cos(p);
     if (f > best) { best = f; b = deg; }
   }
   return b;
 }
 
 export class Boat {
-  constructor(env) {
-    this.env = env; this.d = data;
+  constructor(env, ship = 0) {
+    this.env = env; this.style = null; // style: Gestaltung, gehört game/shipStyle.js
     this.pos = [0, 0, 0]; this.vel = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.w = [0, 0, 0]; // w lokal
     this.stage = 0; this.row = 0; this.sheet = 45; this.autoTrim = true; this.boom = 0; this.rudder = 0; this.steer = 0;
     this.paddle = false; this.paddleLeft = 0; this.paddleWait = 0; this.crew = true; this.moored = null; this.righting = 0; this.capsized = false; this.time = 0;
     this.water = 0; this.slosh = [0, 0]; this.hike = 0; this.bail = false; this.swing = 0; this.events = []; // Wasser im Boot (kg), Hinauslehnen 0..1, Ösfass; events: brecher, halse, kentern
     this.hitWait = 0; this.capSide = 1;
     this.tel = { speed: 0, leeway: 0, heel: 0, pitch: 0, tw: 0, twa: 0, aw: 0, awa: 0, alpha: 0, luff: 0, drive: 0, side: 0, best: 45, grounded: false, water: 0, forces: [] };
-    const b = data.buoyancy, s = []; this.samples = s;
+    this._s = {}; this._w = {}; this.F = [0, 0, 0]; this.T = [0, 0, 0]; this.setShip(ship);
+  }
+  // Schiffstyp wechseln; Lage und Fahrt bleiben
+  setShip(ship) {
+    const data = this.d = shipOf(ship), b = data.buoyancy, s = []; this.ship = data.nr; this.samples = s; this.water = 0; this.sheet = 45; this.stopPaddle();
     const dz = data.length / b.rows, dx = data.beam / b.cols;
     for (let i = 0; i < b.rows; i++) for (let j = 0; j < b.cols; j++) {
       const u = (i + 0.5) / b.rows * 2 - 1, v = (j + 0.5) / b.cols * 2 - 1;
@@ -33,8 +37,7 @@ export class Boat {
       s.push({ x: v * data.beam / 2 * taper, z: u * data.length / 2, y: -data.draft - 0.12 + 0.24 * u * u + 0.2 * v * v, a: dx * dz * taper });
     }
     const A = s.reduce((t, p) => t + p.a, 0);
-    this.area = A; this._s = {}; this._w = {};
-    this.F = [0, 0, 0]; this.T = [0, 0, 0];
+    this.area = A; this.n15 = s.length / 15; this.len6 = data.length / 6; this.heft = data.inertia.roll / 620; // Verhältnis zur Jolle
   }
   place(x, z, heading) {
     this.pos = [x, 0.05, z]; this.vel = [0, 0, 0]; this.w = [0, 0, 0]; this.capsized = false; this.righting = 0; this.water = 0; this.slosh = [0, 0]; this.hike = 0; this.bail = false; this.swing = 0; this.events.length = 0;
@@ -53,22 +56,22 @@ export class Boat {
   addLocal(fx, fy, fz, x, y, z, name) {
     const f = this.rot([fx, fy, fz]);
     this.F[0] += f[0]; this.F[1] += f[1]; this.F[2] += f[2];
-    y -= data.cgHeight;
+    y -= this.d.cgHeight;
     this.T[0] += y * fz - z * fy; this.T[1] += z * fx - x * fz; this.T[2] += x * fy - y * fx;
-    if (name) this.tel.forces.push({ name, f, p: [x, y + data.cgHeight, z] });
+    if (name) this.tel.forces.push({ name, f, p: [x, y + this.d.cgHeight, z] });
   }
   addWorld(fx, fy, fz, x, y, z) { const f = this.unrot([fx, fy, fz]); this.addLocal(f[0], f[1], f[2], x, y, z); }
-  pointVelLocal(vl, x, y, z) { const w = this.w; y -= data.cgHeight; return [vl[0] + w[1] * z - w[2] * y, vl[1] + w[2] * x - w[0] * z, vl[2] + w[0] * y - w[1] * x]; }
+  pointVelLocal(vl, x, y, z) { const w = this.w; y -= this.d.cgHeight; return [vl[0] + w[1] * z - w[2] * y, vl[1] + w[2] * x - w[0] * z, vl[2] + w[0] * y - w[1] * x]; }
 
   // Mitpaddeln über vollem Segel: kurze Zusatzstufe, danach Pause
-  startPaddle() { if (this.paddleWait > 0 || this.capsized) return false; this.paddle = true; this.paddleLeft = data.oars.sprint.time; return true; }
-  stopPaddle() { if (!this.paddle) return; this.paddle = false; this.paddleLeft = 0; this.paddleWait = data.oars.sprint.cooldown; }
+  startPaddle() { if (this.paddleWait > 0 || this.capsized) return false; this.paddle = true; this.paddleLeft = this.d.oars.sprint.time; return true; }
+  stopPaddle() { if (!this.paddle) return; this.paddle = false; this.paddleLeft = 0; this.paddleWait = this.d.oars.sprint.cooldown; }
   tickPaddle(dt) { this.paddleWait = Math.max(0, this.paddleWait - dt); if (!this.paddle || (this.paddleLeft -= dt) > 0) return false; this.stopPaddle(); return true; }
 
   emit(type, power, side) { if (this.events.length < 8) this.events.push({ type, power, side }); }
 
   step(dt, t) {
-    const d = data, env = this.env, tel = this.tel, hullMass = d.mass + (this.crew ? d.crewMass : 0), mass = hullMass + this.water, fl = d.flood;
+    const d = this.d, env = this.env, tel = this.tel, hullMass = d.mass + (this.crew ? d.crewMass : 0), mass = hullMass + this.water, fl = d.flood;
     this.time = t; this.F = [0, -hullMass * G, 0]; this.T = [0, 0, 0]; tel.forces = []; tel.grounded = false;
     const up = this.rot([0, 1, 0]), vl = this.unrot(this.vel);
     const wet = { n: 0 }, cur = [0, 0, 0]; let near = 0, ship = 0, hit = 0, hitX = 0; // cur: Bahngeschwindigkeit der Wellen am Rumpf
@@ -94,27 +97,27 @@ export class Boat {
       }
       else if (o.y - wy > -0.9) near++;
       // Bordkante unter Wasser: es läuft Wasser ins Boot
-      if (!this.capsized && Math.abs(s.x) > 0.3) { const e = this.rot([Math.sign(s.x) * (Math.abs(s.x) + 0.3), fl.rail + 0.3 * Math.abs(s.z / 3) ** 3, s.z]), dip = o.y - (e[1] + this.pos[1]); if (dip > 0) ship += fl.rate * Math.min(dip, 0.4); }
+      if (!this.capsized && Math.abs(s.x) > 0.3) { const e = this.rot([Math.sign(s.x) * (Math.abs(s.x) + 0.3), fl.rail + 0.3 * Math.abs(s.z / 3 / this.len6) ** 3 * this.len6, s.z]), dip = o.y - (e[1] + this.pos[1]); if (dip > 0) ship += fl.rate * Math.min(dip, 0.4); }
       const gh = env.heightAt(wx, wz), g = gh - wy;
       if (g > 0) { // entlang der Bodennormalen: an Klippen prallt das Boot ab statt hinaufzuklettern
         tel.grounded = true; let gx = env.heightAt(wx + 0.75, wz) - gh, gz = env.heightAt(wx, wz + 0.75) - gh; 
         const st = smooth(0.15, 0.6, Math.hypot(gx, gz) / 0.75) / 0.75; gx *= st; gz *= st; // flacher Strand: Haftreibung hält, kein Kriechen
         const ny = 1 / Math.sqrt(1 + gx * gx + gz * gz), nx = -gx * ny, nz = -gz * ny, vn = pv[0] * nx + pv[1] * ny + pv[2] * nz;
-        const N = clamp(d.ground.stiffness * g * ny - d.ground.damping * vn, 0, 9000), tx = pv[0] - vn * nx, tz = pv[2] - vn * nz, v = Math.hypot(tx, tz) + 0.15;
+        const N = clamp(d.ground.stiffness * g * ny - d.ground.damping * vn, 0, d.ground.max), tx = pv[0] - vn * nx, tz = pv[2] - vn * nz, v = Math.hypot(tx, tz) + 0.15;
         const mu = push || (ahead && Math.abs(this.steer) > 0.3) ? d.ground.pushFriction : d.ground.friction; // mit dem Riemen abstoßen hebt den Kiel an
         this.addWorld(nx * N - tx / v * N * mu, ny * N, nz * N - tz / v * N * mu, s.x, s.y, s.z);
       }
     }
     // Sog: hält das Boot über Wellenkämmen am Wasser (nur wenn fast der ganze Rumpf frei liegt)
-    if (wet.n < 5 && near > 7 && !this.capsized) this.F[1] -= d.buoyancy.stick * (1 - wet.n / 5) * near;
-    const inWater = clamp(wet.n / 6, 0, 1), upright = clamp(up[1], 0, 1);
+    if (wet.n < 5 * this.n15 && near > 7 * this.n15 && !this.capsized) this.F[1] -= d.buoyancy.stick * (1 - wet.n / 5 / this.n15) * near;
+    const inWater = clamp(wet.n / 6 / this.n15, 0, 1), upright = clamp(up[1], 0, 1);
 
     // --- Wasser im Boot: schwappt mit Verzögerung nach unten und zieht das Boot weiter in die Krängung ---
     this.hitWait -= dt; if (hit > d.breaker.report && this.hitWait <= 0) { this.hitWait = 1.6; this.emit('brecher', clamp(hit / (d.breaker.report * 3), 0.3, 1), Math.sign(hitX)); }
     if (this.moored || !this.crew) this.water = Math.max(0, this.water - fl.moored * dt);
     else if (!this.capsized) this.water = clamp(this.water + (ship + (env.rain || 0) * fl.rain - (this.bail ? fl.bail : fl.drain)) * dt, 0, fl.max);
     if (this.water > 1) {
-      const rt = this.rot([1, 0, 0]), bk = this.rot([0, 0, 1]), sl = this.slosh, k = 1 - Math.exp(-dt / fl.lag); sl[0] += (clamp(-rt[1] * 2.2, -1, 1) * fl.reach - sl[0]) * k; sl[1] += (clamp(-bk[1] * 2, -1, 1) * 1.1 - sl[1]) * k;
+      const rt = this.rot([1, 0, 0]), bk = this.rot([0, 0, 1]), sl = this.slosh, k = 1 - Math.exp(-dt / fl.lag); sl[0] += (clamp(-rt[1] * 2.2, -1, 1) * fl.reach - sl[0]) * k; sl[1] += (clamp(-bk[1] * 2, -1, 1) * 1.1 * this.len6 - sl[1]) * k;
       this.addWorld(0, -this.water * G, 0, sl[0], -0.15, sl[1]);
     }
 
@@ -149,19 +152,21 @@ export class Boat {
     const sl = d.sail, W = env.windAt(this.pos[0], this.pos[2], this._w), wl = this.unrot([W.x, 0, W.z]);
     const sv = this.pointVelLocal(vl, 0, sl.ceHeight, sl.ceZ), ax = wl[0] - sv[0], az = wl[2] - sv[2];
     const q0 = Math.hypot(ax, az), phi = Math.atan2(ax, az); // 0 = Wind von vorn, + = weht nach Steuerbord
-    tel.best = bestSailAngle(phi);
+    tel.best = bestSailAngle(phi, sl);
     if (this.autoTrim) { const goal = clamp(tel.best - sl.autoTrimError * Math.min(1, Math.abs(phi)), sl.minAngle, sl.maxAngle); 
       // Bei starker Krängung fiert die Automatik die Schot
       const ease = Math.max(0, Math.abs(tel.heel) - sl.easeHeel) * 3, g2 = Math.min(sl.maxAngle, goal + ease); this.sheet += clamp(g2 - this.sheet, -30 * dt, (ease ? 90 : 30) * dt); }
     const lim = this.sheet * D, lee = Math.abs(phi) > Math.PI - sl.byLee && this.boom * phi < 0 && Math.abs(this.boom) > 0.3, free = lee ? Math.sign(this.boom) * lim : clamp(phi, -lim, lim); // Baum weht nach Lee, bis die Schot hält; platt vor dem Wind bleibt er zunächst auf seiner Seite
+    // Rahsegel: am Mast symmetrisch, wechselt vor dem Wind die Seite ohne überzuschlagen
+    if (sl.square && Math.abs(free - this.boom) > Math.PI / 2) this.boom += Math.sign(free - this.boom) * Math.PI;
     const boom0 = this.boom, area = sl.area * sl.stages[this.stage]; this.boom += clamp(free - this.boom, -sl.boomRate * dt, sl.boomRate * dt);
     // Patenthalse: schlägt der Baum bei achterlichem Wind mit loser Schot über, reißt er das Boot mit
     const moved = this.boom - boom0; this.swing = moved * this.swing >= 0 && Math.abs(moved) > sl.boomRate * dt * 0.5 ? this.swing + moved : 0;
-    if (Math.abs(this.swing) > 0.9 && Math.abs(free - this.boom) < 0.02 && Math.abs(phi) > 2 && area && !this.capsized && this.crew) {
+    if (Math.abs(this.swing) > 0.9 && Math.abs(free - this.boom) < 0.02 && Math.abs(phi) > 2 && area && sl.gybe && !this.capsized && this.crew) {
       const p = clamp((q0 - 6) / 10, 0, 1) * Math.min(1, Math.abs(this.swing) / 2.2) * Math.sqrt(sl.stages[this.stage]); if (p > 0.05) { this.w[2] -= Math.sign(this.swing) * p * sl.gybe; this.emit('halse', p, Math.sign(this.swing)); } this.swing = 0;
     }
     const al = clamp(wrap(phi - this.boom), -Math.PI / 2 - 0.3, Math.PI / 2 + 0.3);
-    const fxd = q0 ? ax / q0 : 0, fzd = q0 ? az / q0 : 0, [cl, cd] = sailCoef(al);
+    const fxd = q0 ? ax / q0 : 0, fzd = q0 ? az / q0 : 0, [cl, cd] = sailCoef(al, sl);
     const Q = 0.5 * RHO_A * q0 * q0, k = Q * area * sl.forceScale;
     const Fx = k * (cl * fzd + cd * fxd), Fz = k * (-cl * fxd + cd * fzd);
     // Beim Kentern liegt das Segel im Wasser: keine Kraft
@@ -189,12 +194,12 @@ export class Boat {
     if (this.capsized) {
       this.vel[0] *= 1 - 0.6 * dt; this.vel[2] *= 1 - 0.6 * dt;
       // Das vollgesogene Segel hält das Boot auf der Seite, wer am Schwert zieht (F), hebt es langsam an
-      if (this.righting < d.capsize.rightingTime) this.T[2] -= this.capSide * d.capsize.hold * clamp((up[1] + 0.2 - 0.5 * this.righting / d.capsize.rightingTime) * 2, -1, 1) - w[2] * -400;
+      if (this.righting < d.capsize.rightingTime) this.T[2] -= this.capSide * d.capsize.hold * clamp((up[1] + 0.2 - 0.5 * this.righting / d.capsize.rightingTime) * 2, -1, 1) - w[2] * -400 * this.heft;
       if (this.righting >= d.capsize.rightingTime) {
         // aufrichtendes Moment, bis das Boot wieder steht
         const ax2 = this.unrot([up[2], 0, -up[0]]); const l = Math.hypot(...ax2);
-        if (l > 0.02 && up[1] < 0.97) for (let i = 0; i < 3; i++) this.T[i] -= ax2[i] / l * 5200 * (up[1] < 0 ? 1 : 0.4 + l * 0.6);
-        else if (up[1] < 0) this.T[2] += 5200;
+        if (l > 0.02 && up[1] < 0.97) for (let i = 0; i < 3; i++) this.T[i] -= ax2[i] / l * d.capsize.right * (up[1] < 0 ? 1 : 0.4 + l * 0.6);
+        else if (up[1] < 0) this.T[2] += d.capsize.right;
         if (up[1] > 0.93) { this.capsized = false; this.righting = 0; }
       }
     }
@@ -218,11 +223,11 @@ export class Boat {
 }
 
 // Fährt jeden Kurs automatisch und misst die erreichte Geschwindigkeit. Glattes Wasser, konstanter Wind.
-export function polarTest(windSpeed = 7, { stage = 2, step = 10, auto = false, seconds = 50 } = {}) {
+export function polarTest(windSpeed = 7, { stage = 2, step = 10, auto = false, seconds = 50, ship = 0 } = {}) {
   const res = [];
   for (let deg = 0; deg <= 180; deg += step) {
     const env = { ocean: { sample: (x, z, t, o) => (o.y = 0, o.nx = 0, o.ny = 1, o.nz = 0, o) }, heightAt: () => -50, windAt: (x, z, o) => (o.x = 0, o.z = windSpeed, o.speed = windSpeed, o) };
-    const b = new Boat(env); b.place(0, 0, deg * D); b.stage = stage; b.autoTrim = auto; b.sheet = 60; // Wind weht nach +z, Bug 0° = -z
+    const b = new Boat(env, ship); b.place(0, 0, deg * D); b.stage = stage; b.autoTrim = auto; b.sheet = 60; // Wind weht nach +z, Bug 0° = -z
     let sum = 0, n = 0, lee = 0, heel = 0, dx = 0, dz = 0; const dt = 1 / 60, N = seconds * 60;
     for (let i = 0; i < N; i++) {
       if (!auto) b.sheet = b.tel.best;

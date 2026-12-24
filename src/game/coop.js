@@ -5,10 +5,12 @@ import { openRoom } from '../net/room.js';
 import { unpackGear, weaponStats } from '../core/gear.js';
 import { Track, angleTo, cleanName, nums, round, wins } from '../net/wire.js';
 import { clamp, lerp } from '../core/noise.js';
+import { FIELDS, packStyle, styleKey, unpackStyle } from '../core/shipstyle.js';
+import { shipOf } from '../core/ships.js';
 import { Player } from './player.js'; import { BoatView } from './boatView.js';
 /* global __BUILD__ */
 const MODES = ['land', 'schwimmen', 'boot', 'tot'], STATES = ['wandern', 'heimkehr', 'bemerkt', 'taumeln', 'verfolgen', 'umkreisen', 'anlauf', 'angriff', 'tot'], TYPES = ['wurzling', 'dornspucker', 'klippenkrabbe', 'fahlwolf', 'felsling', 'urwurz'], WEATHER = ['auto', 'flaute', 'brise', 'regen', 'sturm', 'unwetter'];
-const MINE = 26, BOAT = 25, FOE = 16, WORLD = 11, now = () => performance.now(), ago = (t, x) => round(Math.min(99, t - x));
+const MINE = 26, BOAT = 26, /* zuletzt: Schiffstyp */ FOE = 16, WORLD = 11, now = () => performance.now(), ago = (t, x) => round(Math.min(99, t - x));
 
 const byId = (list, id, key) => { const a = list[id]; return a && a[key] === id ? a : list.find(o => o[key] === id); }; // Kennung ist meist der Listenplatz, im Außenring nicht
 
@@ -41,16 +43,18 @@ class Mate {
   get present() { return !!this.fig && !this.away; }
   build(ctx) {
     this.ctx = ctx; const own = this.own = Object.create(ctx); own.input = null; own.renderer = null; own.debug = {};
-    own.boat = { pos: [0, -50, 0], q: [0, 0, 0, 1], vel: [0, 0, 0], boom: 0, rudder: 0, stage: 0, row: 0, steer: 0, crew: false, capsized: false, moored: null, tel: { speed: 0, side: 0, drive: 0, alpha: 0, aw: 0, awa: 0, heel: 0, wind: [0, 0], grounded: false, forces: [] }, heading() { const [x, y, z, w] = this.q; return Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)); } };
+    own.boat = { ship: 0, d: shipOf(0), style: this.style, pos: [0, -50, 0], q: [0, 0, 0, 1], vel: [0, 0, 0], boom: 0, rudder: 0, stage: 0, row: 0, steer: 0, crew: false, capsized: false, moored: null, tel: { speed: 0, side: 0, drive: 0, alpha: 0, aw: 0, awa: 0, heel: 0, wind: [0, 0], grounded: false, forces: [] }, heading() { const [x, y, z, w] = this.q; return Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)); } };
     this.view = own.boatView = new BoatView(own); this.fig = new Figure(own, this.look); this.tag = nameTag(this.name, this.look.farbe); ctx.scene.add(this.tag);
   }
+  setShip(nr) { const b = this.own.boat; if (b.ship === nr) return; b.d = shipOf(nr); b.ship = b.d.nr; const f = this.fig; if (f.mode === 'boot') { f._detach(); f.mode = ''; f.gear(true); } this.view.dispose(); this.view = this.own.boatView = new BoatView(this.own); } // die Figur steigt beim nächsten Bild wieder ein
+  dress(a) { const s = unpackStyle(a), k = styleKey(s); if (k === this.styleKey) return; this.styleKey = k; this.style = s; if (this.own) this.own.boat.style = s; } // Aussehen seines Schiffs
   drop() { // räumt alles aus der Szene
     if (!this.ctx) return; const S = this.ctx.scene; for (const o of [this.fig.m.root, this.fig.trail.mesh, this.tag, this.view.group, this.view.spray]) { o.removeFromParent(); o.traverse(q => { q.geometry?.dispose?.(); for (const m of [].concat(q.material || [])) { m.map?.dispose?.(); m.dispose?.(); } }); } S.updateMatrixWorld?.(); this.ctx = this.fig = this.view = null;
   }
   update(dt, ctx) {
-    const s = this.track.sample(now()); if (!s) return; if (this.ctx !== ctx) { this.drop(); this.build(ctx); } const [a, b, k] = s, A = a.b, B = b.b, o = this.own.boat, L = i => lerp(A[i], B[i], k);
+    const s = this.track.sample(now()); if (!s) return; if (this.ctx !== ctx) { this.drop(); this.build(ctx); } const [a, b, k] = s, A = a.b, B = b.b; this.setShip(shipOf(B[25]).nr); const o = this.own.boat, L = i => lerp(A[i], B[i], k);
     const far = Math.hypot(B[0] - A[0], B[2] - A[2]) > 12, kk = far ? 1 : k; for (let i = 0; i < 3; i++) o.pos[i] = lerp(A[i], B[i], kk); const sg = A[3] * B[3] + A[4] * B[4] + A[5] * B[5] + A[6] * B[6] < 0 ? -1 : 1; let l = 0; for (let i = 0; i < 4; i++) { o.q[i] = lerp(A[3 + i], B[3 + i] * sg, kk); l += o.q[i] ** 2; } l = Math.sqrt(l) || 1; for (let i = 0; i < 4; i++) o.q[i] /= l;
-    o.boom = L(7); o.rudder = L(8); o.stage = clamp(A[9] | 0, 0, 2); o.row = clamp(A[10] | 0, -1, 1); o.steer = A[11]; o.crew = !!A[12]; o.capsized = !!A[13]; const p = ctx.world.pier; o.moored = A[14] && p && Math.hypot(o.pos[0] - p.x1, o.pos[2] - p.z1) < 14 ? {} : null; const t = o.tel; t.speed = L(15); t.side = L(16); t.drive = L(17); t.alpha = A[18]; t.aw = L(19); t.awa = A[20]; t.wind = [A[21], A[22]]; t.grounded = !!A[23]; t.heel = L(24);
+    o.boom = Math.abs(B[7] - A[7]) > 2 ? B[7] : L(7); o.rudder = L(8); o.stage = clamp(A[9] | 0, 0, 2); o.row = clamp(A[10] | 0, -1, 1); o.steer = A[11]; o.crew = !!A[12]; o.capsized = !!A[13]; const p = ctx.world.pier; o.moored = A[14] && p && Math.hypot(o.pos[0] - p.x1, o.pos[2] - p.z1) < 14 ? {} : null; const t = o.tel; t.speed = L(15); t.side = L(16); t.drive = L(17); t.alpha = A[18]; t.aw = L(19); t.awa = A[20]; t.wind = [A[21], A[22]]; t.grounded = !!A[23]; t.heel = L(24);
     this.view.update(dt); this.fig.show(dt, a.p, b.p, k);
     const c = ctx.camera.position, P = this.fig.pos, d = Math.hypot(P.x - c.x, P.y - c.y, P.z - c.z), z = clamp(d * 0.12, 1.7, 34), me = ctx.player.pos; this.tag.position.set(P.x, P.y + (this.fig.mode === 'boot' ? 1.75 : 2.1) + z * 0.1, P.z); this.tag.scale.set(z, z * 96 / 512, 1); this.tag.material.opacity = this.away ? 0.4 : 1; this.dist = Math.hypot(P.x - me.x, P.z - me.z);
   }
@@ -135,7 +139,7 @@ export class Coop {
   nearest(p, d) { for (const m of this.mates.values()) if (m.present) d = Math.min(d, Math.hypot(p.x - m.fig.pos.x, p.z - m.fig.pos.z)); return d; }
 
   state(mate, m) {
-    const p = nums(m.p, MINE), b = nums(m.b, BOAT), c = this.host.ctx(); if (!p || !b || !Number.isFinite(m.c)) return; mate.heard = now(); if (mate.away) { mate.away = false; this.host.changed(); } mate.track.push(m.c, { p, b }, now());
+    const p = nums(m.p, MINE), b = nums(m.b, BOAT), c = this.host.ctx(); if (!p || !b || !Number.isFinite(m.c)) return; mate.heard = now(); if (mate.away) { mate.away = false; this.host.changed(); } mate.track.push(m.c, { p, b }, now()); if (nums(m.o, FIELDS.length)) mate.dress(m.o);
     if (this.guest && mate.id === this.host1 && nums(m.w, WORLD)) this.world(c, m.w); if (this.guest && c && mate.id === this.host1 && m.x) this.takeExtras(c, m.x); if (!c || !Array.isArray(m.e)) return;
     const E = c.enemies, P = c.player.pos, seen = new Map(); E.net = this;
     for (const r of m.e.slice(0, 80)) {
@@ -163,15 +167,15 @@ export class Coop {
     if (!this.linked) return; const c = this.host.ctx(), t = now(); this.bind(c); if (this.skew) { const s = this.skew * Math.min(1, dt * 2); c.time += s; this.skew -= s; }
     for (const m of this.list) { if (!m.away && t - m.heard > data.awayAfter) { m.away = true; this.release(m); this.host.changed(); } m.update(dt, c); }
     c.otherBoats = this.list.filter(m => m.view).map(m => m.view); const b = c.boat; // Boote schieben sich auseinander
-    for (const m of this.list) if (m.view) { const o = m.own.boat.pos, x = b.pos[0] - o[0], z = b.pos[2] - o[2], d = Math.hypot(x, z); if (d < 4.2 && d > 0.01) { const k = (4.2 - d) * 2.2 * dt / d; b.vel[0] += x * k; b.vel[2] += z * k; } }
+    for (const m of this.list) if (m.view) { const o = m.own.boat.pos, x = b.pos[0] - o[0], z = b.pos[2] - o[2], d = Math.hypot(x, z), D = (b.d.length + m.own.boat.d.length) * 0.35; if (d < D && d > 0.01) { const k = (D - d) * 2.2 * dt / d; b.vel[0] += x * k; b.vel[2] += z * k; } }
     if (t - this.sentAt >= data.sendEvery) { this.sentAt = t; this.sendState(c, t); }
   }
   sendState(c, t) {
     const p = c.player, v = p.vel, b = c.boat, l = b.tel, G = p.def, k = p.t, flags = (p.grounded ? 1 : 0) | (p.sprinting ? 2 : 0) | (G.guard.up ? 4 : 0) | (G.broken(k) ? 8 : 0);
     const row = [MODES.indexOf(p.mode), p.pos.x, p.pos.y + (p.smoothY || 0), p.pos.z, p.heading, p.yaw, v.x, v.y, v.z, p.speed || 0, p.turn || 0, flags, p.roll ? p.roll.t : -1, p.roll?.x || 0, p.roll?.z || 0, p.atk ? p.atk.t : -1, p.atk?.i || 0, ago(k, p.guardT), ago(k, p.parryT), ago(k, p.hurtT), ago(k, p.eatT), ago(k, p.deadT), p.hp, p.maxHp, p.stamina, this.gearCode(c)].map(x => round(x, 1000));
-    const boat = [...b.pos, ...b.q.map(x => round(x, 1e4)), b.boom, b.rudder, b.stage, b.row, b.steer, b.crew && p.mode === 'boot' ? 1 : 0, b.capsized ? 1 : 0, b.moored ? 1 : 0, l.speed, l.side, l.drive, l.alpha, l.aw, l.awa, l.wind?.[0] || 0, l.wind?.[1] || 0, l.grounded ? 1 : 0, l.heel || 0].map((x, i) => i > 2 && i < 7 ? x : round(x, 1000));
+    const boat = [...b.pos, ...b.q.map(x => round(x, 1e4)), b.boom, b.rudder, b.stage, b.row, b.steer, b.crew && p.mode === 'boot' ? 1 : 0, b.capsized ? 1 : 0, b.moored ? 1 : 0, l.speed, l.side, l.drive, l.alpha, l.aw, l.awa, l.wind?.[0] || 0, l.wind?.[1] || 0, l.grounded ? 1 : 0, l.heel || 0, b.ship].map((x, i) => i > 2 && i < 7 ? x : round(x, 1000));
     const foes = c.enemies.list.filter(e => !e.far).map(e => { const a = e.state === 'angriff' ? e.attack : null; if (a && !a.n) a.n = ++this.atkN; e.nid ??= e.src ? e.src.i : 2e9 + Math.floor(Math.random() * 1e9); return [e.nid, Math.max(0, TYPES.indexOf(e.type ?? (e.ranged ? 'dornspucker' : 'wurzling'))), e.pos.x, e.pos.z, e.heading, STATES.indexOf(e.state), e.foe.hp, e.foe.posture.value, a ? e.d.attacks.indexOf(a.a) : -1, a ? a.t : 0, a ? a.n : 0, e.vel.x, e.vel.z, e.home.x, e.home.z, 0].map(x => round(x)); });
-    const m = { t: 's', c: Math.round(t), p: row, b: boat, e: foes }; if (!this.guest && t - this.worldAt > data.worldEvery) { this.worldAt = t; m.w = this.worldRow(c); m.x = this.extras(c); } else if (!this.guest && c.seaMonsters?.snapshot && ++this.tick % 3 === 0) m.x = { see: c.seaMonsters.snapshot() }; this.send(m, { loose: true });
+    const m = { t: 's', c: Math.round(t), p: row, b: boat, e: foes }; if (t - (this.styleAt || 0) > data.worldEvery || b.style !== this.styleSent) { this.styleAt = t; this.styleSent = b.style; m.o = packStyle(b.style); } if (!this.guest && t - this.worldAt > data.worldEvery) { this.worldAt = t; m.w = this.worldRow(c); m.x = this.extras(c); } else if (!this.guest && c.seaMonsters?.snapshot && ++this.tick % 3 === 0) m.x = { see: c.seaMonsters.snapshot() }; this.send(m, { loose: true });
   }
   gearCode(c) { return c.loot?.code ?? 0; } // Waffe und Schild als eine Zahl
   drawMap(cv) { // Mitspieler auf der Seekarte

@@ -1,0 +1,15 @@
+{
+  "_hinweis": "Aussehen der Schiffe. Reihenfolge der Listen nicht ändern, nur hinten anfügen: Spielstand und Koop speichern die Platznummer.",
+  "tuch": [ ["Leinen", "#dbcba8"], ["Wollweiß", "#efe8d6"], ["Krapprot", "#8e3428"], ["Rost", "#b0562c"], ["Ocker", "#c8952f"], ["Moos", "#5c7038"], ["Tanne", "#2c5244"], ["Fjordblau", "#2f5f80"], ["Nachtblau", "#25304c"], ["Flechte", "#8fa39a"], ["Heide", "#74476a"], ["Teerbraun", "#4a382d"] ],
+  "muster": [ ["Längsstreifen", "laengs"], ["Einfarbig", "uni"], ["Querstreifen", "quer"], ["Geteilt", "halb"], ["Schräg geteilt", "schraeg"], ["Geviert", "viertel"], ["Schachfeld", "schach"], ["Rauten", "rauten"], ["Zackenband", "zacken"], ["Bordüre", "borte"] ],
+  "zeichen": [ ["Ohne", ""], ["Rabe", "rabe"], ["Wal", "wal"], ["Hirsch", "hirsch"], ["Seeschlange", "schlange"], ["Bärentatze", "tatze"], ["Weltesche", "esche"], ["Lachs", "lachs"], ["Mond", "mond"], ["Woge", "woge"], ["Zwei Äxte", "aexte"] ],
+  "holz": [ ["Geteert", "#61412a"], ["Helle Eiche", "#a57a4b"], ["Pechdunkel", "#2f2722"], ["Silbergrau", "#84807a"], ["Rotbraun", "#74382a"], ["Moosgrün", "#4a5a3a"], ["Blaugrau", "#3f5663"], ["Kalkweiß", "#cfc6b2"] ],
+  "zier": [ ["Ochsenblut", "#7b3a2a"], ["Holz", "#8a5f3a"], ["Ocker", "#c08a2c"], ["Tanne", "#2f5a4a"], ["Fjordblau", "#2f6186"], ["Wollweiß", "#ddd3bd"], ["Pech", "#2a2422"], ["Heide", "#74476a"] ],
+  "bug": [ ["Spirale", ""], ["Drache", "drache"], ["Widder", "widder"], ["Hirsch", "hirsch"], ["Rabe", "rabe"], ["Wolf", "wolf"], ["Seeschlange", "schlange"] ],
+  "heck": [ ["Schlicht", ""], ["Drachenschweif", "schweif"], ["Fischflosse", "flosse"], ["Banner", "banner"] ],
+  "goetze": [ ["Keiner", ""], ["Ahne", "ahne"], ["Bär", "baer"], ["Eule", "eule"], ["Meermutter", "meer"], ["Wegstein", "stein"] ],
+  "laterne": [ ["Keine", ""], ["Eisenlaterne", "eisen"], ["Feuerkorb", "korb"] ],
+  "planken": [ ["Setzbord", "bord"], ["Scheuerleiste", "leiste"], ["Eisenbeschlag", "eisen"], ["Schildreihe", "schilde"], ["Schnitzborte", "borte"] ],
+  "schiffe": { "schnigge": { "tuchA": 7 }, "langschiff": {}, "knorr": { "tuchA": 4 } },
+  "normal": { "muster": 0, "tuchA": 2, "tuchB": 0, "zeichen": 0, "farbe": 8, "holz": 0, "zier": 0, "bug": 0, "heck": 0, "goetze": 0, "laterne": 0, "planken": 0 }
+}
