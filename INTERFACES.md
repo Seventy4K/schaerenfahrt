@@ -49,6 +49,7 @@ Fertig (nicht ändern ohne es zu melden): core/noise.js, core/ocean.js, core/win
   Im Boot: Figur sitzt auf ctx.boatView.seat, Kamera umkreist das Boot weiter weg (~11 m).
 `class Enemies { constructor(ctx); list; update(dt) }`, `class Fx { constructor(ctx); update(dt); sparks(p); splinters(p); hitstop(ms); shake(a); hitScale (0..1 Zeitfaktor) }`,
 `class Audio { constructor(ctx); unlock(); update(dt); play(name, opts) }` synthetisiert (WebAudio): Wind, Wellen, Rumpfrauschen, Schritte, 'hack','baum','parry','perfekt','block','treffer','tot','rune','beere','cue_leicht','cue_schwer','cue_unblockbar'.
+Kampf: `play('treffer', { pitch, big, weapon, tier })`, big = Konter, Hinterhalt, Haltungsbruch oder Todesstoß; weapon = 'axt'|'schwert'|'speer'|'keule'|'messer', ab tier 2 mit Metallanteil. 'parry' und 'perfekt' lesen die Serie aus `player.def.chain`.
 
 ## Input (main.js)
 input: { down:Set<code>, pressed:Set<code> (nur dieses Frame), mdx,mdy (Mausbewegung px), wheel, buttons:{left,right}, clicked:{left,right} (dieses Frame) } – code = KeyboardEvent.code.

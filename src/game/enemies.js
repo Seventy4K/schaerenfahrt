@@ -91,7 +91,7 @@ class Wurzling {
   takeHit(hit) {
     if (this.dead) return null; const t = this.mgr.t, fx = this.ctx.fx, unaware = !this.aware && this.state !== 'heimkehr', r = this.foe.receive(hit, t, unaware); this.combatT = t; this.hitT = t; const dir = hit.dir || { x: 0, z: 0 };
     const p = _p.set(this.pos.x - dir.x * 0.25, this.pos.y + 1.05, this.pos.z - dir.z * 0.25), big = r.kind !== 'treffer', top = _b.set(this.pos.x, this.pos.y + 2.05, this.pos.z);
-    fx?.splinters(p, { n: big ? 15 : 8, color: R.rinde2, color2: R.holz, dir }); fx?.leaves(p, big ? 7 : 3); fx?.hitstop(r.killed ? 120 : big ? 95 : 62); fx?.shake(r.killed ? 0.55 : big ? 0.45 : 0.25); this.sfx('treffer', { pitch: big ? 0.8 : 1 });
+    fx?.splinters(p, { n: big ? 15 : 8, color: R.rinde2, color2: R.holz, dir }); fx?.leaves(p, big ? 7 : 3); fx?.hitstop(r.killed ? 120 : big ? 95 : 62); fx?.shake(r.killed ? 0.55 : big ? 0.45 : 0.25); this.sfx('treffer', { pitch: big ? 0.8 : 1, big: big || r.killed || r.broke });
     if (r.kind === 'hinterhalt') fx?.text('Hinterhalt!', top, { color: '#c9e08a', size: 1.1 }); else if (r.kind === 'konter' && (hit.bonus || 1) > 1) fx?.text('Konter!', top, { color: '#ffd873' });
     this.vel.x += dir.x * (big ? 3 : 2); this.vel.z += dir.z * (big ? 3 : 2);
     if (r.killed) { this.die(dir); return r; }
