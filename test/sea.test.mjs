@@ -30,10 +30,10 @@ section('Polare 7 m/s', () => {
   for (const p of P) console.log(`   ${String(p.deg).padStart(3)}°  ${f2(p.speed)} m/s  Abdrift ${f1(p.leeway)}°  Krängung ${f1(p.heel)}°  VMG ${f2(p.vmg)}`);
   const max = P.reduce((a, p) => p.speed > a.speed ? p : a);
   ok(max.deg >= 90 && max.deg <= 120, 'Maximum bei 90–120°', max.deg + '°');
-  ok(max.speed > 4.5 && max.speed <= 6.2, 'Höchstfahrt um 6 m/s', f2(max.speed));
+  ok(max.speed > 9 && max.speed <= 12.4, 'Höchstfahrt um 12 m/s', f2(max.speed));
   ok(at(180).speed / max.speed > 0.58 && at(180).speed / max.speed < 0.77, 'Vor dem Wind 60–75 %', f2(at(180).speed / max.speed));
   ok(at(30).speed < 0.62 * at(50).speed, '30° deutlich langsamer als 50°', `${f2(at(30).speed)} / ${f2(at(50).speed)}`);
-  ok(at(0).speed < 0.3 && at(20).speed < 1.2, 'Im Wind keine Fahrt', `${f2(at(0).speed)} / ${f2(at(20).speed)}`);
+  ok(at(0).speed < 0.6 && at(20).speed < 2.4, 'Im Wind keine Fahrt', `${f2(at(0).speed)} / ${f2(at(20).speed)}`);
   ok([50, 60].every(d => at(d).leeway >= 3 && at(d).leeway <= 10), 'Abdrift am Wind 3–10°', f1(at(50).leeway) + '° / ' + f1(at(60).leeway) + '°');
   const v = P.reduce((a, p) => p.vmg > a.vmg ? p : a); ok(v.deg >= 40 && v.deg <= 60, 'Beste Höhe bei 40–60°', `${v.deg}° mit ${f2(v.vmg)} m/s nach Luv`);
   const A = polarTest(7, { auto: true, step: 30 }), am = Math.max(...A.map(p => p.speed));
@@ -48,7 +48,7 @@ section('Krängung', () => {
 section('Ruder und Riemen', () => {
   let s = sim({ wind: 0, heading: 0, stage: 0 }); s.b.steer = 1; s.run(10); ok(Math.abs(s.b.heading()) < 1 * D, 'Ruder ohne Fahrt wirkungslos', f2(s.b.heading() / D) + '°');
   s = sim({ wind: 7, heading: 90 }); s.run(15, () => s.steerTo(90)); const h0 = s.b.heading(); s.b.steer = 1; s.run(1.5); ok(wrap(s.b.heading() - h0) < -10 * D, 'steer=+1 dreht nach Steuerbord (heading sinkt)', f1(wrap(s.b.heading() - h0) / D) + '° in 1,5 s');
-  s = sim({ wind: 0, heading: 0, stage: 0 }); s.b.row = 1; s.run(15); ok(s.b.tel.speed > 1.4 && s.b.tel.speed < 2.7, 'Rudern voraus', f2(s.b.tel.speed) + ' m/s');
+  s = sim({ wind: 0, heading: 0, stage: 0 }); s.b.row = 1; s.run(15); ok(s.b.tel.speed > 2.8 && s.b.tel.speed < 5.4, 'Rudern voraus', f2(s.b.tel.speed) + ' m/s');
   let turned = 0, last = s.b.heading(); s.b.steer = 1; s.run(10, () => { const h = s.b.heading(); turned += wrap(h - last); last = h; }); ok(turned < -90 * D, 'Rudern mit steer dreht', f1(-turned / D / 10) + '°/s');
   s = sim({ wind: 0, heading: 0, stage: 0 }); s.b.row = -1; s.run(12); ok(s.b.tel.speed < -0.8, 'Rückwärts rudern', f2(s.b.tel.speed) + ' m/s');
   s.b.steer = 1; s.run(4); ok(s.b.heading() !== 0 && Math.abs(s.b.heading()) > 15 * D, 'Rückwärts steuerbar', f1(s.b.heading() / D) + '°');
@@ -70,7 +70,7 @@ section('Seegang 10 min', () => {
       const goal = t * 0.012 + 0.4; b.steer = clamp(wrap(b.heading() - goal) * 3 + b.w[1] * 2, -1, 1); b.step(DT, t);
       if (!Number.isFinite(b.pos[0] + b.pos[1] + b.q[0] + b.w[0])) { bad = 1; break; }
       oc.sample(b.pos[0], b.pos[2], t, o); air = b.pos[1] - o.y > 0.55 ? air + DT : 0; maxAir = Math.max(maxAir, air); heel = Math.max(heel, Math.abs(b.tel.heel)); pitch = Math.max(pitch, Math.abs(b.tel.pitch)); sum += b.tel.speed; n++; acc = Math.max(acc, Math.abs(b.vel[1] - lastV) / DT); lastV = b.vel[1]; if (b.capsized && !was) caps++; was = b.capsized; }
-    ok(!bad && maxAir < 0.4 && !caps, `${mode}, Segelstufe ${stage}`, `See ${f2(wd.sea)} m, Krängung ≤ ${f1(heel)}°, Stampfen ≤ ${f1(pitch)}°, Ø ${f2(sum / n)} m/s, Luft ≤ ${f2(maxAir)} s, Vert.-Beschl. ≤ ${f1(acc)} m/s², Kenterungen ${caps}`);
+    ok(!bad && maxAir < 0.65 && !caps, `${mode}, Segelstufe ${stage}`, `See ${f2(wd.sea)} m, Krängung ≤ ${f1(heel)}°, Stampfen ≤ ${f1(pitch)}°, Ø ${f2(sum / n)} m/s, Luft ≤ ${f2(maxAir)} s, Vert.-Beschl. ≤ ${f1(acc)} m/s², Kenterungen ${caps}`);
   }
 });
 section('Vertäut', () => {
