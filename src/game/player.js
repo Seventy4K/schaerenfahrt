@@ -410,6 +410,7 @@ export class Player {
     const put = (i, w) => { _t.sub(sp).applyMatrix4(_m4b); o[i] += (_t.x - o[i]) * w; o[i + 1] += (_t.y - o[i + 1]) * w; o[i + 2] += (_t.z - o[i + 2]) * w; };
     if (bv.rudder && row < 0.99) { bv.rudder.updateMatrix(); _t.copy(bv.tiller).applyMatrix4(bv.rudder.matrix); _t.sub(sp).applyMatrix4(_m4b); _t.x = Math.max(_t.x, 0.16); _t.z = Math.min(_t.z, 0.3); for (let k = 0; k < 3; k++) o[11 + k] += (_t.getComponent(k) - o[11 + k]) * (1 - row); }
     if (bv.oars && row > 0.01) for (const { o: g, s, grip } of bv.oars) { g.updateMatrix(); _t.set(-s * grip, 0, 0).applyMatrix4(g.matrix); put(s > 0 ? 11 : 18, row); }
+    this.ctx.shanty?.pose(this, o, row);
   }
   _step(s) { const P = this.pos, c = this.ctx, g = this.surf ?? -9; let surface = P.y < 1.1 ? 'sand' : 'gras'; if (g - P.y > 0.05) surface = 'wasser'; else if (c.world?.heightAt && P.y - c.world.heightAt(P.x, P.z) > 0.15) surface = 'holz'; else if (c.world?.riverAt?.(P.x, P.z) > 0.75) surface = 'wasser'; this._sfx('schritt', { surface, vol: this.sprinting ? 1 : 0.65 }); if (surface === 'wasser') c.fx?.splash(_a.set(P.x, Math.max(P.y, g) + 0.05, P.z), 5, 0.6); else if (this.sprinting && surface !== 'holz') c.fx?.dust(P, 2, { a: 0.2, size: 0.15 }); }
   _cape(k, wind, back, flat) {

@@ -131,6 +131,7 @@ export class Coop {
     else if (k === 'see') { if (!this.guest) c.seaMonsters?.act?.(a, mate); } // Treffer eines Gasts auf ein Wasserwesen
     else if (k === 'boss' && nums(a, 2)) c.boss?.act(a, mate.name);
     else if (k === 'volk' && nums(a, 2)) c.folk?.act(a, mate.name);
+    else if (k === 'takt' && nums(a, 5)) c.shanty?.heard(mate, a);
     else if (k === 'schlag' && nums(a, 7)) { const e = by(a[0]); if (e && !e.far) e.takeHit({ damage: clamp(a[1], 0, 200), posture: clamp(a[2], 0, 200), ambush: clamp(a[3], 1, 5), bonus: clamp(a[4], 1, 5), dir: { x: a[5], z: a[6] }, by: mate.fig || undefined }); }
     else if (k === 'parade' && nums(a, 3)) { const e = by(a[0]); if (e && !e.far) e.parried({ foeStagger: !!a[1], foePosture: clamp(a[2], 0, 200) }); }
     else if (k === 'schuss' && nums(a, 8)) { const e = by(a[0]), A = e?.d.attacks[a[7]], s = E.shots.find(s => !s.on); if (A && s) { s.m.position.set(a[1], a[2], a[3]); s.dir.set(a[4], a[5], a[6]).normalize(); E.launch(s, e, A); } }

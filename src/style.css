@@ -14,7 +14,8 @@
 #prompt{position:absolute;left:50%;top:63%;translate:-50%;background:#0b1a1fc8;padding:7px 14px;border-radius:4px;font-size:17px}
 kbd{font:600 14px "Segoe UI",system-ui,sans-serif;background:var(--ink);color:#1b2a2e;border-radius:3px;padding:1px 7px;margin-right:6px;text-shadow:none}
 #sail{position:absolute;right:20px;bottom:20px;width:180px;text-align:center;font-size:14px}#rose{width:180px;height:180px;display:block}
-#sailTxt b{font-size:22px;font-weight:600}
+#sailTxt b{font-size:22px;font-weight:600}#sailTxt b.zug{font-size:inherit;color:#ffe39a}
+#takt{position:absolute;left:50%;translate:-50%;bottom:74px;width:min(520px,calc(100vw - 480px));min-width:270px}#takt canvas{width:100%;display:block}.spying #takt{visibility:hidden}
 #keys{position:absolute;left:50%;bottom:18px;translate:-50%;font-size:14px;opacity:.9;text-align:center;width:calc(100% - 520px)}#keys kbd{font-size:12px;padding:0 5px;margin:0 3px 0 10px}
 /* Touch-Bedienung (touch.js) */
 #tc{--u:clamp(50px,16.5vmin,74px);--l:max(14px,env(safe-area-inset-left));--r0:max(14px,env(safe-area-inset-right));--b0:max(14px,env(safe-area-inset-bottom));--t0:max(8px,env(safe-area-inset-top));position:fixed;inset:0;touch-action:none}.touch,.touch *{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}.touch{overscroll-behavior:none}.touch :is(#tc,#hud,#view){user-select:none;-webkit-user-select:none}
@@ -71,3 +72,5 @@ summary{cursor:pointer;padding:6px 0}dl{display:grid;grid-template-columns:auto 
 #boss .halt{width:62%;height:7px}#boss .halt b{background:var(--gold);transform-origin:50% 50%}#boss.offen .halt b{background:#fff2c0}#boss.offen span{color:#ffe39a}.bossfight #toasts{top:56px}
 @media(max-width:900px){#boss{bottom:24px}}.touch #boss{bottom:auto;top:max(8px,env(safe-area-inset-top));width:min(420px,42vw);font-size:15px;gap:3px}.touch.bossfight :is(#goal,#compass){display:none}.touch.bossfight #toasts{top:66px}@media(orientation:portrait){.touch #boss{top:calc(124px + env(safe-area-inset-top));width:78vw}.touch.bossfight #toasts{top:calc(182px + env(safe-area-inset-top))}}
 .schub{color:var(--gold)}.schubB{display:block;height:7px;margin:4px 0;background:#0b1a1fb0;border-radius:2px;overflow:hidden}.schubB i{display:block;height:100%;margin-left:auto;background:var(--gold)}
+.touch #takt{bottom:max(10px,env(safe-area-inset-bottom));left:calc(max(14px,env(safe-area-inset-left)) + clamp(50px,16.5vmin,74px)*2 + 8px);right:calc(max(14px,env(safe-area-inset-right)) + clamp(50px,16.5vmin,74px)*4.55 + 8px);width:auto;min-width:0;translate:none}.tcB.dran{border-color:#ffe39a;box-shadow:0 0 0 5px #e6b45a80}
+@media(orientation:portrait){.touch #takt{left:12px;right:12px;bottom:auto;top:calc(372px + env(safe-area-inset-top))}.tcB[data-b=trommel]{--r:1.3!important;--b:3.6!important}.tcB[data-b=gesang]{--r:0!important;--b:3.6!important}}

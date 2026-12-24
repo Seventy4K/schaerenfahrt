@@ -24,7 +24,7 @@ export class Boat {
     this.stage = 0; this.row = 0; this.sheet = 45; this.autoTrim = true; this.boom = 0; this.rudder = 0; this.steer = 0;
     this.schub = new Schub(); this.crew = true; this.moored = null; this.righting = 0; this.capsized = false; this.time = 0;
     this.water = 0; this.slosh = [0, 0]; this.hike = 0; this.bail = false; this.swing = 0; this.events = []; // Wasser im Boot (kg), Hinauslehnen 0..1, Ösfass; events: brecher, halse, kentern
-    this.hitWait = 0; this.capSide = 1; this.turn = 0; this.risk = 0; // turn: geglättete Drehrate, risk: Kurve in Kipprichtung 0..1
+    this.hitWait = 0; this.capSide = 1; this.ease = 0; this.turn = 0; this.risk = 0; // ease: Anteil Widerstand, den Takt und Trimm abnehmen (core/takt.js), turn: geglättete Drehrate, risk: Kurve in Kipprichtung 0..1
     this.tel = { speed: 0, leeway: 0, heel: 0, pitch: 0, tw: 0, twa: 0, aw: 0, awa: 0, alpha: 0, luff: 0, drive: 0, side: 0, best: 45, grounded: false, water: 0, forces: [] };
     this._s = {}; this._w = {}; this.F = [0, 0, 0]; this.T = [0, 0, 0]; this.setShip(ship);
   }
@@ -130,6 +130,7 @@ export class Boat {
     const over = Math.abs(u) - dr.hullSpeed; if (over > 0) R += Math.sign(u) * dr.hullSpeedDrag * over * over / (1 + (over / dr.plane) ** 2); // Rumpfgeschwindigkeit; mit genug Druck oder auf einer Welle kommt das Boot ins Gleiten
     const wild = over - dr.hullSpeed * (dr.glideMax - 1); if (wild > 0) R += Math.sign(u) * dr.hullSpeedDrag * dr.glideDrag * wild * wild; // Gleiten hat eine Grenze: im Unwetter schießt das Boot sonst von der Welle
     R += 6 * u + this.water * fl.drag * u;
+    if (u > 0 && this.crew) R *= 1 - this.ease;
     this.addLocal(0, 0, R * inWater, 0, -0.1, 0);
 
     // --- Kiel: Unterwasserflügel, F ≈ -C·v_vor·v_quer, plus Querwiderstand ---

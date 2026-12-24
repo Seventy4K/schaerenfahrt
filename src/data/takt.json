@@ -1,0 +1,21 @@
+{
+  "_hinweis": "Trommeln und Singen im Takt, dazu das Gefühl beim Handtrimm. Zeiten in s, Winkel in Grad. Schritte im Lied sind Achtel: T = Trommel, S0 bis S12 = Gesang in Halbtönen über dem Grundton.",
+  "fenster": { "perfekt": 0.07, "gut": 0.15, "touch": 0.03 },
+  "gewinn": { "perfekt": 0.055, "gut": 0.035, "daneben": -0.05, "falsch": -0.06, "leer": -0.045 },
+  "vorlauf": 4, "aufhoeren": 7, "traegtAb": 0.85, "traegt": 45, "abklingen": 0.05,
+  "zug": { "fein": 5, "weit": 9, "auf": 3.5, "ab": 1.6, "minFahrt": 1.2 },
+  "boee": { "anstieg": 1.13, "mittel": 14, "zug": 0.5, "dauer": 5, "pause": 14 },
+  "hilfe": { "zug": 0.12, "takt": 0.2, "beides": 0.12, "boee": 0.12, "chor": 0.06, "max": 0.5, "krank": 36 },
+  "chor": { "nah": 70, "anBord": 9, "frisch": 6 },
+  "lieder": [
+    { "name": "Stilles Wasser", "bis": 5.5, "bpm": 88, "grund": 146.8, "strophen": [
+      "S0 . T . S3 . T . S5 . T . S7 . . . S7 . T . S5 . T . S3 . T . S0 . T .",
+      "S7 . T . S10 . T . S9 . T . S7 . . . S5 . S3 . T . T . S2 . T . S0 . T ."] },
+    { "name": "Heimwärts", "bis": 11, "bpm": 104, "grund": 146.8, "strophen": [
+      "T . T . S7 . . . T . T . S10 . S9 . T . T . S7 . S5 . T . T T S7 . . .",
+      "S0 . T . S3 . T . S5 . S7 . T . T . S10 . T . S9 . T . S7 . S5 . T T T ."] },
+    { "name": "Sturmruf", "bis": 99, "bpm": 120, "grund": 146.8, "strophen": [
+      "T . T T S12 . . . T . T T S10 . . . T . T . S7 . S10 . S12 . T . T T T .",
+      "T . S7 . T . S10 . T T T . S12 . . . S10 . S9 . S7 . S5 . T . T . T T T ."] }
+  ]
+}
