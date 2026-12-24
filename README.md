@@ -1,4 +1,4 @@
-# Schärenfahrt: erster Playtest
+# Heimvind: erster Playtest
 
 Spielen: https://seventy4k.github.io/schaerenfahrt/ (Maus und Tastatur nötig). `index.html` ist das fertige Spiel und läuft auch offline. Bauen aus dem Quellcode: `npm install`, dann `npm run build`, danach `dist/index.html` nach `index.html` kopieren.
 

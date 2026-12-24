@@ -1,4 +1,4 @@
-# Schärenfahrt – Vertrag zwischen den Modulen
+# Heimvind – Vertrag zwischen den Modulen
 
 Kleiner Browser-Playtest (three.js 0.188, WebGL2, ein einziges HTML ohne externe Dateien), nordisch inspiriertes Low-Poly mit starker Atmosphäre
 (eigene Namen/Formen, nichts aus Valheim kopieren). Texte im Spiel: Deutsch mit echten Umlauten. Tuning-Werte in `src/data/*.json` (JSON-Import geht).
