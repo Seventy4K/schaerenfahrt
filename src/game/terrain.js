@@ -413,10 +413,10 @@ ${sway ? `{ float sw=${sway.toFixed(3)}*position.y*position.y*.012, ph=ip.x*.13+
     }
     return [x, z];
   }
-  hitTree(x, z, dirx, dirz, range) {
+  hitTree(x, z, dirx, dirz, range, power = 1) { // power: Schläge je Treffer, 0 = nur nachsehen
     let b = null, bd = 1e9; const dl = Math.hypot(dirx, dirz) || 1;
     for (const o of this.around(x, z, range + 1)) { if (!CHOP[o.type]) continue; const dx = o.x - x, dz = o.z - z, d = Math.hypot(dx, dz), e = d - o.r; if (e > range || e >= bd || (d > 0.3 && (dx * dirx + dz * dirz) / (d * dl) < 0.45)) continue; bd = e; b = o; }
-    if (!b) return null; const n = (this.dmg.get(b.id) || 0) + 1, dx = b.x - x, dz = b.z - z, d = Math.hypot(dx, dz) || 1; this.dmg.set(b.id, n); const felled = n >= 4; if (felled) this.fell(b, dx / d, dz / d); else this.shaking.push({ o: b, t: 0, dx: dx / d, dz: dz / d });
+    if (!b) return null; if (!power) return b; const n = (this.dmg.get(b.id) || 0) + power, dx = b.x - x, dz = b.z - z, d = Math.hypot(dx, dz) || 1; this.dmg.set(b.id, n); const felled = n >= 4; if (felled) this.fell(b, dx / d, dz / d); else this.shaking.push({ o: b, t: 0, dx: dx / d, dz: dz / d });
     return { type: b.type, felled, x: b.x - dx / d * b.r, y: b.y + 1.1, z: b.z - dz / d * b.r };
   }
   fell(o, dx, dz) {

@@ -6,6 +6,7 @@ import data from '../data/combat.json';
 import { Defender, attackPhase, sweepHit, wrapAngle } from '../core/combat.js';
 import { clamp, lerp, smooth } from '../core/noise.js';
 import { Trail } from './fx.js';
+import { weaponStats } from '../core/gear.js'; import { TRAIL, swingKeys } from './weapons.js';
 const C = data.player, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 const damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt);
 
@@ -177,6 +178,7 @@ export class Player {
     this.vel.set(0, 0, 0); this.grounded = true; this.airT = 0; this.atk = null; this.roll = null; this.combo = 0; this.comboT = -9; this.buf = null; this.regenAt = 0; this.heal = 0; this.hurtT = -9; this.guardT = -9; this.parryT = -9; this.eatT = -9; this.deadT = -9; this.knock = 0; this.climb = null;
     this.jumpBuf = -9; this.stepSide = [false, false]; this.smoothY = 0; this.exhausted = false; this.def.guard.reset(); this.def.posture.value = 0; this.def.chain.clear(); this.def.brokenUntil = -99; this.sliding = false; this.wasHeld = false; this.gear(true);
   }
+  get wp() { return this.ctx.loot?.weapon || weaponStats('axt', 1); } // Waffe in der Hand (core/gear.js)
   get posture() { return this.def.posture.value; }
   get chain() { return this.def.chain.count(this.t); }
   get blocking() { return this.def.guard.up; }
@@ -242,7 +244,7 @@ export class Player {
     const canAct = !broken && !hurt && !swim && t - this.eatT > 0.6;
     // Schild: Drücken öffnet das Parry-Fenster, auch mitten in der Erholung eines Schlags
     const held = !!I?.buttons?.right, press = !!I?.clicked?.right || (held && !this.wasHeld); this.wasHeld = held;
-    const ph = this.atk ? attackPhase(C.axe, this.atk.t)[0] : null, canGuard = canAct && !this.roll && (!this.atk || ph === 'recovery');
+    const ph = this.atk ? attackPhase(this.wp, this.atk.t)[0] : null, canGuard = canAct && !this.roll && (!this.atk || ph === 'recovery');
     if (press && canGuard) { if (this.atk) this._endAttack(); if (!G.press(t)) this._sfx('zu_frueh'); if (!held) G.release(t); }
     else if (held && canGuard && !G.up) { G.press(t); G.open = false; } // gehalten während Schlag/Rolle: nur Block, kein Parry
     if (!held) G.release(t); if (!canGuard && G.up) G.lower(t);
@@ -251,10 +253,10 @@ export class Player {
     // Gepufferte Aktionen
     if (this.buf && t - this.buf.t > 0.28) this.buf = null;
     if (this.buf && canAct && !this.roll) {
-      if (this.buf.k === 'rolle' && this.grounded && this.stamina >= C.dodge.cost * 0.6 && !(this.atk && (ph === 'active' || (ph === 'startup' && this.atk.t > C.axe.startup * 0.5)))) {
+      if (this.buf.k === 'rolle' && this.grounded && this.stamina >= C.dodge.cost * 0.6 && !(this.atk && (ph === 'active' || (ph === 'startup' && this.atk.t > this.wp.startup * 0.5)))) {
         this._endAttack(); if (G.up) G.lower(t); this.spend(C.dodge.cost); if (!wish) { wx = -fx; wz = -fz; } this.roll = { t: 0, x: wx, z: wz }; this.buf = null; this._sfx('rolle'); c.fx?.dust(P, 5);
-      } else if (this.buf?.k === 'axt' && this.stamina >= C.axe.cost * 0.5 && (!this.atk || this.atk.t > C.axe.startup + C.axe.active + C.axe.recovery * 0.55)) {
-        const cont = t - this.comboT < 0.45 || this.atk; this.combo = cont ? (this.combo + 1) % 3 : 0; this.atk = { t: 0, p: 0, i: this.combo, hit: new Set(), tree: false, snd: false }; this.spend(C.axe.cost); this.buf = null; if (G.up) G.lower(t); this.aim = this._aim();
+      } else if (this.buf?.k === 'axt' && this.stamina >= this.wp.cost * 0.5 && (!this.atk || this.atk.t > this.wp.startup + this.wp.active + this.wp.recovery * 0.55)) {
+        c.loot?.beforeSwing(); const cont = t - this.comboT < 0.45 || this.atk; this.combo = cont ? (this.combo + 1) % 3 : 0; this.atk = { t: 0, p: 0, i: this.combo, hit: new Set(), tree: false, snd: false }; this.spend(this.wp.cost); this.buf = null; if (G.up) G.lower(t); this.aim = this._aim();
       }
     }
     // Zieltempo
@@ -307,16 +309,16 @@ export class Player {
   }
   _endAttack() { if (this.atk) { this.comboT = this.t; this.atk = null; } }
   _attack(dt) {
-    const A = C.axe, k = this.atk, c = this.ctx, v = this.vel, before = k.t; k.t += dt; const hx = -Math.sin(this.heading), hz = -Math.cos(this.heading);
-    if (!k.snd && k.t > A.startup * 0.6) { k.snd = true; this._sfx('schwung', { pitch: k.i === 2 ? 0.8 : 1 }); if (this.speed < 3 && !this._foeNear(1.3)) { v.x += hx * 2.4; v.z += hz * 2.4; } }
+    const A = this.wp, k = this.atk, c = this.ctx, v = this.vel, before = k.t; k.t += dt; const hx = -Math.sin(this.heading), hz = -Math.cos(this.heading);
+    if (!k.snd && k.t > A.startup * 0.6) { k.snd = true; this._sfx('schwung', { pitch: A.pitch * (k.i === 2 ? 0.8 : 1), weapon: A.kind, tier: A.tier }); if (this.speed < 3 && !this._foeNear(1.3)) { v.x += hx * 2.4; v.z += hz * 2.4; } }
     const p0 = (before - A.startup) / A.active, p1 = (k.t - A.startup) / A.active;
     if (p1 > 0 && p0 < 1) {
       for (const e of c.enemies?.list || []) {
         if (e.dead || k.hit.has(e) || Math.abs(e.pos.y - this.pos.y) > 1.9 || !sweepHit(this.pos.x, this.pos.z, this.heading, A.arcs[k.i], p0, p1, A.range, e.pos.x, e.pos.z, 0.45)) continue;
-        k.hit.add(e); const bonus = this.def.chain.bonus(this.t); this.def.chain.clear(); e.takeHit({ damage: A.damage * A.combo[k.i], posture: A.posture * A.combo[k.i], ambush: A.ambush, bonus, from: this.pos, dir: { x: hx, z: hz } });
+        k.hit.add(e); const bonus = this.def.chain.bonus(this.t); this.def.chain.clear(); e.takeHit({ damage: A.damage * A.combo[k.i], posture: A.posture * A.combo[k.i], ambush: A.ambush, bonus, weapon: A.kind, tier: A.tier, from: this.pos, dir: { x: hx, z: hz } });
       }
-      if (!k.tree && p1 >= 0.45 && !k.hit.size && c.terrain?.hitTree) {
-        k.tree = true; const r = c.terrain.hitTree(this.pos.x, this.pos.z, hx, hz, A.range); if (r) { const p = _a.set(r.x, r.y ?? this.pos.y + 1, r.z); if (Math.abs(p.y - this.pos.y) < 0.3) p.y = this.pos.y + 1; c.fx?.splinters(p, { n: r.felled ? 16 : 8, color2: 0xe0c08a }); c.fx?.hitstop(r.felled ? 90 : 60); c.fx?.shake(r.felled ? 0.4 : 0.22); this._sfx('hack'); if (r.felled) { this.wood += C.woodPerTree; this._sfx('baum'); c.fx?.text(`+${C.woodPerTree} Holz`, _b.set(this.pos.x, this.pos.y + 2.1, this.pos.z), { color: '#e6c58c', size: 0.9 }); } else c.fx?.leaves(_b.set(p.x, p.y + 1.6, p.z), 4); }
+      if (A.chop && !k.tree && p1 >= 0.45 && !k.hit.size && c.terrain?.hitTree) {
+        k.tree = true; const r = c.terrain.hitTree(this.pos.x, this.pos.z, hx, hz, A.range, A.chop); if (r) { const p = _a.set(r.x, r.y ?? this.pos.y + 1, r.z); if (Math.abs(p.y - this.pos.y) < 0.3) p.y = this.pos.y + 1; c.fx?.splinters(p, { n: r.felled ? 16 : 8, color2: 0xe0c08a }); c.fx?.hitstop(r.felled ? 90 : 60); c.fx?.shake(r.felled ? 0.4 : 0.22); this._sfx('hack'); if (r.felled) { this.wood += C.woodPerTree; this._sfx('baum'); c.fx?.text(`+${C.woodPerTree} Holz`, _b.set(this.pos.x, this.pos.y + 2.1, this.pos.z), { color: '#e6c58c', size: 0.9 }); } else c.fx?.leaves(_b.set(p.x, p.y + 1.6, p.z), 4); }
       }
     }
     if (k.t >= A.startup + A.active + A.recovery) this._endAttack();
@@ -342,7 +344,7 @@ export class Player {
     if (W.air > 0.01) { const f = clamp(-this.vel.y / 7, 0, 1); T.set(AIR); blend(T, FALL, f); blend(o, T, W.air); }
     if (W.block > 0.01) { T.set(BLOCK); const g = clamp(1 - (t - this.guardT) / 0.28, 0, 1); blend(T, GUARDHIT, g * g * (3 - 2 * g)); T[1] += o[1] - (REST[1] + (RUN[1] - REST[1]) * W.run); blend(o, T, W.block); }
     { const g = t - this.parryT; if (g < 0.42) blend(o, PARRY, g < 0.05 ? g / 0.05 : 1 - smooth(0.16, 0.42, g)); }
-    if (this.atk || W.atk > 0.01) { if (this.atk) { const [p, u] = attackPhase(C.axe, this.atk.t); this.akT = p === 'startup' ? u : p === 'active' ? 1 + u : p === 'recovery' ? 2 + u : 3; this.akI = this.atk.i; } sampleKeys(T, SWINGS[this.akI || 0], this.akT ?? 3); blend(o, T, W.atk); }
+    if (this.atk || W.atk > 0.01) { if (this.atk) { const [p, u] = attackPhase(this.wp, this.atk.t); this.akT = p === 'startup' ? u : p === 'active' ? 1 + u : p === 'recovery' ? 2 + u : 3; this.akI = this.atk.i; } sampleKeys(T, swingKeys(this.wp, this.akI || 0, SWINGS), this.akT ?? 3); blend(o, T, W.atk); }
     { const g = t - this.hurtT; if (g < 0.4 && !dead) blend(o, HURT, g < 0.06 ? g / 0.06 : 1 - smooth(0.12, 0.4, g)); }
     if (W.broken > 0.01) { T.set(BROKEN); T[8] += Math.sin(t * 5) * 0.06; T[1] += Math.sin(t * 4) * 0.015; blend(o, T, W.broken); }
     if (W.eat > 0.01) { const k = W.eat; for (let i = 0; i < 3; i++) o[11 + i] += (EAT[i] + (i === 1 ? Math.sin(t * 16) * 0.015 : 0) - o[11 + i]) * k; o[9] -= 0.1 * k; }
@@ -384,7 +386,7 @@ export class Player {
     const fwd = -(vx * -sn + vz * -cs), wind = this.ctx.wind?.speed ?? 5, pitchC = o[3] + o[6]; let goal = 0.06 + clamp(-fwd * 0.078, -0.05, 0.62) + clamp(-this.vel.y * 0.07, 0, 1.2) * W.air - pitchC * (swim || dead ? 0.15 : 0.85) * (1 - W.roll) + (boot ? 0.25 : 0);
     if (this.atk) goal += 0.12; if (this.roll) goal = 0.1; this.capeV += ((goal - this.capeA) * 85 - this.capeV * 13) * dt; this.capeA = clamp(this.capeA + this.capeV * dt, -0.05, 1.9); this.sideA = damp(this.sideA, clamp((this.turn || 0) * 0.05, -0.35, 0.35), 8, dt);
     this._cape(clamp(sp / 7.6, 0, 1), wind, back, boot || dead); m.braid.rotation.set(clamp(-(this.capeA * 0.45) - o[9] * 0.7 * (1 - W.roll) + 0.05, -1, 0.1), 0, this.sideA * -0.8);
-    if (this.trail.mesh.visible || this.atk) { const on = !!this.atk && this.akT > 0.9 && this.akT < 2.12; if (on) { m.root.updateMatrixWorld(true); _a.set(0, 0.38, -0.02).applyMatrix4(m.axe.matrixWorld); _b.set(0, 0.6, -0.17).applyMatrix4(m.axe.matrixWorld); } this.trail.update(dt, on, _a, _b); }
+    if (this.trail.mesh.visible || this.atk) { const on = !!this.atk && this.akT > 0.9 && this.akT < 2.12; if (on) { m.root.updateMatrixWorld(true); const [i, e] = TRAIL[this.wp.kind]; _a.fromArray(i).applyMatrix4(m.axe.matrixWorld); _b.fromArray(e).applyMatrix4(m.axe.matrixWorld); } this.trail.update(dt, on, _a, _b); }
   }
   // Hände greifen Pinne bzw. Riemen des sichtbaren Boots (Bootsraum -> Brustraum)
   _boatHands(o, row) {

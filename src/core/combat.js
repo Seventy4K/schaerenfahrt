@@ -59,7 +59,7 @@ export class ParryChain {
 
 // Verteidigung der Spielfigur
 export class Defender {
-  constructor(maxHp = data.player.hp) { this.guard = new Guard(); this.posture = new Posture(maxHp * data.posture.playerShare); this.chain = new ParryChain(); this.brokenUntil = -99; }
+  constructor(maxHp = data.player.hp) { this.guard = new Guard(); this.posture = new Posture(maxHp * data.posture.playerShare); this.chain = new ParryChain(); this.brokenUntil = -99; this.block = data.shield.block; }
   broken(t) { return t < this.brokenUntil - EPS; }
   update(t, dt) { this.guard.update(t); this.posture.update(dt); this.chain.count(t); }
   // hit: {damage, class:'leicht'|'schwer'|'unblockbar', angle (rad, 0 = von vorn)}, st: {t, stamina, iframes}
@@ -73,7 +73,7 @@ export class Defender {
       const perfect = grade === 'perfekt';
       this.guard.success = true;
       out.result = perfect ? 'perfekt' : 'pariert';
-      out.damage = perfect || hit.class !== 'schwer' ? 0 : blockedDamage(hit.damage, s.block * s.parryBonus);
+      out.damage = perfect || hit.class !== 'schwer' ? 0 : blockedDamage(hit.damage, this.block * s.parryBonus);
       out.foeStagger = perfect; out.foePosture = hit.damage * s.parryPosture;
       out.chain = this.chain.add(t); out.stamina = data.chain.stamina; // Parry kostet nichts, die Kette gibt etwas zurück
       return out;
@@ -81,7 +81,7 @@ export class Defender {
     out.tooEarly = !!grade && this.guard.tooEarly(t);
     this.chain.clear();
     if (grade === 'block' && !unblockable) {
-      const through = blockedDamage(hit.damage, s.block), cost = (hit.damage - through) * s.blockStamina;
+      const through = blockedDamage(hit.damage, this.block), cost = (hit.damage - through) * s.blockStamina;
       const broke = this.posture.add(through * (hit.class === 'schwer' ? data.posture.heavyFactor : 1));
       out.stamina = -Math.min(cost, stamina);
       if (broke || cost > stamina + EPS) return this._break(t, out); // voller Treffer

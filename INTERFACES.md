@@ -70,3 +70,7 @@ Boot: Gang 4 = Mitpaddeln, `boat.startPaddle/stopPaddle/tickPaddle`, Werte in bo
 `findHomeSites(world) -> [{type:'ruine'|'bucht', x,z,y,heading,name, boat?}]`, `checkSpot(world,{x,z,heading}) -> {ok,reason,floor,low,uneven}`.
 `class Homestead { home, sites, placing; toggle(); aim(dt); interact(x,z); spawn(); update(dt); camera(); drawMap(canvas); save(); load(s) }` als ctx.home. Setzt sich selbst als `terrain.structures`; Terrain fragt dort `groundAt`, `collide` und `covers` (kein Gras) ab.
 
+## Ausrüstung – core/gear.js, game/weapons.js, data/weapons.json
+`ctx.loot = new Loot(ctx)` (nach Player und Enemies). Gegner rufen beim Tod einmal `ctx.loot?.drop(typ, stufe 1..4, x, z, {sure?})`; Vorlieben je Gegner in weapons.json unter `loot.likes`. `place(art, stufe, x, z)` legt etwas Bestimmtes hin (z. B. Truhen). Art: axt, schwert, speer, keule, messer, schild.
+`player.wp` = Werte der Waffe in der Hand (damage, startup, active, recovery, range, arcs, moves, chop, long ...). `takeHit(hit)` bekommt zusätzlich `weapon`, `tier`; 'schwung' in audio.play ebenso.
+`loot.code` (0..79) = Waffe und Schild als eine Zahl, `ctx.dressGear(modell, code)` zieht sie einer Figur aus buildWanderer() an. Spielstand-Feld `gear`. `terrain.hitTree(..., power)`: Schläge je Treffer, 0 = nur nachsehen, ob ein Baum da ist.

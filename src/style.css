@@ -37,3 +37,6 @@ summary{cursor:pointer;padding:6px 0}dl{display:grid;grid-template-columns:auto 
 @media(max-width:900px){#keys{display:none}}
 #seen{margin:0}
 #spy{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .16s;background:radial-gradient(circle at 50% 50%,transparent 39vmin,#0006 42.5vmin,#1a1109 43vmin,#8a6a34 43.6vmin,#c9a35a 44.4vmin,#6d4f24 45.4vmin,#120c07 46vmin,#050403 60vmin)}.spying #spy{opacity:1}.spying #hud{z-index:1}.spying :is(#goal,#keys,#cross,#prompt){visibility:hidden}
+#gear{position:absolute;right:22px;bottom:20px;display:grid;gap:5px;justify-items:end;font-size:13px}#gear i{display:inline-flex;gap:3px;margin-left:8px}#gear u,#gear s{width:9px;height:9px;rotate:45deg;background:var(--c);display:block}#gear s{background:none;border:1px solid #ffffff70}
+#gearNow{display:flex;align-items:center;flex-wrap:wrap;justify-content:end}#gearNow b{font-size:19px;font-weight:600;color:var(--c)}#gearNow span{width:100%;text-align:right}
+#gearBelt{display:grid;justify-items:end;gap:1px;margin-top:3px}#gearBelt span{border-right:3px solid transparent;padding-right:7px;color:var(--c)}#gearBelt kbd{font-size:12px;padding:0 5px;margin-right:4px}#gearBelt .an{border-color:var(--c)}#gearBelt .leer{opacity:.45}
