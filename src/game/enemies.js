@@ -241,7 +241,7 @@ class Dornspucker extends Wurzling {
     m.eye.color.setRGB(0.55 * g * (1 + u), 1.0 * g * (1 + u), 0.25 * g); m.halo.material.color.setRGB(0.55, 1, 0.25); m.seed.visible = !!on; if (on) m.seed.scale.setScalar(0.25 + u * 0.75 + Math.sin(this.mgr.t * 40) * 0.05 * u);
   }
 }
-const SHOT = { dorn: { geo: 'dorn', core: 0xf2ffc0, halo: 0xb8ff4a, trail: [0.6, 1, 0.2], bits: [0x8fae3c, 0xd9f08a] }, fels: { geo: 'fels', core: 0x6b6a62, halo: 0xff8a3a, trail: [1, 0.45, 0.12], bits: [0x6b6a62, 0x8d8b80] } };
+export const SHOT = { dorn: { geo: 'dorn', core: 0xf2ffc0, halo: 0xb8ff4a, trail: [0.6, 1, 0.2], bits: [0x8fae3c, 0xd9f08a] }, fels: { geo: 'fels', core: 0x6b6a62, halo: 0xff8a3a, trail: [1, 0.45, 0.12], bits: [0x6b6a62, 0x8d8b80] } };
 export const TYPES = { wurzling: Wurzling, dornspucker: Dornspucker };
 
 export class Enemies {

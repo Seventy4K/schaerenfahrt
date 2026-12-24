@@ -20,5 +20,5 @@
   },
   "shields": ["Holzschild", "Bronzeschild", "Eisenschild", "Runenschild"],
   "loot": { "chance": 0.55, "sureFrom": 3, "maxMiss": 1, "better": 0.2, "betterFar": 0.25, "pickup": 1.7, "pickupBoat": 5, "max": 12,
-    "likes": { "dornspucker": "speer", "wurzling": "keule", "klippenkrabbe": "schild", "fahlwolf": "messer", "felsling": "keule", "urwurz": "schwert" }, "likeWeight": 2 }
+    "likes": { "dornspucker": "speer", "wurzling": "keule", "klippenkrabbe": "schild", "fahlwolf": "messer", "felsling": "keule", "urwurz": "schwert", "ankertoter": "axt" }, "likeWeight": 2 }
 }

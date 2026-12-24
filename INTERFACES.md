@@ -151,6 +151,13 @@ Neues Teil: Funktion in shipParts.js (Fuß im Ursprung, -z vorn, 0,9 m hoch) und
 Gespeichert je Schiffstyp in `store.schiffe[id]` (gilt für alle Welten). Koop: Feld `o` in der Nachricht `s`, bei Änderung sofort, sonst jede Sekunde. `view.showSail` zeigt das Segel gesetzt, solange das Fenster offen ist.
 
 
+
+
+## Boss – core/arena.js, game/boss.js, game/bossFigur.js, game/bossKlang.js, data/boss.json
+`ctx.boss = new Boss(ctx, gespeichert)` nach `ctx.home` und `ctx.wandel`; `update(dt)` direkt nach `wandel.update` (hebt `sky.stormBoost`). `arena` {x,z,y,heading} kommt allein aus dem Seed, liegt im festen Kern und steht auch in `world.arena` (`checkSpot` sperrt dort das Haus). Die Welt selbst bleibt unverändert, Bäume am Platz werden nur entfernt.
+`interact(x,z)` -> {label, act} | null, `goal()` Zielzeile, `marker` für Kompass und Karte, `wind(o)` füllt nach dem Sieg flaue Winde auf (in main.js um `windAt` gelegt), `save()`/`load()` = {w: gewonnen, m: Leben}; Spielstand-Feld `boss`.
+Tjalvar ist ein Gegner (`TYPES.ankertoter`, letzter Eintrag in coop.js, Kennung `NID`) und läuft über den normalen Gegnerabgleich. Kombos sind Ketten einzelner Angriffe (`next`/`link`), damit jeder Schlag einzeln abgeglichen und pariert wird. Perfekte Paraden werfen ihn nicht sofort um, sondern füllen seine Haltung. `e.extra` (letztes Feld der Gegnerzeile) überträgt den Landepunkt des Sprungs.
+Koop-Tat `boss`: [1, Leben] Beginn, [2, 0] Sieg, [0, 0] Rückzug.
 ## Touch – game/touch.js, data/touch.json
 `touch.on`/`input.touch` wahr, sobald ein Finger den Bildschirm berührt; ein Mausklick schaltet zurück. Bei Touch fängt `lock()` keine Maus ein.
 `input.stick` = null oder {x, z (vorwärts +), m (Tempoanteil), q (Auslenkung 0..1)}, im Boot ist x das Ruder. Knöpfe schicken echte `keydown`/`keyup`-Ereignisse.

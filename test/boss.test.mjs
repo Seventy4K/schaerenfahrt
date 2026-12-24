@@ -1,0 +1,7 @@
+// Kampfplatz: in jeder Welt vorhanden, eben, erreichbar und immer am selben Ort: node test/boss.test.mjs
+import { build } from 'esbuild'; import assert from 'node:assert'; import path from 'node:path'; import os from 'node:os';
+const root = path.resolve(import.meta.dirname, '..'), f = path.join(os.tmpdir(), 'boss-test.mjs');
+await build({ stdin: { contents: `export { generateWorld } from './src/core/worldgen.js'; export { findHomeSites } from './src/core/homesites.js'; export { findArena, shipStones } from './src/core/arena.js'; export { default as D } from './src/data/boss.json';`, resolveDir: root }, bundle: true, format: 'esm', outfile: f, logLevel: 'error' });
+const { generateWorld, findHomeSites, findArena, shipStones, D } = await import(f), dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+for (let i = 0; i < 24; i++) { const w = generateWorld('Probe-' + i), s = findHomeSites(w), a = findArena(w, s); assert(a, 'Platz in ' + i); assert(a.uneven < 7.3 && a.y > 1.5, 'eben ' + i + ' ' + a.uneven); assert(dist(a, w.start) > 60 && w.runes.every(r => dist(r, a) > 21) && s.every(q => dist(q, a) > 23)); assert(Math.hypot(a.x, a.z) < w.core - 20); assert.equal(shipStones(a).length, D.arena.stones + 2); if (i < 3) assert.deepEqual(findArena(w, s), a); }
+const A = D.foe.attacks, id = new Set(A.map(a => a.id)); for (const a of A) for (const n of [a.next, a.next2]) assert(!n || id.has(n), n); assert(A.filter(a => a.weight).every(a => a.near < a.far)); console.log('boss.test ok');

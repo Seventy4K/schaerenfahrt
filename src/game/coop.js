@@ -9,7 +9,7 @@ import { FIELDS, packStyle, styleKey, unpackStyle } from '../core/shipstyle.js';
 import { shipOf } from '../core/ships.js';
 import { Player } from './player.js'; import { BoatView } from './boatView.js';
 /* global __BUILD__ */
-const MODES = ['land', 'schwimmen', 'boot', 'tot'], STATES = ['wandern', 'heimkehr', 'bemerkt', 'taumeln', 'verfolgen', 'umkreisen', 'anlauf', 'angriff', 'tot'], TYPES = ['wurzling', 'dornspucker', 'klippenkrabbe', 'fahlwolf', 'felsling', 'urwurz'], WEATHER = ['auto', 'flaute', 'brise', 'regen', 'sturm', 'unwetter'];
+const MODES = ['land', 'schwimmen', 'boot', 'tot'], STATES = ['wandern', 'heimkehr', 'bemerkt', 'taumeln', 'verfolgen', 'umkreisen', 'anlauf', 'angriff', 'tot'], TYPES = ['wurzling', 'dornspucker', 'klippenkrabbe', 'fahlwolf', 'felsling', 'urwurz', 'ankertoter'], WEATHER = ['auto', 'flaute', 'brise', 'regen', 'sturm', 'unwetter'];
 const MINE = 26, BOAT = 26, /* zuletzt: Schiffstyp */ FOE = 16, WORLD = 11, now = () => performance.now(), ago = (t, x) => round(Math.min(99, t - x));
 
 const byId = (list, id, key) => { const a = list[id]; return a && a[key] === id ? a : list.find(o => o[key] === id); }; // Kennung ist meist der Listenplatz, im Außenring nicht
@@ -126,6 +126,7 @@ export class Coop {
     else if (k === 'feuer') this.fire(a); else if (k === 'haus') { this.house(a); this.host.toast(`${mate.name} hat das Haus gesetzt. Es gehört euch allen.`); } else if (k === 'tag' && nums(a, 1)) { if (!this.guest) c.day = clamp(a[0], 0, 0.999); }
     else if (k === 'aus' && nums(a, 1)) this.kill(a[0]);
     else if (k === 'see') { if (!this.guest) c.seaMonsters?.act?.(a, mate); } // Treffer eines Gasts auf ein Wasserwesen
+    else if (k === 'boss' && nums(a, 2)) c.boss?.act(a, mate.name);
     else if (k === 'schlag' && nums(a, 7)) { const e = by(a[0]); if (e && !e.far) e.takeHit({ damage: clamp(a[1], 0, 200), posture: clamp(a[2], 0, 200), ambush: clamp(a[3], 1, 5), bonus: clamp(a[4], 1, 5), dir: { x: a[5], z: a[6] }, by: mate.fig || undefined }); }
     else if (k === 'parade' && nums(a, 3)) { const e = by(a[0]); if (e && !e.far) e.parried({ foeStagger: !!a[1], foePosture: clamp(a[2], 0, 200) }); }
     else if (k === 'schuss' && nums(a, 8)) { const e = by(a[0]), A = e?.d.attacks[a[7]], s = E.shots.find(s => !s.on); if (A && s) { s.m.position.set(a[1], a[2], a[3]); s.dir.set(a[4], a[5], a[6]).normalize(); E.launch(s, e, A); } }
@@ -143,11 +144,11 @@ export class Coop {
     if (this.guest && mate.id === this.host1 && nums(m.w, WORLD)) this.world(c, m.w); if (this.guest && c && mate.id === this.host1 && m.x) this.takeExtras(c, m.x); if (!c || !Array.isArray(m.e)) return;
     const E = c.enemies, P = c.player.pos, seen = new Map(); E.net = this;
     for (const r of m.e.slice(0, 80)) {
-      if (!nums(r, FOE)) continue; const [id, type, x, z, h, st, hp, posture, atk, atkT, atkN, vx, vz, hx, hz] = r, state = STATES[st] || 'wandern', spawn = byId(E.spawns, id, 'i'); seen.set(id, 1); let e = E.list.find(e => e.nid === id);
+      if (!nums(r, FOE)) continue; const [id, type, x, z, h, st, hp, posture, atk, atkT, atkN, vx, vz, hx, hz, extra] = r, state = STATES[st] || 'wandern', spawn = byId(E.spawns, id, 'i'); seen.set(id, 1); let e = E.list.find(e => e.nid === id);
       if (state === 'tot') { if (spawn) spawn.dead = true; if (!e) continue; } else if (spawn?.dead) { this.op('aus', [id]); continue; }
       if (e && !e.far && !e.dead) { if (!wins(mate.id, this.room.id)) continue; e.far = mate.id; e.attack = null; } if (e?.far && e.far !== mate.id) { if (!wins(mate.id, e.far)) continue; e.far = mate.id; }
       if (!e) { if (Math.hypot(x - P.x, z - P.z) > 118) continue; e = E.spawn(x, z, TYPES[type]); e.nid = id; e.far = mate.id; e.home = { x: hx, z: hz }; if (spawn) { e.src = spawn; spawn.live = true; } }
-      if (!e.dead) e.net = { x, z, heading: h, state, hp, posture, atk, atkT, atkN, vx, vz, age: 0, fresh: true };
+      if (!e.dead) e.net = { x, z, heading: h, state, hp, posture, atk, atkT, atkN, vx, vz, extra, age: 0, fresh: true };
     }
     mate.foes = seen; for (const e of E.list) if (e.far === mate.id && !e.dead && !seen.has(e.nid)) this.adopt(e);
   }
@@ -155,8 +156,8 @@ export class Coop {
   release(m) { m.foes = new Map(); const E = this.host.ctx()?.enemies; if (E) for (const e of E.list) if (e.far === m.id && !e.dead) this.adopt(e); }
 
   worldRow(c) { const w = c.wind; return [round(c.time, 1000), round(c.day, 1e5), Math.max(0, WEATHER.indexOf(w.mode)), w.manualDir ?? 99, w.speed, w.dir, w.sea, w.seaDir, w.gx, w.gz, w.gustAmp].map(v => round(v || 0, 1e5)); }
-  extras(c) { const x = {}; if (c.wind.save) x.wind = c.wind.save(); if (c.storm?.save) x.sturm = c.storm.save(); if (c.wandel) x.wandel = c.wandel.save(); if (c.seaMonsters?.snapshot) x.see = c.seaMonsters.snapshot(); return x; } // Zustand anderer Systeme, den der Gastgeber vorgibt
-  takeExtras(c, x) { if (!x || typeof x !== 'object') return; if (x.wind) c.wind.load?.(x.wind); if (x.sturm) c.storm?.load?.(x.sturm); if (x.wandel) c.wandel?.load(x.wandel); if (x.see) c.seaMonsters?.apply?.(x.see); }
+  extras(c) { const x = {}; if (c.wind.save) x.wind = c.wind.save(); if (c.storm?.save) x.sturm = c.storm.save(); if (c.wandel) x.wandel = c.wandel.save(); if (c.boss) x.boss = c.boss.save(); if (c.seaMonsters?.snapshot) x.see = c.seaMonsters.snapshot(); return x; } // Zustand anderer Systeme, den der Gastgeber vorgibt
+  takeExtras(c, x) { if (!x || typeof x !== 'object') return; if (x.wind) c.wind.load?.(x.wind); if (x.sturm) c.storm?.load?.(x.sturm); if (x.wandel) c.wandel?.load(x.wandel); if (x.boss) c.boss?.load(x.boss); if (x.see) c.seaMonsters?.apply?.(x.see); }
   world(c, r, hard) {
     const w = c.wind, d = r[0] - c.time; if (hard || Math.abs(d) > 2) { c.time = r[0]; this.skew = 0; } else this.skew = d; c.day = clamp(r[1], 0, 0.99999); if (w.load) return; w.mode = WEATHER[r[2]] || 'auto'; w.manualDir = r[3] === 99 ? null : r[3]; [w.speed, w.dir, w.sea, w.seaDir, w.gx, w.gz, w.gustAmp] = r.slice(4); if (hard) c.ocean.setSea(w.sea, Math.cos(w.seaDir), Math.sin(w.seaDir));
   }
@@ -174,7 +175,7 @@ export class Coop {
     const p = c.player, v = p.vel, b = c.boat, l = b.tel, G = p.def, k = p.t, flags = (p.grounded ? 1 : 0) | (p.sprinting ? 2 : 0) | (G.guard.up ? 4 : 0) | (G.broken(k) ? 8 : 0) | (p.roll?.step ? 16 : 0);
     const row = [MODES.indexOf(p.mode), p.pos.x, p.pos.y + (p.smoothY || 0), p.pos.z, p.heading, p.yaw, v.x, v.y, v.z, p.speed || 0, p.turn || 0, flags, p.roll ? p.roll.t : -1, p.roll?.x || 0, p.roll?.z || 0, p.atk ? p.atk.t : -1, p.atk?.i || 0, ago(k, p.guardT), ago(k, p.parryT), ago(k, p.hurtT), ago(k, p.eatT), ago(k, p.deadT), p.hp, p.maxHp, p.stamina, this.gearCode(c)].map(x => round(x, 1000));
     const boat = [...b.pos, ...b.q.map(x => round(x, 1e4)), b.boom, b.rudder, b.stage, b.row, b.steer, b.crew && p.mode === 'boot' ? 1 : 0, b.capsized ? 1 : 0, b.moored ? 1 : 0, l.speed, l.side, l.drive, l.alpha, l.aw, l.awa, l.wind?.[0] || 0, l.wind?.[1] || 0, l.grounded ? 1 : 0, l.heel || 0, b.ship].map((x, i) => i > 2 && i < 7 ? x : round(x, 1000));
-    const foes = c.enemies.list.filter(e => !e.far).map(e => { const a = e.state === 'angriff' ? e.attack : null; if (a && !a.n) a.n = ++this.atkN; e.nid ??= e.src ? e.src.i : 2e9 + Math.floor(Math.random() * 1e9); return [e.nid, Math.max(0, TYPES.indexOf(e.type ?? (e.ranged ? 'dornspucker' : 'wurzling'))), e.pos.x, e.pos.z, e.heading, STATES.indexOf(e.state), e.foe.hp, e.foe.posture.value, a ? e.d.attacks.indexOf(a.a) : -1, a ? a.t : 0, a ? a.n : 0, e.vel.x, e.vel.z, e.home.x, e.home.z, 0].map(x => round(x)); });
+    const foes = c.enemies.list.filter(e => !e.far).map(e => { const a = e.state === 'angriff' ? e.attack : null; if (a && !a.n) a.n = ++this.atkN; e.nid ??= e.src ? e.src.i : 2e9 + Math.floor(Math.random() * 1e9); return [e.nid, Math.max(0, TYPES.indexOf(e.type ?? (e.ranged ? 'dornspucker' : 'wurzling'))), e.pos.x, e.pos.z, e.heading, STATES.indexOf(e.state), e.foe.hp, e.foe.posture.value, a ? e.d.attacks.indexOf(a.a) : -1, a ? a.t : 0, a ? a.n : 0, e.vel.x, e.vel.z, e.home.x, e.home.z, e.extra || 0].map(x => round(x)); });
     const m = { t: 's', c: Math.round(t), p: row, b: boat, e: foes }; if (t - (this.styleAt || 0) > data.worldEvery || b.style !== this.styleSent) { this.styleAt = t; this.styleSent = b.style; m.o = packStyle(b.style); } if (!this.guest && t - this.worldAt > data.worldEvery) { this.worldAt = t; m.w = this.worldRow(c); m.x = this.extras(c); } else if (!this.guest && c.seaMonsters?.snapshot && ++this.tick % 3 === 0) m.x = { see: c.seaMonsters.snapshot() }; this.send(m, { loose: true });
   }
   gearCode(c) { return c.loot?.code ?? 0; } // Waffe und Schild als eine Zahl

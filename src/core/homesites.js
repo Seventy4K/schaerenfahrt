@@ -24,11 +24,12 @@ export function checkSpot(world, pose) {
   const p = world.pier, l = Math.hypot(p.x1 - p.x0, p.z1 - p.z0), u = clamp(((pose.x - p.x0) * (p.x1 - p.x0) + (pose.z - p.z0) * (p.z1 - p.z0)) / (l * l), 0, 1);
   if (Math.hypot(pose.x - p.x0 - (p.x1 - p.x0) * u, pose.z - p.z0 - (p.z1 - p.z0) * u) < 7) return no('Der Steg muss frei bleiben');
   for (const q of world.runes) if (Math.hypot(q.x - pose.x, q.z - pose.z) < 8) return no('Zu nah am Runenstein');
+  if (world.arena && Math.hypot(world.arena.x - pose.x, world.arena.z - pose.z) < 26) return no('Hier ruht der Ankertote. Such dir einen anderen Platz');
   r.ok = true; return r;
 }
 
 // Alles, was man vom Startmeer aus per Boot und zu Fuß erreicht
-function reachable(world) {
+export function reachable(world) {
   const { N, H, cell, half } = world, id = (x, z) => clamp(Math.round((z + half) / cell), 0, N - 1) * N + clamp(Math.round((x + half) / cell), 0, N - 1);
   const sail = new Uint8Array(N * N), reach = new Uint8Array(N * N), st = [id(world.boatSpot.x, world.boatSpot.z)]; sail[st[0]] = 1;
   const kern = k => Math.hypot(-half + (k % N) * cell, -half + ((k / N) | 0) * cell) < (world.core ?? 1e9) - 8; // nur festes Land, sonst hingen die Plätze vom Sturmstand ab
