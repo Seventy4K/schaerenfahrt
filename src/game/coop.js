@@ -7,7 +7,7 @@ import { Track, angleTo, cleanName, nums, round, wins } from '../net/wire.js';
 import { clamp, lerp } from '../core/noise.js';
 import { Player } from './player.js'; import { BoatView } from './boatView.js';
 /* global __BUILD__ */
-const MODES = ['land', 'schwimmen', 'boot', 'tot'], STATES = ['wandern', 'heimkehr', 'bemerkt', 'taumeln', 'verfolgen', 'umkreisen', 'anlauf', 'angriff', 'tot'], TYPES = ['wurzling', 'dornspucker', 'klippenkrabbe', 'fahlwolf', 'felsling', 'urwurz'], WEATHER = ['auto', 'flaute', 'brise', 'sturm'];
+const MODES = ['land', 'schwimmen', 'boot', 'tot'], STATES = ['wandern', 'heimkehr', 'bemerkt', 'taumeln', 'verfolgen', 'umkreisen', 'anlauf', 'angriff', 'tot'], TYPES = ['wurzling', 'dornspucker', 'klippenkrabbe', 'fahlwolf', 'felsling', 'urwurz'], WEATHER = ['auto', 'flaute', 'brise', 'regen', 'sturm', 'unwetter'];
 const MINE = 26, BOAT = 25, FOE = 16, WORLD = 11, now = () => performance.now(), ago = (t, x) => round(Math.min(99, t - x));
 
 const byId = (list, id, key) => { const a = list[id]; return a && a[key] === id ? a : list.find(o => o[key] === id); }; // Kennung ist meist der Listenplatz, im Außenring nicht

@@ -84,3 +84,12 @@ Bewusst einfach: Beeren, Wracks und erkundete Karte hat jeder für sich, niemand
 `ctx.loot = new Loot(ctx)` (nach Player und Enemies). Gegner rufen beim Tod einmal `ctx.loot?.drop(typ, stufe 1..4, x, z, {sure?})`; Vorlieben je Gegner in weapons.json unter `loot.likes`. `place(art, stufe, x, z)` legt etwas Bestimmtes hin (z. B. Truhen). Art: axt, schwert, speer, keule, messer, schild.
 `player.wp` = Werte der Waffe in der Hand (damage, startup, active, recovery, range, arcs, moves, chop, long ...). `takeHit(hit)` bekommt zusätzlich `weapon`, `tier`; 'schwung' in audio.play ebenso.
 `loot.code` (0..79) = Waffe und Schild als eine Zahl, `ctx.dressGear(modell, code)` zieht sie einer Figur aus buildWanderer() an. Spielstand-Feld `gear`. `terrain.hitTree(..., power)`: Schläge je Treffer, 0 = nur nachsehen, ob ein Baum da ist.
+
+
+## Wetter und Sturm – core/weather.js, core/wind.js, game/storm.js, data/weather.json
+Wetter ist eine reine Funktion von (Seed, ctx.time): gleiche Uhr = gleicher Wind, Böen, Seegang, Regen, Blitze. `ctx.time` steht im Spielstand (`time`).
+`new Wind(heightAt, prevailing, seed)`: Felder `speed, dir, gustAmp, squall, rain, dark, thunder (0..1), sea, seaDir, kind, coming, until`; `forecast()`; `save()`/`load(o)` nur nötig, wenn im Testpanel ein Wetter erzwungen ist, `load` darf oft kommen. `wind.local = (x, z, out) => {}` verändert den Wind örtlich (Wandelsturm).
+`ctx.sky.stormBoost` 0..1 verdunkelt zusätzlich, `ctx.sky.flash` ist das Blitzlicht. `ctx.storm` (Regen, Blitz, Donner, Ansagen) läuft VOR sky.update.
+Meer: 18 Wellen (`WAVE_N`), aktive zuerst im Uniform. `ocean.sample` liefert zusätzlich `br` (brechender Kamm 0..1).
+Örtliche Wellen: `ocean.setPackets([{x,z,dx,dz,v,amp,len,long,wide,curve,flow}])`, höchstens 6, je Bild vor der Bootsphysik setzen; wirken in Physik und Bild gleich (`uPacket`).
+Boot: `water` (kg im Rumpf, schwappt nach Lee), `bail` (schöpfen), `hike` 0..1 (hinauslehnen), `events` [{type:'brecher'|'halse'|'kentern', power, side}] (main.js leert sie), `env.rain`. Werte in boat.json unter `breaker`, `flood`, `capsize.hold`, `sail.hikeOut/gybe/byLee`, `drag.plane`.
