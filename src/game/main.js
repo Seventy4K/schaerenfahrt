@@ -188,8 +188,7 @@ function step(real) {
     for (let k = 0; k < 8; k++) { x = sea.x + Math.sin(a + k * 0.8) * R; z = sea.z + Math.cos(a + k * 0.8) * R; y = c.terrain.groundAt(x, z); if (y < 1.5) break; }
     camera.position.set(x, Math.max(3.4, y + 2), z); const l = Math.hypot(sea.x - x, sea.z - z), ox = (sea.z - z) / l * 5, oz = -(sea.x - x) / l * 5; camera.lookAt(sea.x + ox, 2.6, sea.z + oz); camera.updateMatrixWorld(); c.focus.copy(sea);
   }
-  c.playing = playing; c.god = god || !playing; c.wandel.update(dt); c.boss.update(dt); boatEvents(dt); updateFires(dt); c.terrain.update(dt); c.boatView.update(dt); c.storm.update(dt); c.sky.update(dt); c.seaLife.update(dt); c.seaMonsters?.step(dt); c.water.update(dt); c.fx.update(dt); audio.update(real);
-  c.playing = playing; c.god = god || !playing; c.wandel.update(dt); boatEvents(dt); updateFires(dt); c.terrain.update(dt); c.boatView.update(dt); c.storm.update(dt); c.sky.update(dt); c.habitat.update(dt); c.seaLife.update(dt); c.seaMonsters?.step(dt); c.water.update(dt); c.fx.update(dt); audio.update(real);
+  c.playing = playing; c.god = god || !playing; c.wandel.update(dt); c.boss.update(dt); boatEvents(dt); updateFires(dt); c.terrain.update(dt); c.boatView.update(dt); c.storm.update(dt); c.sky.update(dt); c.habitat.update(dt); c.seaLife.update(dt); c.seaMonsters?.step(dt); c.water.update(dt); c.fx.update(dt); audio.update(real);
 }
 function clearFrame() { input.pressed.clear(); input.mdx = input.mdy = input.wheel = 0; input.clicked.left = input.clicked.right = false; }
 let hpSeen = 100, hurt = 0;
