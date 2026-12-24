@@ -5,8 +5,9 @@ if (node) await build({ entryPoints: ['src/core/index.js'], bundle: true, format
 else {
   // Kennung des Stands: Mitspieler brauchen denselben
   const hash = createHash('sha1'), walk = d => fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1).forEach(f => f.isDirectory() ? walk(`${d}/${f.name}`) : hash.update(fs.readFileSync(`${d}/${f.name}`))); walk('src');
-  const r = await build({ entryPoints: ['src/game/main.js'], bundle: true, format: 'iife', write: false, target: 'es2022', charset: 'utf8', minifySyntax: true, minifyWhitespace: true, legalComments: 'inline', define: { __BUILD__: JSON.stringify(hash.digest('hex').slice(0, 10)) } });
+  const stand = hash.digest('hex').slice(0, 10);
+  const r = await build({ entryPoints: ['src/game/main.js'], bundle: true, format: 'iife', write: false, target: 'es2022', charset: 'utf8', minifySyntax: true, minifyWhitespace: true, legalComments: 'inline', define: { __BUILD__: JSON.stringify(stand) } });
   const js = r.outputFiles[0].text.replaceAll('</script', '<\\/script');
   const html = fs.readFileSync('src/index.html', 'utf8').replace('/*CSS*/', () => fs.readFileSync('src/style.css', 'utf8')).replace('/*JS*/', () => js);
-  fs.mkdirSync('dist', { recursive: true }); fs.writeFileSync('dist/index.html', html); console.log('dist/index.html', (html.length / 1024) | 0, 'KB');
+  fs.mkdirSync('dist', { recursive: true }); fs.writeFileSync('dist/index.html', html); fs.writeFileSync('dist/stand.txt', stand); console.log('dist/index.html', (html.length / 1024) | 0, 'KB');
 }

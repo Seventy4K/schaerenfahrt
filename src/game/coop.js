@@ -88,12 +88,15 @@ export class Coop {
     const host = this.role === 'host';
     if (m.t === 'voll' && !host) { this.leave(); this.note = 'Dieses Spiel ist schon voll.'; return this.host.changed(); }
     if (host && m.t === 'hallo') {
-      if (m.v !== __BUILD__) return this.send({ t: 'version' }, { to: from }); const seat = this.mates.get(from)?.seat ?? this.freeSeat(); const c = this.host.ctx(), p = c.player, T = c.terrain, gone = T.objs.filter(o => o.gone).map(o => o.id);
+      if (m.v !== __BUILD__) return this.send({ t: 'version', v: __BUILD__ }, { to: from }); const seat = this.mates.get(from)?.seat ?? this.freeSeat(); const c = this.host.ctx(), p = c.player, T = c.terrain, gone = T.objs.filter(o => o.gone).map(o => o.id);
       this.send({ t: 'welt', seed: c.world.seed, seat, w: this.worldRow(c), x: this.extras(c), at: [p.pos.x, p.pos.z, p.mode === 'boot' ? 1 : 0], runes: T.runes.map(r => r.active ? 1 : 0), home: c.home.home ? [c.home.home.x, c.home.home.z, c.home.home.heading, c.home.home.site] : null, fires: this.fires, dead: c.enemies.spawns.filter(s => s.dead).map(s => s.i), mates: [[this.room.id, this.name, 0], ...this.list.filter(x => x.id !== from).map(x => [x.id, x.name, x.seat])] }, { to: from });
       for (let i = 0; i < gone.length; i += 1500) this.send({ t: 'kahl', a: gone.slice(i, i + 1500) }, { to: from }); this.add(from, m.name, seat); return this.send({ t: 'neu', id: from, name: cleanName(m.name), seat }, { except: from });
     }
     if (host) { if (!this.mates.has(from) || !['s', 'tat', 'fern'].includes(m.t)) return; m.f = from; this.send(m, { except: from, loose: m.t === 's' }); }
-    else if (m.t === 'version') { this.leave(); this.note = 'Ihr habt verschiedene Fassungen des Spiels. Bitte ladet beide die Seite neu.'; return this.host.changed(); }
+    else if (m.t === 'version') {
+      const code = this.code; this.leave(); this.note = 'Der Gastgeber spielt eine andere Version. Sie wird geladen …'; this.host.changed();
+      return void Promise.resolve(this.host.version?.(String(m.v || ''), code)).then(ok => { if (!ok && !this.on) { this.note = 'Ihr habt verschiedene Fassungen des Spiels. Bitte ladet beide die Seite neu.'; this.host.changed(); } });
+    }
     else if (m.t === 'welt') return this.welcome(m); else if (m.t === 'neu') return void this.add(String(m.id), m.name, m.seat);
     else if (m.t === 'weg') { const x = this.mates.get(m.id); return x && this.remove(x); }
     else if (m.t === 'kahl') return this.early ? void this.early.push(m) : this.bare(m.a);

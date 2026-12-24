@@ -37,6 +37,7 @@ kbd{font:600 14px "Segoe UI",system-ui,sans-serif;background:var(--ink);color:#1
 #toasts p{background:#0b1a1fd0;padding:9px 18px;border-radius:4px;text-align:center;font-size:17px;transition:opacity .5s}
 #hurt{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(transparent 45%,#7d1610cc)}
 section{position:fixed;inset:0;display:grid}
+#neu{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--gold);border-radius:3px}#neu[hidden]{display:none}#neu p{margin:0;font-size:15px}
 #menu{align-items:center;justify-items:start;padding:24px clamp(20px,7vw,110px);background:linear-gradient(90deg,#0b1c22f0 0,#0b1c22b8 38%,transparent 75%);overflow:auto}
 .card{width:min(390px,100%);display:grid;gap:12px}
 h1{font:600 clamp(40px,6vw,60px)/1 Constantia,"Iowan Old Style",Georgia,serif;margin:0}.card p{margin:0}

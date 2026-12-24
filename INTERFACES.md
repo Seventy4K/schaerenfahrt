@@ -175,3 +175,6 @@ Bodenkacheln: vierter Farbwert = Steppengewicht (warmer Fels im Shader).
 `ctx.folk = new Folk(ctx, gespeichert)` nach `ctx.home` und `ctx.boss`: `list` [{nr, f, camp, state, found, fig}], `interact(x,z)`, `update(dt)` nach `home.update`, `drawMap`, `save()`/`load(s)`. Zustände: 0 gefangen, 1 befreit (wartet am Steg), 2 eingezogen (bleibt auch nach einem Umzug). Spielstand-Feld `volk` (fehlt es, beginnt alles bei 0; Version bleibt 3).
 Figuren sind `Mensch extends Player` ohne Eingabe. Gaben nach dem Ausruhen: `gifts()` hängt an `home.rest`.
 Koop-Tat `volk`: [nr, Zustand]. Befreien darf jeder, den Einzug entscheidet der Gastgeber; sein Stand reist jede Sekunde in `x.volk` mit.
+
+## Weiterspielen bei neuen Versionen – game/version.js, tools/weiter.mjs
+Neue Spielstandfelder sind optional, fehlende bekommen einen Startwert. `SAVE` in main.js bleibt gleich, sonst verlieren Spieler ihren Fortschritt; geht es nicht anders, alte Stände beim Laden umrechnen. Gelände, Kennungen (Bäume, Gegner, Runen, Bauplätze) und Startplatz eines Seeds nicht verschieben. Das Spiel lädt keine weiteren Dateien nach und lädt sich nie von selbst neu. Koop-Nachrichten dürfen sich ändern, weil jede Runde bei einer Version bleibt; `hallo` und `version` in coop.js nicht.

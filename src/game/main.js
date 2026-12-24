@@ -13,10 +13,11 @@ import { Boss } from './boss.js';
 import { Folk } from './folk.js';
 import { sight } from './haze.js'; import { Storm } from './storm.js'; import { Wandel } from './wandelsturm.js';
 import { SeaBeasts, beastButtons } from './seaMonsters.js';
+import { session, version } from './version.js';
 import { drawCompass, drawSail, telemetry, drawPolar, windName } from './hud.js';
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), KEY = 'schaerenfahrt-1', LOOK = 0.0018; // LOOK: Drehung in rad je Mauspixel bei Regler 1
-const store = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
-const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch {} };
+const disk = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }, store = disk(), SLOTS = ['save', 'coop'], SAVE = 3; // SAVE: Fassung des Spielstands. Nur erhöhen, wenn alte Stände umgerechnet werden: Wer weiterspielt, darf nichts verlieren
+const persist = d => { d ||= disk(); for (const k of SLOTS) { const o = d[k]; if (o?.v && o.v !== SAVE) (store.alt ||= {})[k + o.v] = o; else if ((o?.at || 0) > (store[k]?.at || 0)) store[k] = o; } try { localStorage.setItem(KEY, JSON.stringify(store)); } catch {} }; // was ein anderes Fenster neuer gespeichert hat, bleibt
 
 const canvas = $('view'); let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
@@ -24,7 +25,9 @@ catch { $('load').firstElementChild.textContent = 'Dieser Browser stellt kein We
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.info.autoReset = false;
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000);
 const input = { down: new Set(), pressed: new Set(), mdx: 0, mdy: 0, wheel: 0, buttons: { left: false, right: false }, clicked: { left: false, right: false } };
-const audio = new Audio({}); for (const k of ['save', 'coop']) { const s = store[k]; if (s && s.v !== 3) store[k] = { seed: s.seed, gear: s.gear }; } // Gelände älterer Versionen passt nicht mehr, die Ausrüstung bleibt
+const audio = new Audio({}); for (const k of SLOTS) { // Stand einer anderen Fassung: aufheben, denn alte und neue Versionen teilen sich den Speicher; hier zählen Welt und Ausrüstung
+  const s = store[k], alt = store.alt ||= {}, own = alt[k + SAVE]; if (!s || s.v === SAVE) continue; if (s.v) alt[k + s.v] = s; store[k] = own || { seed: s.seed, gear: s.gear }; delete alt[k + SAVE];
+}
 let ctx = null, playing = false, god = false, showAll = false, gear = 0, fires = [], saveAt = 5, deadT = 0, edgeT = 0, hudT = 0, menuT = 0, holdF = false, last = 0;
 
 const touch = new Touch({ input, ctx: () => ctx, playing: () => playing, store });
@@ -55,8 +58,14 @@ function build(seed, save) {
   else if (save?.gear) c.loot.load(save.gear);
   for (let i = 0; i < 240; i++) c.boat.step(1 / 120, c.time + (i - 240) / 120); // Boot einschwimmen lassen
 }
-const snapshot = () => { const c = ctx, p = c.player, b = c.boat; return { v: 3, seed: c.world.seed, wandel: c.wandel.save(), bio: c.habitat.save(), boss: c.boss.save(), p: [p.pos.x, p.pos.z, p.heading], ship: b.d.id, b: [b.pos[0], b.pos[2], b.heading()], boot: p.mode === 'boot', food: p.food, wood: p.wood, day: c.day, time: c.time, map: c.explore.save(), home: c.home.save(), volk: c.folk.save(), gear: c.loot.save(), sea: c.seaLife.save(), runes: c.terrain.runes.map(r => !!r.active) }; };
-function saveGame() { if (!ctx || ctx.player.mode === 'tot' || ctx.boat.capsized) return; store[visiting ? 'coop' : 'save'] = snapshot(); persist(); }
+const snapshot = () => { const c = ctx, p = c.player, b = c.boat; return { v: SAVE, seed: c.world.seed, wandel: c.wandel.save(), bio: c.habitat.save(), boss: c.boss.save(), p: [p.pos.x, p.pos.z, p.heading], ship: b.d.id, b: [b.pos[0], b.pos[2], b.heading()], boot: p.mode === 'boot', food: p.food, wood: p.wood, day: c.day, time: c.time, map: c.explore.save(), home: c.home.save(), volk: c.folk.save(), gear: c.loot.save(), sea: c.seaLife.save(), runes: c.terrain.runes.map(r => !!r.active) }; };
+let known = { save: store.save?.at || 0, coop: store.coop?.at || 0 }, elsewhere = false; // elsewhere: derselbe Spielstand läuft in einem anderen Fenster weiter
+const adopt = () => { elsewhere = false; persist(); known = { save: store.save?.at || 0, coop: store.coop?.at || 0 }; }; // neuesten Stand aller Fenster übernehmen
+function saveGame() {
+  if (!ctx || elsewhere || ctx.player.mode === 'tot' || ctx.boat.capsized) return; const k = visiting ? 'coop' : 'save', d = disk();
+  if (d[k]?.v === SAVE && (d[k].at || 0) > known[k]) { elsewhere = true; if (!document.hidden) showMenu(true); return news(); }
+  store[k] = { ...snapshot(), at: known[k] = Date.now() }; persist(d);
+}
 
 let visiting = false; // in der Welt eines Mitspielers: eigener Spielstand bleibt unberührt
 function start(seed, save) {
@@ -220,29 +229,36 @@ function tick(real) {
 // Zusammen spielen: Spiel eröffnen, mit Code oder Link beitreten
 const coop = new Coop({
   ctx: () => ctx, toast, fire: addFire, rune: runeAwake, changed: () => coopMenu(),
-  async join(seed) { if (visiting && ctx.world.seed === seed) return; saveGame(); visiting = true; $('seed').value = seed; await start(seed, store.coop); showMenu(true); },
+  version: (v, code) => version.follow(v, code, saveGame),
+  async join(seed) { if (visiting && ctx.world.seed === seed) return; saveGame(); visiting = true; adopt(); $('seed').value = seed; await start(seed, store.coop); showMenu(true); },
   place(x, z, afloat) { // Neuling startet beim Gastgeber, Wiederkehrer dort, wo sie waren
     const c = ctx, s = store.coop; if (s?.p && s.seed === c.world.seed) return; let best = [x, z]; if (!afloat) for (const [a, b] of [[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]]) if (Math.abs(c.terrain.groundAt(x + a, z + b) - c.terrain.groundAt(x, z)) < 0.7) { best = [x + a, z + b]; break; }
     c.boat.crew = false; bringBoat(x, z); if (afloat) board(); else c.player.respawn(best[0], best[1], c.world.start.heading);
   },
 });
 function coopMenu() {
-  const on = coop.on, art = !!window.claude; if (ctx) ctx.paused = !$('menu').hidden && playing && !on; $('coopOff').hidden = on || art; $('coopOn').hidden = !on; $('coopArt').hidden = !art; for (const id of ['seed', 'dice']) $(id).disabled = on; if (on) $('coopCode').textContent = coop.code.toUpperCase();
+  const on = coop.on, art = !!window.claude; if (coop.linked) version.hold(); news(); if (ctx) ctx.paused = !$('menu').hidden && playing && !on; $('coopOff').hidden = on || art; $('coopOn').hidden = !on; $('coopArt').hidden = !art; for (const id of ['seed', 'dice']) $(id).disabled = on; if (on) $('coopCode').textContent = coop.code.toUpperCase();
   $('coopLink').hidden = !/^https?:$/.test(location.protocol); $('coopMsg').textContent = on || coop.note ? coop.status : ''; if (on && !$('menu').hidden) $('go').textContent = playing ? 'Weiterspielen' : 'Losspielen'; $('go').disabled = on && coop.guest && !coop.ready && !visiting;
 }
+// Eine Zeile im Menü, nie im laufenden Spiel
+function news() {
+  const other = elsewhere, on = other || version.outdated && !coop.on; $('neu').hidden = !on; if (!on) return;
+  $('neu').firstElementChild.textContent = other ? 'Dieses Spiel läuft in einem anderen Fenster weiter. Dort ist der neuere Stand.' : 'Es gibt eine neue Version. Du kannst in Ruhe weiterspielen, dein Spielstand bleibt erhalten.'; $('neuGo').textContent = other ? 'Neueren Stand laden' : 'Neue Version laden';
+}
+$('neuGo').onclick = () => { if (playing) saveGame(); version.load(); };
+setInterval(() => version.check(news), 3e5);
 setInterval(() => { if (coop.on && !$('menu').hidden) coopMenu(); }, 1000);
 const myName = () => { store.name = $('coopName').value.trim(); persist(); return store.name; };
-const session = (k, v) => { try { return v === undefined ? sessionStorage.getItem(k) : sessionStorage.setItem(k, v); } catch { return null; } };
 $('coopHost').onclick = () => { const code = session('koop') || newCode(); session('koop', code); coop.open('host', code, myName()); }; // nach dem Neuladen gilt derselbe Code
 const joinGame = () => { const code = readCode($('coopIn').value); if (code.length < 5) { coop.note = 'Der Code hat fünf Zeichen.'; return coopMenu(); } coop.open('guest', code, myName()); };
 $('coopJoin').onclick = joinGame; $('coopIn').onkeydown = e => { if (e.key === 'Enter') joinGame(); };
 const copy = async (text, b) => { const old = b.dataset.t ||= b.textContent; try { await navigator.clipboard.writeText(text); b.textContent = 'Kopiert'; } catch { b.textContent = text; } setTimeout(() => { b.textContent = old; }, 2500); };
-$('coopCopy').onclick = e => copy(coop.code.toUpperCase(), e.target); $('coopLink').onclick = e => copy(linkFor(coop.code, location.href), e.target);
-$('coopLeave').onclick = async () => { if (playing) saveGame(); coop.leave(); if (visiting) { visiting = false; playing = false; $('seed').value = store.save?.seed || 'Nebelholm-12'; await start($('seed').value, store.save); } showMenu(true); };
+$('coopCopy').onclick = e => copy(coop.code.toUpperCase(), e.target); $('coopLink').onclick = e => copy(linkFor(coop.code, version.link(location.href)), e.target);
+$('coopLeave').onclick = async () => { if (playing) saveGame(); coop.leave(); version.release(); if (visiting) { visiting = false; playing = false; adopt(); $('seed').value = store.save?.seed || 'Nebelholm-12'; await start($('seed').value, store.save); } showMenu(true); };
 function mateList() { const el = $('mates'), L = coop.list; while (el.children.length > L.length) el.lastChild.remove(); L.forEach((m, i) => { let d = el.children[i]; if (!d) { d = document.createElement('div'); d.append(document.createElement('span'), document.createElement('i')); d.lastChild.append(document.createElement('b')); el.append(d); } const t = m.name + (m.away ? ' (gerade weg)' : m.dist > 15 ? ` ${Math.round(m.dist)} m` : ''); if (d.firstChild.textContent !== t) d.firstChild.textContent = t; d.firstChild.style.color = m.look.farbe; d.lastChild.firstChild.style.transform = `scaleX(${m.fig ? clamp(m.fig.hp / m.fig.maxHp, 0, 1) : 1})`; }); }
 const locked = () => document.pointerLockElement === canvas; let lockOk = true, lockAt = -1e9;
 function lock() { if (touch.on) return; lockAt = performance.now(); if (locked()) return; try { const r = canvas.requestPointerLock?.(); r?.catch?.(() => { lockOk = false; }); } catch { lockOk = false; } canvas.focus(); }
-function showMenu(on) { $('menu').hidden = !on; $('hud').hidden = on || !playing; if (on) { closeOverlays(); $('go').textContent = playing ? 'Weiterspielen' : store.save?.p && store.save.seed === $('seed').value ? 'Fortsetzen' : 'Losspielen'; if (document.pointerLockElement) document.exitPointerLock(); } if (ctx) ctx.paused = on && playing && !coop.on; input.down.clear(); coopMenu(); }
+function showMenu(on) { $('menu').hidden = !on; $('hud').hidden = on || !playing; if (on) { closeOverlays(); $('go').textContent = playing ? 'Weiterspielen' : store.save?.p && store.save.seed === $('seed').value ? 'Fortsetzen' : 'Losspielen'; if (document.pointerLockElement) document.exitPointerLock(); } if (ctx) ctx.paused = on && playing && !coop.on; input.down.clear(); coopMenu(); if (on) version.check(news); }
 const closeOverlays = () => { $('map').hidden = true; $('panel').hidden = true; $('yard').hidden = true; };
 const styles = new StyleYard({ ctx: () => ctx, box: $('yard'), el: $('yardStyle'), store, persist });
 let layer = 'karte', mapT = 0;
@@ -286,7 +302,7 @@ const reseed = async () => { const s = $('seed').value.trim() || ($('seed').valu
 let wantGo = false; $('go').onpointerdown = () => { wantGo = ctx && $('seed').value.trim() !== ctx.world.seed; };
 $('qual').onchange = async e => { const save = playing ? snapshot() : store.save; store.quality = e.target.value; persist(); await start(ctx.world.seed, save); showMenu(true); };
 $('sens').oninput = e => { store.look = +e.target.value; if (ctx) ctx.player.sensitivity = LOOK * store.look; persist(); }; $('vol').oninput = e => { audio.volume = store.vol = +e.target.value; persist(); };
-$('go').onclick = async () => { touch.full(); audio.unlock(); await $('seed').onchange(); if (!playing) { playing = true; ctx.player.yaw = ctx.player.mode === 'boot' ? ctx.player.yaw : ctx.player.heading; } showMenu(false); lock(); };
+$('go').onclick = async () => { touch.full(); audio.unlock(); await $('seed').onchange(); if (elsewhere) { elsewhere = false; known = { save: Date.now(), coop: Date.now() }; } if (!playing) { playing = true; ctx.player.yaw = ctx.player.mode === 'boot' ? ctx.player.yaw : ctx.player.heading; } showMenu(false); lock(); };
 
 addEventListener('keydown', e => {
   if (e.target.matches?.('input[id=seed]')) { if (e.key === 'Enter') { e.target.blur(); $('go').click(); } return; }
@@ -309,10 +325,10 @@ addEventListener('pagehide', () => playing && saveGame());
 
 // ---------- Start ----------
 const boot = async (d = {}) => {
-  store.quality ||= 'mittel'; store.look ||= 1; store.vol ??= 0.7; if (d.save?.v === 3) store.save = d.save;
+  store.quality ||= 'mittel'; store.look ||= 1; store.vol ??= 0.7; if (d.save?.v === SAVE) store.save = d.save;
   $('qual').value = store.quality; $('sens').value = store.look; $('vol').value = store.vol; audio.volume = store.vol;
-  $('coopName').value = store.name || ''; const invited = codeFromHash(location.hash); if (invited) $('coopIn').value = invited.toUpperCase();
-  $('seed').value = store.save?.seed || 'Nebelholm-12'; await start($('seed').value, store.save); showMenu(true); if (invited) { $('coop').open = true; $('coopIn').scrollIntoView?.({ block: 'center' }); } requestAnimationFrame(t => { last = t; frame(t); });
+  $('coopName').value = store.name || ''; const invited = codeFromHash(location.hash); if (await version.route(invited)) return; if (invited) $('coopIn').value = invited.toUpperCase();
+  $('seed').value = store.save?.seed || 'Nebelholm-12'; await start($('seed').value, store.save); showMenu(true); if (invited) { $('coop').open = true; $('coopIn').scrollIntoView?.({ block: 'center' }); if (version.arrived()) joinGame(); } requestAnimationFrame(t => { last = t; frame(t); });
 };
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ save: ctx && playing ? snapshot() : null }));
 window.__t = { styles, coop, saveGame, store, get visiting() { return visiting; }, get ctx() { return ctx; }, tick, input, get gear() { return gear; }, setGear, board, leaveBoat, start, yard, begin() { playing = true; showMenu(false); }, camera, renderer };
