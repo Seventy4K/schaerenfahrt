@@ -101,3 +101,8 @@ Kern: `new Wandelsturm(world)`: `at(t)`, `distance(x,z,t)` (zur Mittellinie, Wan
 Spiel: `ctx.wandel = new Wandel(ctx, gespeichert)` (nicht `ctx.storm`, das ist das Unwetter) ganz zuletzt in build(): `update(dt)` nach der Figur und vor `sky.update`, `dist`, `near` 0..1, `fast` (Zeitraffer), `save()`/`load({skip})`, `catchUp()` (Zeitsprung sofort umsetzen, sonst verteilt über einige Bilder), `sweeps` (Funktionen, die nach jedem Umbau swept(x,z) bekommen), `drawMap`. Verteilt `d` an `terrain.reshape`, `seaLife.reshape`, `enemies.reshape`, `explore.forget`.
 Kennungen im Ring: `o.id` und `spawn.i` ab 1.000.000, fest je Abschnitt; nie als Listenplatz benutzen. Start, Runen, Bauplätze, Flüsse und Haus liegen immer im Kern. Haken für andere: `ctx.wind.local`, `ctx.sky.stormBoost`, `ctx.god`, `ctx.abandon()` (Boot ohne Besatzung zurücklassen).
 Wer beim Aufbau Orte aus dem Seed bestimmt (Bauplätze, Wracks), darf nur den Kern abtasten, sonst hängt das Ergebnis vom Sturmstand ab.
+
+## Touch – game/touch.js, data/touch.json
+`touch.on`/`input.touch` wahr, sobald ein Finger den Bildschirm berührt; ein Mausklick schaltet zurück. Bei Touch fängt `lock()` keine Maus ein.
+`input.stick` = null oder {x, z (vorwärts +), m (Tempoanteil), q (Auslenkung 0..1)}, im Boot ist x das Ruder. Knöpfe schicken echte `keydown`/`keyup`-Ereignisse.
+Neue Taste im Spiel: eine Zeile in `BUTTONS` (Knopf rechts, mit Bedingung) oder `MORE` (Liste hinter „Mehr“). Neue Überlagerung wie `yard`: Kennung in `update()` bei `live` ergänzen. Tastenhinweise in Meldungen: Ersatztext in `WORDS`, Hilfe in `HELP`.

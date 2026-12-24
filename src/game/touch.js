@@ -1,0 +1,112 @@
+// Bedienung per Touch: linker Daumen Stick, rechter Daumen Blick und Knöpfe. Wird aktiv, sobald ein Finger den Bildschirm berührt,
+// und gibt bei einem Mausklick wieder an Maus und Tastatur ab. Knöpfe lösen dieselben Tasten aus wie die Tastatur, neue Aktionen brauchen also nur eine Zeile in BUTTONS oder MORE.
+import T from '../data/touch.json'; import W from '../data/weapons.json'; import combat from '../data/combat.json';
+const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), KINDS = Object.keys(W.kinds).filter(k => k !== 'schild');
+const key = (code, on) => document.body.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, bubbles: true }));
+const P = { // Zeichen, 24er Raster
+  schlag: 'M5 19l3-3M6.5 14.5l3 3M9 15L19 5M12 18L20 9V4h-5L6 12', schild: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z', rolle: 'M19 12a7 7 0 1 1-3-5.7M16 2v5h-5', schritt: 'M4 7l5 5-5 5M12 7l5 5-5 5', sprung: 'M12 20V5M6 11l6-6 6 6',
+  auf: 'M12 3v18M12 4c5 3 7 8 7 12h-7M4 9l3-4 3 4', ab: 'M12 3v18M12 4c5 3 7 8 7 12h-7M4 5l3 4 3-4', lehnen: 'M3 19h18M9 19L16 6M16 6a1.6 1.6 0 1 0 .1 0M12.5 12l5 2', schoepfen: 'M5 9h14l-2 10H7zM8 9a4 4 0 0 1 8 0', dicht: 'M4 12h6M7 9l3 3-3 3M20 12h-6M17 9l-3 3 3 3', fieren: 'M10 12H4M7 9l-3 3 3 3M14 12h6M17 9l3 3-3 3',
+  links: 'M5 12a7 7 0 1 0 3-5.7M8 2v5h5', rechts: 'M19 12a7 7 0 1 1-3-5.7M16 2v5h-5', weg: 'M6 6l12 12M18 6L6 18', beere: 'M12 9a5.5 5.5 0 1 0 .1 0M12 9c0-3 2-5 5-5', waffe: 'M4 8h13M14 5l3 3-3 3M20 16H7M10 13l-3 3 3 3', pause: 'M8 5v14M16 5v14', karte: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14', mehr: 'M5 12h.1M12 12h.1M19 12h.1'
+};
+const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+const canStep = !!combat.player?.dodge?.step;
+// Lage in Knopfgrößen von der rechten unteren Ecke: rechts, unten, Größe. code: Taste, mouse: Maustaste, wann: Bedingung aus dem Spielzustand
+const BUTTONS = [
+  { id: 'schlag', t: 'Schlag', at: [0, 0, 1.3], mouse: 'left', when: s => s.land }, { id: 'schild', t: 'Schild', at: [1.45, 0, 1], mouse: 'right', when: s => s.land },
+  { id: 'rolle', t: 'Rolle', at: [1.3, 1.1, 0.95], code: 'KeyC', when: s => s.land }, { id: 'schritt', t: 'Schritt', at: [2.55, 0.2, 0.85], code: () => 'KeyE', when: s => s.land && canStep },
+  { id: 'sprung', t: 'Sprung', at: [0.15, 1.45, 0.95], code: 'Space', when: s => s.land || s.swim }, { id: 'waffe', t: 'Waffe', at: [2.35, 1.2, 0.8], tap: 'weapon', when: s => s.land && s.weapons > 1 }, { id: 'beere', t: 'Essen', at: [1.25, 2.15, 0.8], code: 'KeyR', when: s => s.land && s.food > 0 },
+  { id: 'auf', t: 'Segel auf', at: [0, 1.15, 1.1], code: 'KeyW', when: s => s.sail }, { id: 'ab', t: 'Segel ab', at: [0, 0, 1.05], code: 'KeyS', when: s => s.sail },
+  { id: 'lehnen', t: 'Lehnen', at: [1.2, 0, 1], code: 'ShiftLeft', when: s => s.sail }, { id: 'schoepfen', t: 'Schöpfen', at: [1.2, 1.1, 1], code: 'KeyC', when: s => s.sail && s.water },
+  { id: 'dicht', t: 'Schot dicht', at: [2.35, 0, 0.9], code: 'KeyQ', when: s => s.sail && s.trim }, { id: 'fieren', t: 'Schot auf', at: [2.35, 1, 0.9], code: 'KeyE', when: s => s.sail && s.trim },
+  { id: 'links', t: 'Drehen', at: [1.3, 0, 1.1], code: 'KeyQ', when: s => s.placing }, { id: 'rechts', t: 'Drehen', at: [0, 0, 1.1], code: 'KeyE', when: s => s.placing }, { id: 'weg', t: 'Abbrechen', at: [0, 1.25, 1], code: 'KeyN', when: s => s.placing },
+];
+const MORE = [['KeyV', 'Fernrohr', s => !s.swim && !s.placing], ['KeyT', 'Schot von Hand / Auto', s => s.sail], ['KeyB', 'Lagerfeuer', s => s.land], ['KeyN', 'Haus', s => s.land], ['KeyH', 'Boot rufen', s => !s.boat], ['KeyJ', 'Werft', () => !!$('yard')], ['KeyP', 'Testpanel', () => true]];
+// Tastenhinweise in Meldungen, die es am Handy nicht gibt
+const WORDS = [['Mit R essen.', 'Zum Essen auf „Essen“ tippen.'], [' (Q/E drehen, N abbrechen)', ''], [' (Q)', ''], [' (E)', ''], [' (N)', ' („Mehr“)'], [' Shift: hinauslehnen.', ' „Lehnen“ hält das Boot aufrecht.'], ['Halte C zum Schöpfen.', 'Halte „Schöpfen“.'], ['Mit S rückwärts', 'Mit „Segel ab“ rückwärts'], ['Mit Esc ins Menü und Grafik', 'Im Menü die Grafik'], [' Tasten 1 bis 5.', ' Wechseln mit „Waffe“.'],
+  ['Handtrimm: Q holt die Schot dichter, E lässt sie aus. T schaltet Auto-Trimm ein.', 'Handtrimm: Schot mit „dicht“ und „auf“ stellen.'], ['Handtrimm: Q dichter, E auslassen.', 'Handtrimm: Schot mit „dicht“ und „auf“ stellen.'], ['und klick.', 'und tippe auf „Haus hier errichten“.'], ['W: mitpaddeln', '„Segel auf“: mitpaddeln'], ['F gedrückt halten, um das Boot aufzurichten', 'Hier halten zum Aufrichten']];
+const HELP = [['Linke Seite', 'Daumen auflegen und ziehen: laufen. Weit ziehen: sprinten. Im Boot: Ruder'], ['Rechte Seite', 'Ziehen: umsehen. Mit zwei Fingern: Abstand der Kamera, im Fernrohr Zoom'], ['Schlag, Schild', 'Schild kurz vor dem Treffer antippen = parieren, halten = blocken. Rot glühende Angriffe: ausweichen'], ['Rolle', 'Ausweichen in Laufrichtung, im Stand nach hinten'], ...(canStep ? [['Schritt', 'Schneller Ausweichschritt zur Seite, in die der Stick zeigt']] : []), ['Waffe', 'Wechselt zwischen gefundenen Waffen'], ['Segel auf, Segel ab', 'Im Boot: rudern, halbes Segel, volles Segel, mitpaddeln'], ['Lehnen, Schöpfen', 'Im Boot: gegen die Krängung lehnen, Wasser ausschöpfen (halten)'], ['Mehr', 'Fernrohr, Lagerfeuer (4 Holz), Haus (6 Holz), Boot rufen und Weiteres'], ['Pause', 'Menü öffnen']];
+
+export class Touch {
+  constructor({ input, ctx, playing, store }) {
+    Object.assign(this, { input, ctx, playing, store }); this.on = false; this.live = false; this.ptr = new Map(); this.held = new Map(); this.lookAt = -9; this.t = 0; this.pinch = 0; this.spy = false; this.sig = '';
+    const el = this.el = document.createElement('div'); el.id = 'tc'; el.hidden = true;
+    el.innerHTML = `<div id="tcStick"><i></i></div><div id="tcTop">${[['mehr', 'Mehr'], ['karte', 'Karte'], ['pause', 'Pause']].map(([n, t]) => `<button data-top="${n}" aria-label="${t}">${icon(n)}<span>${t}</span></button>`).join('')}</div><div id="tcMore" hidden>${MORE.map(([c, t]) => `<button data-more="${c}">${t}</button>`).join('')}</div><button id="tcUse" hidden></button>`
+      + BUTTONS.map(b => `<button class="tcB" data-b="${b.id}" style="--r:${b.at[0]};--b:${b.at[1]};--s:${b.at[2]}">${icon(b.id)}<span>${b.t}</span></button>`).join('');
+    $('hud').after(el); this.stickEl = $('tcStick'); this.knob = this.stickEl.firstChild; this.btn = BUTTONS.map(b => ({ ...b, el: el.querySelector(`[data-b="${b.id}"]`) }));
+    addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') this.enable(false); else this.enable(true); }, true);
+    el.addEventListener('pointerdown', e => this.down(e)); el.addEventListener('pointermove', e => this.move(e)); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(n, e => this.up(e));
+    el.addEventListener('click', e => this.tap(e)); addEventListener('blur', () => this.release());
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.live) key('Escape', true); });
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && this.live) key('Escape', true); }); // Zurück-Geste: Pause statt Spiel ohne Übersicht
+    if (matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches) queueMicrotask(() => this.enable(true)); // nach dem Aufbau des Menüs
+  }
+  enable(on) {
+    if (on === this.on) return; this.on = this.input.touch = on; document.body.classList.toggle('touch', on); if (!on) { this.release(); this.input.stick = null; this.el.hidden = true; this.live = false; }
+    const h = $('help'); this.keysHelp ??= h.innerHTML; h.innerHTML = on ? HELP.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('') : this.keysHelp;
+    const l = document.querySelector('label[for=sens]'); if (l) l.textContent = on ? 'Blicktempo' : 'Maustempo'; for (const e of document.querySelectorAll('[data-l=x],#px,#yardX')) e.textContent = (e.dataset.t ??= e.textContent).replace(on ? / \([A-Z]\)$/ : /^$/, ''); dispatchEvent(new Event('resize'));
+  }
+  full() { // Vollbild im Querformat, wo der Browser es zulässt
+    if (!this.on || document.fullscreenElement) return; try { document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })?.then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } catch {}
+  }
+  say(s) { if (this.on) for (const [a, b] of WORDS) s = s.replace(a, b); return s; }
+
+  // ---- Finger
+  down(e) {
+    const b = e.target.closest('button'); e.preventDefault(); if (!b) $('tcMore').hidden = true;
+    if (b && !b.dataset.b && b.id !== 'tcUse') return; const def = b && this.btn.find(x => x.el === b); if (def?.tap) return;
+    this.el.setPointerCapture(e.pointerId); const p = { x: e.clientX, y: e.clientY, kind: 'look' };
+    if (b) { p.btn = b; this.press(b, def); if (def && !def.mouse) p.kind = 'btn'; if (b.id === 'tcUse') p.kind = 'btn'; }
+    else if (e.clientX < innerWidth * 0.45 && ![...this.ptr.values()].some(q => q.kind === 'stick')) { p.kind = 'stick'; const r = this.radius, m = r * 0.8; p.ox = Math.max(m, p.x); p.oy = Math.min(innerHeight - m, p.y); this.stickEl.style.cssText = `left:${p.ox}px;top:${p.oy}px`; this.stickEl.classList.add('an'); }
+    this.ptr.set(e.pointerId, p); if (p.kind === 'stick') this.steer(p); this.pinch = 0;
+  }
+  move(e) {
+    const p = this.ptr.get(e.pointerId); if (!p) return; const dx = e.clientX - p.x, dy = e.clientY - p.y, L = [...this.ptr.values()].filter(q => q.kind === 'look' && !q.btn), gap = () => Math.hypot(L[0].x - L[1].x, L[0].y - L[1].y), two = p.kind === 'look' && !p.btn && L.length > 1, g0 = two ? gap() : 0;
+    p.x = e.clientX; p.y = e.clientY; if (p.kind === 'stick') return this.steer(p); if (p.kind !== 'look') return;
+    if (two) { this.pinch += g0 - gap(); if (Math.abs(this.pinch) > 22) { this.input.wheel = Math.sign(this.pinch); this.pinch = 0; } return; }
+    this.input.mdx += dx * T.look; this.input.mdy += dy * T.lookUp; if (Math.abs(dx) + Math.abs(dy) > 0.5) this.lookAt = this.t;
+  }
+  up(e) { const p = this.ptr.get(e.pointerId); if (!p) return; this.ptr.delete(e.pointerId); if (p.btn) this.lift(p.btn); if (p.kind === 'stick') this.center(); }
+  get radius() { return clamp(Math.min(innerWidth, innerHeight) * 0.14, 46, 70); }
+  steer(p) {
+    const R = this.radius, dx = p.x - p.ox, dy = p.y - p.oy, l = Math.hypot(dx, dy) || 1, k = Math.min(1, R / l), q = l / R, sprint = q > T.sprint;
+    this.knob.style.transform = `translate(${dx * k}px,${dy * k}px)`; this.stickEl.classList.toggle('lauf', sprint && !this.state?.boat);
+    this.input.stick = q < T.deadzone ? null : { x: dx / l, z: -dy / l, m: q > T.full ? 1 : T.slow, q: Math.min(1, q) }; this.sprint = sprint;
+  }
+  center() { this.input.stick = null; this.sprint = false; this.knob.style.transform = ''; this.stickEl.className = ''; this.stickEl.style.cssText = ''; }
+  press(el, def) {
+    el.classList.add('an'); const I = this.input; if (def?.mouse) { I.buttons[def.mouse] = I.clicked[def.mouse] = true; this.held.set(el, () => { I.buttons[def.mouse] = false; }); return; }
+    const code = !def ? (this.spy ? 'KeyV' : 'KeyF') : def.id === 'schritt' ? (I.stick?.x < -0.1 ? 'KeyQ' : 'KeyE') : def.code; if (!def && this.spy) { this.spy = false; key('KeyV', false); return; }
+    key(code, true); this.held.set(el, () => key(code, false));
+  }
+  lift(el) { el.classList.remove('an'); this.held.get(el)?.(); this.held.delete(el); }
+  release() { for (const el of [...this.held.keys()]) this.lift(el); this.ptr.clear(); this.center(); if (this.sprintKey) this.run(false); if (this.spy) { this.spy = false; key('KeyV', false); } $('tcMore').hidden = true; }
+  run(on) { if (on === !!this.sprintKey) return; this.sprintKey = on; key('ShiftRight', on); }
+  tap(e) {
+    const b = e.target.closest('button'); if (!b) return; const more = $('tcMore'), top = b.dataset.top, m = b.dataset.more;
+    if (top === 'mehr') more.hidden = !more.hidden; else if (top) { more.hidden = true; key(top === 'pause' ? 'Escape' : 'KeyM', true); }
+    else if (m) { more.hidden = true; if (m === 'KeyV') { this.spy = true; key(m, true); } else { key(m, true); key(m, false); } }
+    else if (b.dataset.b === 'waffe') { const g = this.ctx().loot.gear, own = KINDS.filter(k => g.owned[k]), i = own.indexOf(this.ctx().loot.stats.kind), n = own[(i + 1) % own.length]; if (n) { const c = 'Digit' + (KINDS.indexOf(n) + 1); key(c, true); key(c, false); } }
+  }
+
+  // ---- je Bild, vor der Spiellogik
+  update(dt) {
+    if (!this.on) return; const c = this.ctx(), live = !!c && this.playing() && ['menu', 'map', 'panel', 'yard'].every(id => !$(id) || $(id).hidden);
+    if (live !== this.live) { this.live = live; this.el.hidden = !live; this.release(); this.sig = ''; } if (!live) return;
+    this.t += dt; const p = c.player, b = c.boat, boat = p.mode === 'boot', up = p.mode === 'land', placing = !!c.home?.placing;
+    if (this.spy && (p.mode === 'tot' || p.mode === 'schwimmen')) { this.spy = false; key('KeyV', false); }
+    const s = this.state = { boat, swim: p.mode === 'schwimmen', land: up && !placing && !this.spy, placing: up && placing, sail: boat && !b.capsized && !this.spy, water: b.water > 5, trim: !b.autoTrim, food: p.food, weapons: KINDS.filter(k => c.loot?.gear.owned[k]).length };
+    const vis = this.btn.map(x => !!x.when(s)), more = MORE.map(m => !!m[2](s)), use = this.spy ? 'Fernrohr weglegen' : $('prompt').hidden ? '' : this.say($('prompt').dataset.t || ''), sig = vis.concat(more).map(Number).join('') + use + s.food;
+    if (sig !== this.sig) {
+      this.sig = sig; this.btn.forEach((x, i) => { if (!vis[i] && this.held.has(x.el)) this.lift(x.el); x.el.hidden = !vis[i]; if (x.id === 'beere') x.el.lastChild.textContent = `Essen ${s.food}`; }); MORE.forEach((m, i) => { this.el.querySelector(`[data-more="${m[0]}"]`).hidden = !more[i]; });
+      const u = $('tcUse'); u.hidden = !use; u.textContent = use; if (!use && this.held.has(u)) this.lift(u);
+    }
+    this.run(!!this.sprint && !boat && !placing); this.follow(c, p, dt);
+  }
+  follow(c, p, dt) { // Kamera hilft mit, solange der rechte Daumen nicht selbst schaut
+    if (p.mode !== 'land' || this.spy || c.home?.placing) return; const guard = this.input.buttons.right, st = this.input.stick; if (!guard && this.t - this.lookAt < T.wait) return;
+    let foe = null, d = guard ? T.foe.guardRange : T.foe.range; for (const e of c.enemies?.list || []) { if (e.dead || e.state === 'wandern') continue; const q = e.pos.distanceTo(p.pos); if (q < d) { d = q; foe = e; } }
+    if (foe && !this.sprint && !(st && st.z < -0.5 && !guard)) { const a = wrap(Math.atan2(-(foe.pos.x - p.pos.x), -(foe.pos.z - p.pos.z)) - p.yaw); p.yaw = wrap(p.yaw + a * (1 - Math.exp(-(guard ? T.foe.guardRate : T.foe.rate) * dt))); }
+    else if (st && !guard && st.z > -0.6) p.yaw = wrap(p.yaw - st.x * st.q * T.follow * dt);
+  }
+  late() { if (!this.live || !this.state?.boat) return; const e = $('sailTxt'), h = e.innerHTML, n = this.say(h); if (n !== h) e.innerHTML = n; } // Tastenhinweise in der Bootsanzeige
+}
