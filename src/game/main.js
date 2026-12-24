@@ -1,5 +1,6 @@
 // Zusammenbau: Zustand, Eingaben, Ablauf pro Bild, Menü und Testpanel.
 import * as THREE from 'three';
+import { Touch } from './touch.js';
 import { generateWorld } from '../core/worldgen.js'; import { Ocean } from '../core/ocean.js'; import { Wind } from '../core/wind.js'; import { Boat } from '../core/boat.js';
 import { Terrain, drawMap } from './terrain.js'; import { Water } from './water.js'; import { BoatView } from './boatView.js'; import { Sky } from './sky.js';
 import { Player } from './player.js'; import { Enemies } from './enemies.js'; import './foes.js'; import { Fx } from './fx.js'; import { Audio } from './audio.js';
@@ -24,8 +25,9 @@ const input = { down: new Set(), pressed: new Set(), mdx: 0, mdy: 0, wheel: 0, b
 const audio = new Audio({}); for (const k of ['save', 'coop']) { const s = store[k]; if (s && s.v !== 3) store[k] = { seed: s.seed, gear: s.gear }; } // Gelände älterer Versionen passt nicht mehr, die Ausrüstung bleibt
 let ctx = null, playing = false, god = false, showAll = false, gear = 0, fires = [], saveAt = 5, deadT = 0, edgeT = 0, hudT = 0, menuT = 0, holdF = false, last = 0;
 
-function toast(text, s = 4) { const p = document.createElement('p'); p.textContent = text; $('toasts').append(p); while ($('toasts').children.length > 3) $('toasts').firstChild.remove(); setTimeout(() => p.style.opacity = 0, s * 1000); setTimeout(() => p.remove(), s * 1000 + 600); }
-function resize() { const w = innerWidth, h = innerHeight, q = store.quality; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q === 'niedrig' ? 0.75 : q === 'hoch' ? 2 : 1.25)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+const touch = new Touch({ input, ctx: () => ctx, playing: () => playing, store });
+function toast(text, s = 4) { const p = document.createElement('p'); p.textContent = touch.say(text); $('toasts').append(p); while ($('toasts').children.length > 3) $('toasts').firstChild.remove(); setTimeout(() => p.style.opacity = 0, s * 1000); setTimeout(() => p.remove(), s * 1000 + 600); }
+function resize() { const w = innerWidth, h = innerHeight, q = store.quality; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q === 'niedrig' ? (touch.on ? 1 : 0.75) : q === 'hoch' ? 2 : 1.25)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 
 function build(seed, save) {
   if (ctx) { ctx.wandel.dispose(); ctx.sky.haze.dispose(); ctx.terrain.dispose(); ctx.scene.traverse(o => { o.geometry?.dispose?.(); for (const m of [].concat(o.material || [])) m.dispose?.(); }); }
@@ -95,6 +97,7 @@ function bringBoat(px, pz) {
 function sailing(dt) {
   const b = ctx.boat, k = input.down, on = c => input.pressed.has(c);
   b.steer = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
+  if (input.stick) b.steer = input.stick.x * input.stick.q;
   const lean = k.has('ShiftLeft') || k.has('ShiftRight'); b.bail = k.has('KeyC') && !b.capsized; b.hike += ((lean && !b.bail && !hikeRest && !b.capsized && ctx.player.stamina > 0 ? 1 : 0) - b.hike) * Math.min(1, dt * 6); if (b.hike < 0.02) b.hike = 0;
   if (b.capsized) { if (gear) setGear(0); b.righting = k.has('KeyF') || b.righting >= b.d.capsize.rightingTime ? b.righting + dt : 0; holdF = true; return; }
   if (on('KeyW') || on('ArrowUp')) setGear(gear + 1); if (on('KeyS') || on('ArrowDown')) setGear(gear - 1);
@@ -202,7 +205,8 @@ function frame(now) {
   tick(real);
 }
 function tick(real) {
-  if (!ctx.paused) { step(real); if (playing) hud(real); } else audio.update(real);
+  touch.update(real);
+  if (!ctx.paused) { step(real); if (playing) hud(real); touch.late(); } else audio.update(real);
   if (!$('map').hidden) mapDraw(); clearFrame(); renderer.info.reset(); ctx.sky.haze.prerender(); renderer.render(ctx.scene, camera); ctx.tris = renderer.info.render.triangles; ctx.calls = renderer.info.render.calls;
 }
 
@@ -231,7 +235,7 @@ $('coopCopy').onclick = e => copy(coop.code.toUpperCase(), e.target); $('coopLin
 $('coopLeave').onclick = async () => { if (playing) saveGame(); coop.leave(); if (visiting) { visiting = false; playing = false; $('seed').value = store.save?.seed || 'Nebelholm-12'; await start($('seed').value, store.save); } showMenu(true); };
 function mateList() { const el = $('mates'), L = coop.list; while (el.children.length > L.length) el.lastChild.remove(); L.forEach((m, i) => { let d = el.children[i]; if (!d) { d = document.createElement('div'); d.append(document.createElement('span'), document.createElement('i')); d.lastChild.append(document.createElement('b')); el.append(d); } const t = m.name + (m.away ? ' (gerade weg)' : m.dist > 15 ? ` ${Math.round(m.dist)} m` : ''); if (d.firstChild.textContent !== t) d.firstChild.textContent = t; d.firstChild.style.color = m.look.farbe; d.lastChild.firstChild.style.transform = `scaleX(${m.fig ? clamp(m.fig.hp / m.fig.maxHp, 0, 1) : 1})`; }); }
 const locked = () => document.pointerLockElement === canvas; let lockOk = true, lockAt = -1e9;
-function lock() { lockAt = performance.now(); if (locked()) return; try { const r = canvas.requestPointerLock?.(); r?.catch?.(() => { lockOk = false; }); } catch { lockOk = false; } canvas.focus(); }
+function lock() { if (touch.on) return; lockAt = performance.now(); if (locked()) return; try { const r = canvas.requestPointerLock?.(); r?.catch?.(() => { lockOk = false; }); } catch { lockOk = false; } canvas.focus(); }
 function showMenu(on) { $('menu').hidden = !on; $('hud').hidden = on || !playing; if (on) { closeOverlays(); $('go').textContent = playing ? 'Weiterspielen' : store.save?.p && store.save.seed === $('seed').value ? 'Fortsetzen' : 'Losspielen'; if (document.pointerLockElement) document.exitPointerLock(); } if (ctx) ctx.paused = on && playing && !coop.on; input.down.clear(); coopMenu(); }
 const closeOverlays = () => { $('map').hidden = true; $('panel').hidden = true; $('yard').hidden = true; };
 const styles = new StyleYard({ ctx: () => ctx, box: $('yard'), el: $('yardStyle'), store, persist });
@@ -274,7 +278,7 @@ const reseed = async () => { const s = $('seed').value.trim() || ($('seed').valu
 let wantGo = false; $('go').onpointerdown = () => { wantGo = ctx && $('seed').value.trim() !== ctx.world.seed; };
 $('qual').onchange = async e => { const save = playing ? snapshot() : store.save; store.quality = e.target.value; persist(); await start(ctx.world.seed, save); showMenu(true); };
 $('sens').oninput = e => { store.look = +e.target.value; if (ctx) ctx.player.sensitivity = LOOK * store.look; persist(); }; $('vol').oninput = e => { audio.volume = store.vol = +e.target.value; persist(); };
-$('go').onclick = async () => { audio.unlock(); await $('seed').onchange(); if (!playing) { playing = true; ctx.player.yaw = ctx.player.mode === 'boot' ? ctx.player.yaw : ctx.player.heading; } showMenu(false); lock(); };
+$('go').onclick = async () => { touch.full(); audio.unlock(); await $('seed').onchange(); if (!playing) { playing = true; ctx.player.yaw = ctx.player.mode === 'boot' ? ctx.player.yaw : ctx.player.heading; } showMenu(false); lock(); };
 
 addEventListener('keydown', e => {
   if (e.target.matches?.('input[id=seed]')) { if (e.key === 'Enter') { e.target.blur(); $('go').click(); } return; }
@@ -298,7 +302,7 @@ addEventListener('pagehide', () => playing && saveGame());
 // ---------- Start ----------
 const boot = async (d = {}) => {
   store.quality ||= 'mittel'; store.look ||= 1; store.vol ??= 0.7; if (d.save?.v === 3) store.save = d.save;
-  $('qual').value = store.quality; $('sens').value = store.look; $('vol').value = store.vol; audio.volume = store.vol; $('touch').hidden = matchMedia('(any-pointer:fine)').matches;
+  $('qual').value = store.quality; $('sens').value = store.look; $('vol').value = store.vol; audio.volume = store.vol;
   $('coopName').value = store.name || ''; const invited = codeFromHash(location.hash); if (invited) $('coopIn').value = invited.toUpperCase();
   $('seed').value = store.save?.seed || 'Nebelholm-12'; await start($('seed').value, store.save); showMenu(true); if (invited) { $('coop').open = true; $('coopIn').scrollIntoView?.({ block: 'center' }); } requestAnimationFrame(t => { last = t; frame(t); });
 };

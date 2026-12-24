@@ -236,6 +236,7 @@ export class Player {
     const c = this.ctx, P = this.pos, v = this.vel, t = this.t, G = this.def.guard, down = k => !!I?.down?.has(k), hit = k => !!I?.pressed?.has(k);
     // Eingaben
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw); let ix = (down('KeyD') ? 1 : 0) - (down('KeyA') ? 1 : 0), iz = (down('KeyW') ? 1 : 0) - (down('KeyS') ? 1 : 0); const il = Math.hypot(ix, iz) || 1; ix /= il; iz /= il;
+    if (I?.stick) { ix = I.stick.x; iz = I.stick.z; } // Touch: jede Richtung statt acht
     let wx = fx * iz - fz * ix, wz = fz * iz + fx * ix; const wish = Math.hypot(wx, wz) > 0.1, broken = this.def.broken(t), hurt = t - this.hurtT < C.hurtTime, swim = this.mode === 'schwimmen';
     if (this.climb) { const k = this.climb; k.t += dt / 0.5; const u = Math.min(1, k.t), e = smooth(0, 1, u); P.set(lerp(k.a.x, k.b.x, e * e), lerp(k.a.y, k.b.y, 1 - (1 - e) ** 2), lerp(k.a.z, k.b.z, e * e)); v.set(0, 0, 0); this.speed = 0; if (u >= 1) { this.climb = null; this.mode = 'land'; this.gear(true); this.grounded = true; } return; }
     const canAct = !broken && !hurt && !swim && t - this.eatT > 0.6;
@@ -264,6 +265,7 @@ export class Player {
     if (sprint) { sp = C.sprint; this.stamina = Math.max(0, this.stamina - C.sprintCost * dt); this.regenAt = t + 0.35; if (this.stamina <= 0) this.exhausted = true; }
     if (blocking) sp *= C.blockSpeed; if (this.atk) sp *= C.attackSpeed; const wade = clamp((depth - P.y - 0.35) / 0.9, 0, 1); if (!swim) sp *= 1 - 0.5 * wade;
     if (swim) { sp = C.swim * (this.stamina > 0 ? 1 : 0.5); this.stamina = Math.max(0, this.stamina - C.swimCost * (moving ? 1 : 0.4) * dt); this.regenAt = t + C.regenDelay; if (this.stamina <= 0) { this.drown = (this.drown || 0) + dt; if (this.drown > 1) { this.drown = 0; this.damage(C.drownDamage, { silent: false }); if (this.mode === 'tot') return; } } }
+    if (I?.stick) sp *= I.stick.m;
     if (t > this.regenAt) this.stamina = Math.min(this.maxStamina, this.stamina + C.staminaRegen * (blocking ? 0.45 : 1) * dt);
     // Hang
     const w = c.world, nrm = !swim && this.grounded && w?.normalAt && this._ground(P.x, P.z) - w.heightAt(P.x, P.z) < 0.05 ? w.normalAt(P.x, P.z) : null; let slide = false, tx = moving ? wx * sp : 0, tz = moving ? wz * sp : 0;
@@ -305,7 +307,7 @@ export class Player {
     else if (depth - P.y > 0.1 && this.speed > 1 && Math.random() < dt * 8) c.fx?.splash(_a.set(P.x + v.x * 0.06, depth, P.z + v.z * 0.06), 3, 0.55);
   }
   _aim() { // sanfte Zielhilfe: nächster Gegner im 40°-Kegel der Kamera
-    let best = null, bd = 3.6; for (const e of this.ctx.enemies?.list || []) { if (e.dead) continue; const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z, d = Math.hypot(dx, dz), a = Math.atan2(-dx, -dz); if (d < bd && Math.abs(wrapAngle(a - this.yaw)) < 0.7) { bd = d; best = a; } } return best ?? this.yaw;
+    const hand = this.ctx.input?.touch, from = hand ? this.heading : this.yaw, cone = !hand ? 0.7 : this.ctx.input.stick ? 1.3 : 3.2; let best = null, bd = 3.6; for (const e of this.ctx.enemies?.list || []) { if (e.dead) continue; const dx = e.pos.x - this.pos.x, dz = e.pos.z - this.pos.z, d = Math.hypot(dx, dz), a = Math.atan2(-dx, -dz); if (d < bd && Math.abs(wrapAngle(a - from)) < cone) { bd = d; best = a; } } return best ?? from;
   }
   _endAttack() { if (this.atk) { this.comboT = this.t; this.atk = null; } }
   _attack(dt) {

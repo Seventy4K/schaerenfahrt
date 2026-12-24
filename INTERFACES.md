@@ -137,3 +137,9 @@ BoatView: `ship, shape, mounts {bug, heck, goetze, laterne, masttop}, stemHead, 
 `ctx.styleShip(view)` ruft BoatView am Ende des Konstruktors auf (eigene Boote und Mitspieler). Gelesen werden `view.mounts`, `shape`, `stemHead`, `sternHead`, `sailMat`, `sailSize`, `pennant`, `oars`, `geometry.userData.tag` (1 Planken, 2 Zierplanke, 3/4 Tuch A/B).
 Neues Teil: Funktion in shipParts.js (Fuß im Ursprung, -z vorn, 0,9 m hoch) und Zeile in shipstyle.json. Neues Zeichen: `EMBLEMS` in shipSail.js. Keine Sonnenräder, Einzelrunen, Triskelen, Valknuts oder dunkle Zeichen auf heller Scheibe (Verwechslung mit rechtsextremen Symbolen).
 Gespeichert je Schiffstyp in `store.schiffe[id]` (gilt für alle Welten). Koop: Feld `o` in der Nachricht `s`, bei Änderung sofort, sonst jede Sekunde. `view.showSail` zeigt das Segel gesetzt, solange das Fenster offen ist.
+
+
+## Touch – game/touch.js, data/touch.json
+`touch.on`/`input.touch` wahr, sobald ein Finger den Bildschirm berührt; ein Mausklick schaltet zurück. Bei Touch fängt `lock()` keine Maus ein.
+`input.stick` = null oder {x, z (vorwärts +), m (Tempoanteil), q (Auslenkung 0..1)}, im Boot ist x das Ruder. Knöpfe schicken echte `keydown`/`keyup`-Ereignisse.
+Neue Taste im Spiel: eine Zeile in `BUTTONS` (Knopf rechts, mit Bedingung) oder `MORE` (Liste hinter „Mehr“). Neue Überlagerung wie `yard`: Kennung in `update()` bei `live` ergänzen. Tastenhinweise in Meldungen: Ersatztext in `WORDS`, Hilfe in `HELP`.
