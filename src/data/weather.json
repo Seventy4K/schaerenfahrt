@@ -8,6 +8,8 @@
   ],
   "vary": 0.2,
   "slot": 130, "blend": 45,
+  "_klar": "klar ersetzt so viele heitere und Brise-Abschnitte, dass es 10 % der Zeit gilt",
+  "clearShare": 0.26,
   "maxCalm": 3, "maxQuiet": 5,
   "opening": ["brise", "heiter"],
   "next": {
@@ -20,6 +22,7 @@
   "presets": {
     "flaute":   { "label": "Ruhig",    "speed": 3.5, "gust": 0.15, "squall": 0,   "rain": 0,    "dark": 0,    "thunder": 0 },
     "heiter":   { "label": "Heiter",   "speed": 6,   "gust": 0.22, "squall": 0,   "rain": 0,    "dark": 0,    "thunder": 0 },
+    "klar":     { "label": "Klar",     "speed": 7,   "gust": 0.2,  "squall": 0,   "rain": 0,    "dark": 0,    "thunder": 0, "clear": 1 },
     "brise":    { "label": "Brise",    "speed": 7.5, "gust": 0.3,  "squall": 0,   "rain": 0,    "dark": 0.05, "thunder": 0 },
     "regen":    { "label": "Regen",    "speed": 9.5, "gust": 0.35, "squall": 0.2, "rain": 0.45, "dark": 0.5,  "thunder": 0 },
     "sturm":    { "label": "Sturm",    "speed": 14,  "gust": 0.4,  "squall": 0.6, "rain": 0.75, "dark": 0.85, "thunder": 0.12 },

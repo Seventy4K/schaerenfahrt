@@ -69,7 +69,7 @@ export class Wandel {
   }
   look(dt, t) {
     const c = this.ctx, a = this.pos, u = this.u; for (const m of [this.wall, this.twin, this.bits]) { m.position.set(a.x, 0, a.z); m.rotation.y = -a.angle; m.updateMatrixWorld(); } u.uT.value = t % 7200; u.uPx.value = c.renderer.domElement.height / Math.tan(c.camera.fov * Math.PI / 360) * 0.5;
-    this.bits.visible = this.dist < 460; // Blitze: aus der Zeit, damit alle dasselbe sehen
+    this.bits.visible = this.dist < (this.ctx.wind.clear > 0.1 ? 950 : 460); // Blitze: aus der Zeit, damit alle dasselbe sehen
     const T = t / 3.1, i = Math.floor(T), f = T - i, on = hash2(91, i, 1) < 0.55, at = hash2(91, i, 2) * 0.6, x = f - at; u.uFlashS.value = hash2(91, i, 3); u.uFlash.value = on && x > 0 && x < 0.2 ? (1 - x / 0.2) * (0.55 + 0.45 * Math.sign(Math.sin(x * 130))) : 0;
     if (on && x > 0 && this.bolt !== i) { this.bolt = i; const q = clamp(1 - this.dist / 1300, 0, 1); if (q > 0) this.thunder = { at: Math.min(3.5, this.dist / 340), v: q * q }; } if (this.thunder && (this.thunder.at -= dt) < 0) { this.clap(this.thunder.v); this.thunder = null; }
   }

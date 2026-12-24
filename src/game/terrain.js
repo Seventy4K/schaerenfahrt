@@ -475,7 +475,7 @@ ${sway ? `{ float sw=${sway.toFixed(3)}*position.y*position.y*.012, ph=ip.x*.13+
     if (ctx.wind) { const s = clamp(ctx.wind.speed / 10, 0.12, 1.7); U.uWind.value.set(Math.cos(ctx.wind.dir) * s, Math.sin(ctx.wind.dir) * s); }
     if (this.dirtyNear || this.nx === undefined || Math.hypot(f.x - this.nx, f.z - this.nz) > 9) this.refreshNear(f.x, f.z);
     for (const t of this.tufts) t.update(f.x, f.z);
-    const far = this.q.far; for (const c of this.chunks) if (c.plants.length) { const v = Math.hypot(c.x - f.x, c.z - f.z) - c.r < far; for (const m of c.plants) m.visible = v; }
+    const far = Math.max(this.q.far, (ctx.scene.fog?.far || 0) * (ctx.wind?.clear || 0)); for (const c of this.chunks) if (c.plants.length) { const v = Math.hypot(c.x - f.x, c.z - f.z) - c.r < far; for (const m of c.plants) m.visible = v; }
     for (let i = this.shaking.length - 1; i >= 0; i--) { // Schlag lässt den Baum zittern
       const s = this.shaking[i], o = s.o; s.t += dt; const m = this.models[o.type][o.v].mesh; if (o.gone || s.t > 0.45 || !(o.ni < m.count)) { this.shaking.splice(i, 1); if (!o.gone) this.dirtyNear = true; continue; }
       const k = o.ni * 16, A = m.instanceMatrix.array, w = Math.sin(s.t * 38) * 0.03 * (1 - s.t / 0.45); if (Math.abs(A[k + 12] - o.x) > 0.01 || Math.abs(A[k + 14] - o.z) > 0.01) continue; A[k + 4] = s.dx * w; A[k + 6] = s.dz * w; m.instanceMatrix.needsUpdate = true;

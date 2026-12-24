@@ -1,7 +1,7 @@
 import { polarTest, waterLoss } from '../core/boat.js';
 const D = Math.PI / 180, $ = id => document.getElementById(id);
 const STAGE = { '-1': 'Rückwärts rudern', 0: 'Treiben', 1: 'Rudern', 2: 'Halbes Segel', 3: 'Volles Segel' };
-const LAGE = { flaute: 'Ruhig', heiter: 'Heiter', brise: 'Brise', regen: 'Regen', sturm: 'Sturm', unwetter: 'Unwetter' };
+const LAGE = { flaute: 'Ruhig', heiter: 'Heiter', klar: 'Klar', brise: 'Brise', regen: 'Regen', sturm: 'Sturm', unwetter: 'Unwetter' };
 let shown = 0;
 export const kn = v => (v * 1.944).toFixed(1).replace('.', ',');
 export const windName = dir => ['West', 'Nordwest', 'Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest'][((Math.round(dir / (Math.PI / 4)) % 8) + 8) % 8]; // weht nach dir, kommt aus der Gegenrichtung

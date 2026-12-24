@@ -20,7 +20,7 @@ const F = ['speed', 'dir', 'sea', 'seaDir', 'gx', 'gz', 'rain', 'dark', 'thunder
 { // Wechsel über viele Welten
   const n = {}; let first = [], tot = 0, leap = 0; for (let s = 0; s < 60; s++) { const w = new Weather('welt' + s); let f = 0; for (let t = 0; t < 7200; t += 10) { const k = w.at(t).kind; n[k] = (n[k] || 0) + 1; tot++; if (!f && (k === 'sturm' || k === 'unwetter')) f = t; } first.push(f); }
   const wd = new Wind(deep, 0.3, 'y'); let l = null; for (let t = 0; t < 7200; t += 0.5) { wd.update(t, 0.5); if (l != null) leap = Math.max(leap, Math.abs(wd.speed - l)); l = wd.speed; }
-  first.sort((a, b) => a - b); const share = k => n[k] / tot; ok(share('unwetter') > 0.05 && share('unwetter') < 0.2 && share('heiter') + share('brise') > 0.35, 'Verteilung', Object.entries(n).map(([k, v]) => `${k} ${(v / tot * 100).toFixed(0)} %`).join(', '));
+  first.sort((a, b) => a - b); const share = k => n[k] / tot; ok(share('unwetter') > 0.05 && share('unwetter') < 0.2 && share('heiter') + share('brise') + share('klar') > 0.35 && Math.abs(share('klar') - 0.1) < 0.02, 'Verteilung', Object.entries(n).map(([k, v]) => `${k} ${(v / tot * 100).toFixed(0)} %`).join(', '));
   ok(first[30] < 1500 && first[0] > 200, 'Erster Sturm', `frühestens ${(first[0] / 60).toFixed(0)} min, meist nach ${(first[30] / 60).toFixed(0)} min`); ok(leap < 0.5, 'Wind ändert sich stetig', leap.toFixed(2) + ' m/s je halbe Sekunde');
 }
 // Fahrten im Seegang: Kurs relativ zum wahren Wind (0 = gegen den Wind)

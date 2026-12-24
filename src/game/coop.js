@@ -9,7 +9,7 @@ import { FIELDS, packStyle, styleKey, unpackStyle } from '../core/shipstyle.js';
 import { shipOf } from '../core/ships.js';
 import { Player } from './player.js'; import { BoatView } from './boatView.js';
 /* global __BUILD__ */
-const MODES = ['land', 'schwimmen', 'boot', 'tot', 'gast'], STATES = ['wandern', 'heimkehr', 'bemerkt', 'taumeln', 'verfolgen', 'umkreisen', 'anlauf', 'angriff', 'tot'], TYPES = ['wurzling', 'dornspucker', 'klippenkrabbe', 'fahlwolf', 'felsling', 'urwurz', 'ankertoter'], WEATHER = ['auto', 'flaute', 'brise', 'regen', 'sturm', 'unwetter'];
+const MODES = ['land', 'schwimmen', 'boot', 'tot', 'gast'], STATES = ['wandern', 'heimkehr', 'bemerkt', 'taumeln', 'verfolgen', 'umkreisen', 'anlauf', 'angriff', 'tot'], TYPES = ['wurzling', 'dornspucker', 'klippenkrabbe', 'fahlwolf', 'felsling', 'urwurz', 'ankertoter'], WEATHER = ['auto', 'flaute', 'brise', 'regen', 'sturm', 'unwetter', 'klar'];
 const MINE = 32, /* ab 26: Platz an Bord, siehe aboard.js row() */ BOAT = 26, /* zuletzt: Schiffstyp */ FOE = 16, WORLD = 11, now = () => performance.now(), ago = (t, x) => round(Math.min(99, t - x));
 
 const byId = (list, id, key) => { const a = list[id]; return a && a[key] === id ? a : list.find(o => o[key] === id); }; // Kennung ist meist der Listenplatz, im Außenring nicht

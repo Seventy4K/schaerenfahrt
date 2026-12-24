@@ -122,7 +122,7 @@ void main(){ vec3 d=normalize(vD); vec3 c=skyBase(d); vec4 cl=clouds(d); float o
     this.hemi.color.lerpColors(A.sky, B.sky, k); this.hemi.groundColor.lerpColors(A.gnd, B.gnd, k); this.hemi.intensity = lerp(A.am, B.am, k) * (1 - 0.32 * st) * (1 - 0.25 * fury) + this.flash * 2.2; if (this.flash > 0) this.hemi.color.lerp(FLASH, this.flash * 0.7);
     u.uAmbient.value.copy(this.hemi.color).multiplyScalar(this.hemi.intensity);
     // Wolken
-    u.uCover.value = lerp(0.42 + 0.12 * Math.sin((ctx.time ?? 0) * 0.004), 1.0, st);
+    u.uCover.value = lerp(0.42 + 0.12 * Math.sin((ctx.time ?? 0) * 0.004), 1.0, st) * (1 - 0.75 * (wind?.clear || 0) * (1 - st));
     u.uCloudLit.value.copy(u.uHorizon.value).multiplyScalar(0.55).add(this._a.copy(u.uSunColor.value).multiplyScalar(0.17)).add(this._a.copy(u.uZenith.value).multiplyScalar(0.25));
     u.uCloudDark.value.copy(u.uZenith.value).multiplyScalar(0.55).add(this._a.copy(u.uHorizon.value).multiplyScalar(lerp(0.42, 0.24, st)));
     if (fury > 0) { u.uCloudLit.value.multiplyScalar(1 - 0.35 * fury); u.uCloudDark.value.multiplyScalar(1 - 0.3 * fury); } if (this.flash > 0) u.uCloudLit.value.lerp(FLASH, this.flash * 0.7);

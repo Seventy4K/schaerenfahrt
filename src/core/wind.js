@@ -4,7 +4,7 @@ import data from '../data/weather.json';
 import { clamp } from './noise.js';
 import { Weather, FIELDS } from './weather.js';
 const TAU = Math.PI * 2, D = Math.PI / 180, H = 1; // H: Rechenschritt für Dünung und Böenzug in s
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), KEYS = ['speed', 'dir', 'gustAmp', 'squall', 'rain', 'dark', 'thunder', 'sea', 'seaDir', 'gx', 'gz'], ANG = new Set(['dir', 'seaDir']);
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), KEYS = ['speed', 'dir', 'gustAmp', 'squall', 'rain', 'dark', 'thunder', 'clear', 'sea', 'seaDir', 'gx', 'gz'], ANG = new Set(['dir', 'seaDir']);
 const targetSea = v => clamp(v * v * data.sea.perWind2, data.sea.min, data.sea.max);
 export class Wind {
   constructor(heightAt, prevailing, seed = '') {
@@ -16,7 +16,7 @@ export class Wind {
   targetSea() { return targetSea(this.speed); }
   air(t, mode, o) { // Wind und Himmel ohne Gedächtnis
     let s = 0, d = 0; data.cycles.forEach((c, i) => { s += Math.sin(t / c.period * TAU + i * 1.9) * c.speed; d += Math.sin(t / c.period * TAU * 0.83 + i * 2.7) * c.dir; });
-    const p = data.presets[mode], w = this.weather.at(t, this._w); for (const f of FIELDS) o[f === 'gust' ? 'gustAmp' : f] = p ? p[f] : w[f];
+    const p = data.presets[mode], w = this.weather.at(t, this._w); for (const f of FIELDS) o[f === 'gust' ? 'gustAmp' : f] = p ? p[f] || 0 : w[f];
     o.speed *= 1 + s * (p ? 0.12 : data.vary); o.dir = this.prevailing + d * D; return o;
   }
   restart() { const o = this.air(0, 'auto', { t: 0, gx: 0, gz: 0 }); o.sea = targetSea(o.speed); o.seaDir = o.dir; this.A = o; this.B = this.next(o, {}); }
@@ -34,14 +34,14 @@ export class Wind {
     if (!forced && !this.free) { for (const k of KEYS) this[k] = p[k]; return; }
     // Testpanel: weicher Übergang zur gewählten Lage und später zurück zum echten Wetter
     this.free = true; const g = this._g ??= {}; this.air(t, this.mode, g); if (this.manualSpeed != null) g.speed = this.manualSpeed; if (this.manualDir != null) g.dir = this.manualDir;
-    const q = snap ? 1 : 1 - Math.exp(-dt / 4); for (const k of KEYS.slice(0, 7)) this[k] += (k === 'dir' ? wrap(g.dir - this.dir) : g[k] - this[k]) * q; this.lag(this, this, dt);
+    const q = snap ? 1 : 1 - Math.exp(-dt / 4); for (const k of KEYS.slice(0, 8)) this[k] += (k === 'dir' ? wrap(g.dir - this.dir) : g[k] - this[k]) * q; this.lag(this, this, dt);
     if (!forced && Math.abs(this.sea - p.sea) < 0.03 && Math.abs(this.speed - p.speed) < 0.1 && Math.abs(wrap(this.seaDir - p.seaDir)) < 0.02) this.free = false;
   }
   settle() { this.sea = this.targetSea(); this.seaDir = this.dir; }
   save() { const o = { mode: this.mode, manualDir: this.manualDir, manualSpeed: this.manualSpeed, free: this.free }; if (this.free) for (const k of KEYS) o[k] = this[k]; return o; }
   load(o) { // darf oft kommen: kleine Abweichungen gleiten, nur große springen
     this.mode = o.mode; this.manualDir = o.manualDir; this.manualSpeed = o.manualSpeed; if (!o.free) return; const hard = !this.free || Math.abs(o.sea - this.sea) > 0.6 || Math.hypot(o.gx - this.gx, o.gz - this.gz) > 60; this.free = true;
-    for (const k of KEYS) this[k] += (ANG.has(k) ? wrap(o[k] - this[k]) : o[k] - this[k]) * (hard ? 1 : 0.15);
+    for (const k of KEYS) if (Number.isFinite(o[k])) this[k] += (ANG.has(k) ? wrap(o[k] - this[k]) : o[k] - this[k]) * (hard ? 1 : 0.15);
   }
   // Nächste gefährliche Lage: { kind, inS } oder null
   forecast() { const bad = k => k === 'sturm' || k === 'unwetter'; return bad(this.coming) && !bad(this.kind) ? { kind: this.coming, inS: this.until } : null; }

@@ -32,8 +32,8 @@ export class Haze {
   update(dt, spying, storm, low) {
     this.spy += ((spying ? 1 : 0) - this.spy) * (1 - Math.exp(-dt * 7)); if (this.spy < 0.002) this.spy = 0;
     const boat = this.ctx.player?.mode === 'boot' || this.ctx.player?.ride || this.ctx.player?.deck ? 1 : 0; this.sea = this.sea === null || !dt ? boat : this.sea + (boat - this.sea) * (1 - Math.exp(-dt * 0.9)); // auf dem Wasser reicht der Blick weiter, beim Ein- und Aussteigen gleitet er
-    const f = this.ctx.scene.fog, sea = lerp(1, data.sea, this.sea), w = lerp(1, data.storm, storm) * lerp(1, data.dusk, low); f.near = lerp(data.near * sea, data.spyNear, this.spy) * w; f.far = lerp(data.far * sea, data.spyFar, this.spy) * w;
-    const cam = this.ctx.camera; cam.far = f.far * 1.6 + 30; cam.updateProjectionMatrix();
+    const f = this.ctx.scene.fog, sea = lerp(1, data.sea, this.sea) * lerp(1, data.clear, this.ctx.wind?.clear || 0), w = lerp(1, data.storm, storm) * lerp(1, data.dusk, low); f.near = lerp(data.near * sea, Math.max(data.near * sea, data.spyNear), this.spy) * w; f.far = lerp(data.far * sea, Math.max(data.far * sea, data.spyFar), this.spy) * w;
+    const cam = this.ctx.camera; cam.far = Math.min(f.far * 1.6 + 30, Math.max(f.far, 640) + 414); cam.updateProjectionMatrix();
   }
   prerender() {
     const { renderer: r, camera, sky } = this.ctx; if (!this.dome) { this.dome = sky.softDome(); this.scene.add(this.dome); }

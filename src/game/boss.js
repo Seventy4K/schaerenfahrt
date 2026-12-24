@@ -218,7 +218,7 @@ export class Boss {
     if (this.lootT > 0 && (this.lootT -= dt) <= 0) c.loot?.drop?.(TYP, 4, A.x, A.z, { sure: true });
     this.musik.update(fight && e.state !== 'bemerkt' ? (wut ? 2 : 1) : 0); // Trommeln erst, wenn er steht
     if (fight) { if (this.zoom === null) this.zoom = P.dist; if (P.dist < 5.4) P.dist = Math.min(5.4, P.dist + dt * 1.2); } else if (this.zoom !== null) { P.dist = this.zoom; this.zoom = null; }
-    this.group.visible = d < 420; const t = c.time ?? 0; if (this.group.visible) {
+    this.group.visible = d < (c.wind.clear > 0.1 ? 950 : 420); const t = c.time ?? 0; if (this.group.visible) {
       const glow = awake ? 1 : 0.14, warm = this.won && !e ? 1 : 0, r = wut ? 1.5 : lerp(0.3, 1.25, warm), g = wut ? 0.35 : lerp(1.05, 0.72, warm), b = wut ? 0.12 : lerp(0.98, 0.3, warm), q = glow * (0.72 + 0.28 * Math.sin(t * (fight ? 4 : 1.4))) * (1 + this.dark * 0.5); this.glyph.color.setRGB(r * q, g * q, b * q);
       this.anker.visible = !e || (e.state === 'bemerkt' && e.st < 1.1); this.hm.opacity = !e && awake && !warm ? 0.32 + 0.12 * Math.sin(t * 2) : 0; if (this.beam) { this.beam.visible = awake && !e; this.bm.uniforms.uC.value.setRGB(warm ? 1 : 0.35, warm ? 0.72 : 0.95, warm ? 0.32 : 0.9); this.bm.uniforms.uA.value = warm ? 0.3 : 0.75; this.bm.uniforms.uD.value.copy(this.rune.bm.uniforms.uD.value); }
       if (fight) { const k = 0.35 + 0.12 * Math.sin(t * 3); this.kreis.ring(A.x, A.z, AR.radius + 2.6, AR.radius + 3, wut ? ROT : KALT, 0, k); this.wehen(dt, wut); } else this.kreis.hide(); }

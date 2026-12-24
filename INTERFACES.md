@@ -118,6 +118,7 @@ Wellenritt: Das Tier folgt nach der Begegnung dem Kurs des Reiters (`follow`, `c
 Orte für Fangarme, Quallen und Krabben kommen nur aus dem festen Kern (`world.core`), nicht aus dem Wandelring. Wellenhöhe je Art: `amp`; wer sie erhöht, muss `flow` mitziehen, sonst frisst das Wellental den Schub.
 Breite Wellen: `gap` (Paketfeld in ocean.js, `lanes(l, gap)`) teilt die Front wie eine Interferenz in Kämme und ruhige Gassen (bei 0, ±gap, ±2 gap). `callGiant(art, boot, 'hinten'|'vorn')`; von hinten hält `pace()` das Tier knapp hinter dem Reiter, `riding(boot)` sagt, ob jemand auf der Welle reitet, `hold` zieht ihn sanft zur Kammmitte.
 Alle Tempi richten sich nach dem Boot (`haste`, `pace`, `maxPace`, `lead`); wer Schiffe schneller macht, muss hier nichts ändern.
+Wetterlage „Klar“: 10 % der Zeit (`clearShare` in weather.json), `wind.clear` 0..1, Sichtweite mal `clear` (3) aus sight.json.
 Sichtweite: `near`/`far` in sight.json, im Boot mal `sea` (1,5), weich übergeblendet in haze.js.
 Der frühere langsame Wal in seaLife.js läuft nur noch, wenn es `ctx.seaMonsters` nicht gibt.
 Prüfen: `node test/seamonsters.test.mjs [Fahrten]`, `node tools/kreaturen.mjs <ordner> [namen]`, `node tools/koop-meer.mjs <ordner>` (Vermittler nötig).
