@@ -10,6 +10,7 @@ import { Coop } from './coop.js'; import { codeFromHash, linkFor, newCode, readC
 import { Loot } from './weapons.js'; import { StyleYard } from './styleYard.js';
 import { Shipyard, berth } from './shipyard.js'; import { shipOf } from '../core/ships.js';
 import { Boss } from './boss.js';
+import { Folk } from './folk.js';
 import { sight } from './haze.js'; import { Storm } from './storm.js'; import { Wandel } from './wandelsturm.js';
 import { SeaBeasts, beastButtons } from './seaMonsters.js';
 import { drawCompass, drawSail, telemetry, drawPolar, windName } from './hud.js';
@@ -44,6 +45,7 @@ function build(seed, save) {
   c.home = new Homestead(c); // nach dem Meer, damit Buchten Riffe und Wracks meiden
   c.wandel = new Wandel(c, save?.seed === seed ? save.wandel : null); c.wandel.sweeps.push(swept => { fires = fires.filter(f => !swept(f.g.position.x, f.g.position.z) || (c.scene.remove(f.g), false)); for (const it of [...c.loot.items]) if (swept(it.x, it.z)) c.loot._remove(it); }); c.abandon = () => { setGear(0); c.boat.steer = 0; c.boat.crew = false; }; // zuletzt: formt den Außenring nach Seed und Zeit
   c.boss = new Boss(c, save?.seed === seed ? save.boss : null); c.boss.onWin = () => saveGame(); // nach dem Haus, damit der Kampfplatz die Bauplätze meidet
+  c.folk = new Folk(c, save?.seed === seed ? save.volk : null); // nach Haus und Boss: die Lager meiden beide
   c.ocean.setSea(c.wind.sea, Math.cos(c.wind.seaDir), Math.sin(c.wind.seaDir));
   const s = world.start, b = berth(world, c.boat.d); c.boat.place(b.x, b.z, b.heading); c.boat.moored = { ...b }; c.boat.crew = false; c.player.respawn(s.x, s.z, s.heading);
   if (save?.p && save.seed === seed) {
@@ -53,7 +55,7 @@ function build(seed, save) {
   else if (save?.gear) c.loot.load(save.gear);
   for (let i = 0; i < 240; i++) c.boat.step(1 / 120, c.time + (i - 240) / 120); // Boot einschwimmen lassen
 }
-const snapshot = () => { const c = ctx, p = c.player, b = c.boat; return { v: 3, seed: c.world.seed, wandel: c.wandel.save(), bio: c.habitat.save(), boss: c.boss.save(), p: [p.pos.x, p.pos.z, p.heading], ship: b.d.id, b: [b.pos[0], b.pos[2], b.heading()], boot: p.mode === 'boot', food: p.food, wood: p.wood, day: c.day, time: c.time, map: c.explore.save(), home: c.home.save(), gear: c.loot.save(), sea: c.seaLife.save(), runes: c.terrain.runes.map(r => !!r.active) }; };
+const snapshot = () => { const c = ctx, p = c.player, b = c.boat; return { v: 3, seed: c.world.seed, wandel: c.wandel.save(), bio: c.habitat.save(), boss: c.boss.save(), p: [p.pos.x, p.pos.z, p.heading], ship: b.d.id, b: [b.pos[0], b.pos[2], b.heading()], boot: p.mode === 'boot', food: p.food, wood: p.wood, day: c.day, time: c.time, map: c.explore.save(), home: c.home.save(), volk: c.folk.save(), gear: c.loot.save(), sea: c.seaLife.save(), runes: c.terrain.runes.map(r => !!r.active) }; };
 function saveGame() { if (!ctx || ctx.player.mode === 'tot' || ctx.boat.capsized) return; store[visiting ? 'coop' : 'save'] = snapshot(); persist(); }
 
 let visiting = false; // in der Welt eines Mitspielers: eigener Spielstand bleibt unberührt
@@ -140,6 +142,7 @@ function interaction() {
   else if (p.mode !== 'tot') {
     const d = Math.hypot(b.pos[0] - p.pos.x, b.pos[2] - p.pos.z);
     const door = c.home.interact(p.pos.x, p.pos.z); if (door) { txt = door.label; act = door.act; }
+    else if ((boss = c.folk.interact(p.pos.x, p.pos.z))) { txt = boss.label; act = boss.act; }
     else if ((boss = c.boss.interact(p.pos.x, p.pos.z))) { txt = boss.label; act = boss.act; }
     else if (d < 2 + b.d.length / 2) { txt = 'Ins Boot steigen'; act = board; }
     else if (c.seaLife.scan()) { txt = c.seaLife.near.label; act = () => c.seaLife.take(); }
@@ -180,7 +183,7 @@ function step(real) {
     if (god) { p.hp = p.maxHp; p.stamina = p.maxStamina; }
     if (p.mode !== 'boot') { const q = Math.hypot(p.pos.x, p.pos.z), e = rim + 15; if (q > e) { p.pos.x *= e / q; p.pos.z *= e / q; } }
     p.update(dt); c.enemies.update(dt); c.loot.update(dt); if (p.mode === 'boot') { const w = c.boatView.group.position; p.pos.set(b.pos[0], b.pos[1], b.pos[2]); }
-    interaction(); p.updateCamera(dt); c.home.camera(); spyglass(p); styles.camera(dt); c.focus.copy(p.pos); c.home.update(dt); c.explore.update(dt, p.pos.x, p.pos.y, p.pos.z, p.mode === 'boot');
+    interaction(); p.updateCamera(dt); c.home.camera(); spyglass(p); styles.camera(dt); c.focus.copy(p.pos); c.home.update(dt); c.folk.update(dt); c.explore.update(dt, p.pos.x, p.pos.y, p.pos.z, p.mode === 'boot');
     if (p.mode === 'tot') { if (!deadT) toast('Du bist gefallen. Gleich geht es ' + (c.home.home ? 'zu Hause' : 'am Steg') + ' weiter.'); if ((deadT += dt) > 3.2) { deadT = 0; const s = c.home.spawn() || c.world.start; p.respawn(s.x, s.z, s.heading); } }
     if ((saveAt -= real) < 0) { saveAt = 5; saveGame(); }
   } else { // Menü: ruhige Kamerafahrt um das Boot
@@ -243,7 +246,7 @@ function showMenu(on) { $('menu').hidden = !on; $('hud').hidden = on || !playing
 const closeOverlays = () => { $('map').hidden = true; $('panel').hidden = true; $('yard').hidden = true; };
 const styles = new StyleYard({ ctx: () => ctx, box: $('yard'), el: $('yardStyle'), store, persist });
 let layer = 'karte', mapT = 0;
-function mapDraw() { const c = ctx, p = c.player; if (performance.now() - mapT < 120) return; mapT = performance.now(); drawMap($('mapC'), c.world, layer, { player: p.mode === 'boot' ? null : { x: p.pos.x, z: p.pos.z, heading: p.heading }, boat: c.boat, runes: [...c.terrain.runes.filter(r => r.active || c.explore.knows(r.x, r.z)), ...(c.boss.marker ? [c.boss.marker] : [])], windDir: c.wind.dir, fog: c.explore.canvas() }); c.home.drawMap($('mapC')); coop.drawMap($('mapC')); c.seaLife.drawMap($('mapC')); c.wandel.drawMap($('mapC')); $('seen').textContent = `Vom Land erkundet: ${Math.round(c.explore.share * 100)} %`; }
+function mapDraw() { const c = ctx, p = c.player; if (performance.now() - mapT < 120) return; mapT = performance.now(); drawMap($('mapC'), c.world, layer, { player: p.mode === 'boot' ? null : { x: p.pos.x, z: p.pos.z, heading: p.heading }, boat: c.boat, runes: [...c.terrain.runes.filter(r => r.active || c.explore.knows(r.x, r.z)), ...(c.boss.marker ? [c.boss.marker] : [])], windDir: c.wind.dir, fog: c.explore.canvas() }); c.home.drawMap($('mapC')); c.folk.drawMap($('mapC')); coop.drawMap($('mapC')); c.seaLife.drawMap($('mapC')); c.wandel.drawMap($('mapC')); $('seen').textContent = `Vom Land erkundet: ${Math.round(c.explore.share * 100)} %`; }
 function toggle(id) { const el = $(id), open = el.hidden; closeOverlays(); el.hidden = !open; if (open) document.exitPointerLock?.(); else lock(); mapT = 0; if (open && id === 'yard') yard.mark(); }
 const yard = new Shipyard({ ctx: () => ctx, toast, board: () => board(), leave: () => leaveBoat(), bring: (x, z) => bringBoat(x, z), setGear, saved: () => { if (playing) saveGame(); } }); $('yardX').onclick = () => toggle('yard');
 $('layers').innerHTML = [['karte', 'Seekarte'], ['hoehe', 'Höhe'], ['feuchte', 'Niederschlag'], ['fluss', 'Abfluss'], ['biome', 'Biome']].map(([k, t]) => `<button data-l="${k}" class="${k === layer ? 'on' : ''}">${t}</button>`).join('') + '<button data-l="x">Schließen (M)</button>';
@@ -255,7 +258,7 @@ $('panel').innerHTML = `<h2>Testpanel</h2><div>Wetter</div><div class="btns" id=
 <label for="pdOn">Windrichtung selbst wählen<input type="checkbox" id="pdOn"></label><label for="pd"><span id="pdT">Wind</span><input type="range" id="pd" min="0" max="359" value="0"></label>
 <label for="pday">Tageszeit<input type="range" id="pday" min="0" max="0.999" step="0.001"></label>
 <label for="pf">Kraftpfeile am Boot<input type="checkbox" id="pf"></label><label for="pt">Messwerte anzeigen<input type="checkbox" id="pt"></label><label for="pa">Ganze Karte zeigen<input type="checkbox" id="pa"></label><label for="pg">Unverwundbar<input type="checkbox" id="pg"></label>
-<div class="btns"><button id="pr">Zum nächsten Runenstein</button><button id="pb">Zum Boss</button><button id="ph">Zum nächsten Bauplatz</button><button id="pm">Zum Mitspieler</button><button id="ps">Zurück zum Steg</button><button id="pe">Nahkämpfer rufen</button><button id="pq">Schützen rufen</button><button id="pw4">Nächste Waffenstufe geben</button><button id="pp">Segel-Messfahrt</button></div><canvas id="polar" width="580" height="620" hidden></canvas><button id="px">Schließen (P)</button>`;
+<div class="btns"><button id="pr">Zum nächsten Runenstein</button><button id="pb">Zum Boss</button><button id="ph">Zum nächsten Bauplatz</button><button id="pv">Zum nächsten Bewohner</button><button id="pm">Zum Mitspieler</button><button id="ps">Zurück zum Steg</button><button id="pe">Nahkämpfer rufen</button><button id="pq">Schützen rufen</button><button id="pw4">Nächste Waffenstufe geben</button><button id="pp">Segel-Messfahrt</button></div><canvas id="polar" width="580" height="620" hidden></canvas><button id="px">Schließen (P)</button>`;
 $('pw').onclick = e => { const w = e.target.dataset.w; if (!w) return; ctx.wind.mode = w; for (const b of $('pw').children) b.className = b === e.target ? 'on' : ''; toast('Der Wind dreht auf, die Wellen folgen nach etwa einer halben Minute.'.replace('dreht auf', w === 'sturm' || w === 'unwetter' ? 'frischt auf' : 'ändert sich')); };
 $('psz').onclick = e => { const f = +e.target.dataset.f; if (!f) return; ctx.wandel.fast = f; for (const b of $('psz').children) b.className = b === e.target ? 'on' : ''; toast(f > 1 ? `Der Wandelsturm zieht jetzt ${f}-mal so schnell, ein Umlauf dauert ${f > 100 ? '24 Sekunden' : '2 Minuten'}.` : 'Der Wandelsturm braucht wieder eine Stunde für seine Runde.'); };
 $('psn').onclick = () => { const s = ctx.wandel.lookout(); tele(s.x, s.z, s.heading); if (!s.land) callBoat(); };
@@ -266,6 +269,7 @@ const tele = (x, z, h = 0) => { if (ctx.player.mode === 'boot') leaveBoat(); ctx
 $('pr').onclick = () => { const p = ctx.player.pos, r = ctx.terrain.runes.filter(r => !r.active).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; if (!r) return toast('Alle Runensteine sind schon erweckt.'); tele(r.x, r.z + 3.2); };
 $('pm').onclick = () => { const m = coop.list.find(m => m.fig); if (!m) return toast('Gerade ist kein Mitspieler da.'); const P = m.fig.pos, afloat = m.fig.mode === 'boot'; if (ctx.player.mode === 'boot') leaveBoat(); bringBoat(P.x, P.z); if (afloat) board(); else ctx.player.respawn(P.x + 1.2, P.z + 1.2, m.fig.heading); };
 $('pb').onclick = () => { const c = ctx, A = c.boss.arena; if (!A) return toast('In dieser Welt gibt es keinen Kampfplatz.'); c.terrain.runes.forEach((r, i) => { if (!r.active) { c.terrain.take({ kind: 'rune', index: i }); coop.op('rune', [i]); } }); const x = A.x + Math.sin(A.heading) * 9, z = A.z + Math.cos(A.heading) * 9; tele(x, z, A.heading); c.player.yaw = A.heading; toast('Alle Runensteine sind erweckt. Zieh den Anker in der Mitte (F).'); };
+let folkI = 0; $('pv').onclick = () => { const L = ctx.folk.list, g = L[folkI++ % L.length]; if (!g) return toast('In dieser Welt braucht niemand Hilfe.'); const q = g.state ? g.fig.pos : g.camp; tele(q.x + Math.sin(g.camp.heading) * 16, q.z + Math.cos(g.camp.heading) * 16, g.camp.heading); };
 let siteI = 0; $('ph').onclick = () => { const s = ctx.home.sites[siteI++ % ctx.home.sites.length]; if (!s) return toast('In dieser Welt gibt es keinen besonderen Bauplatz.'); ctx.player.wood = Math.max(ctx.player.wood, 6); const x = s.x - Math.sin(s.heading) * 10, z = s.z - Math.cos(s.heading) * 10; tele(x, z, s.heading + Math.PI); };
 $('ps').onclick = () => { const s = ctx.world.start, b = berth(ctx.world, ctx.boat.d); tele(s.x, s.z, s.heading); ctx.boat.place(b.x, b.z, b.heading); ctx.boat.moored = { ...b }; };
 const foe = (type, d) => { const p = ctx.player; if (p.mode !== 'land') return toast('Das geht nur an Land.'); return ctx.enemies.spawn(p.pos.x - Math.sin(p.yaw) * d, p.pos.z - Math.cos(p.yaw) * d, type); };
