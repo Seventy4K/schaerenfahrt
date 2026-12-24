@@ -100,7 +100,7 @@ const SWINGS = [[ // 1: von rechts nach links
   [3, st({ p: [0, 0.92, 0, 0, 0, 0], R: [0.3, 0.08, -0.2], a: [[0, 0.1, -1], [0, -1, 0]] })]]];
 
 // ---------------------------------------------------------------- Modell
-const COL = { tunika: 0x3d5c6b, saum: 0xc08a3e, hose: 0x4b4238, wickel: 0x9c8a6c, stiefel: 0x4a3222, leder: 0x6b452a, haut: 0xd9a27c, haar: 0x9a4a22, haar2: 0xb35a28, fell: 0x6e6258, fell2: 0x8d8072, umhang: 0x9a3a2c, eisen: 0x8b949a, holz: 0x7a5230, messing: 0xc79a4b };
+const COLORS = { tunika: 0x3d5c6b, saum: 0xc08a3e, hose: 0x4b4238, wickel: 0x9c8a6c, stiefel: 0x4a3222, leder: 0x6b452a, haut: 0xd9a27c, haar: 0x9a4a22, haar2: 0xb35a28, fell: 0x6e6258, fell2: 0x8d8072, umhang: 0x9a3a2c, eisen: 0x8b949a, holz: 0x7a5230, messing: 0xc79a4b };
 const THIGH = 0.43, SHIN = 0.42, ARM = 0.29, FORE = 0.27, ANKLE = 0.085;
 function shieldTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#d8c7a0'; g.fillRect(0, 0, 256, 256);
@@ -110,7 +110,8 @@ function shieldTexture() {
   for (let i = 0; i < 260; i++) { g.fillStyle = Math.random() < 0.6 ? 'rgba(50,32,18,.16)' : 'rgba(240,225,190,.14)'; g.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 2, 6 + Math.random() * 26); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
-export function buildWanderer() {
+export function buildWanderer(look = {}) {
+  const COL = { ...COLORS, ...look };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0 }), metal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.55 });
   const grp = (par, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); par.add(g); return g; }, mesh = (par, parts, m = mat, j) => { const o = new THREE.Mesh(bake(parts, j, parts.length), m); o.castShadow = true; o.receiveShadow = true; par.add(o); return o; };
   const root = new THREE.Group(), spin = grp(root, 0, 0, 0), pelvis = grp(spin, 0, 0.9, 0), chest = grp(pelvis, 0, 0.1, 0), head = grp(chest, 0, 0.52, -0.01);
@@ -164,11 +165,11 @@ export function setHand(arm, o, i, pole) { // Handziel in Brustraum + Orientieru
 
 // ---------------------------------------------------------------- Figur
 export class Player {
-  constructor(ctx) {
+  constructor(ctx, look) {
     this.ctx = ctx; this.pos = V(); this.vel = V(); this.heading = 0; this.yaw = 0; this.pitch = -0.18; this.dist = 3.9; this.mode = 'land';
     this.maxHp = C.hp; this.maxStamina = C.stamina; this.hp = C.hp; this.stamina = C.stamina; this.food = 0; this.wood = 0; this.t = 0;
     this.def = new Defender(C.hp); this.postureMax = this.def.posture.max; this.sensitivity = 0.0023;
-    this.m = buildWanderer(); ctx.scene.add(this.m.root); this.trail = new Trail(ctx.scene, 0xe9efe9, 16, 0.55);
+    this.m = buildWanderer(look); ctx.scene.add(this.m.root); this.trail = new Trail(ctx.scene, 0xe9efe9, 16, 0.55);
     this.o = new Float32Array(REST); this.tmp = new Float32Array(NP); this.w = { run: 0, sprint: 0, air: 0, block: 0, atk: 0, roll: 0, swim: 0, move: 0, dead: 0, broken: 0, eat: 0, leg: 0 };
     this.phase = 0; this.dip = 0; this.dipV = 0; this.capeA = 0.1; this.capeV = 0; this.sideA = 0; this.gy = [0, 0]; this.ws = { y: 0 }; this.cam = { p: V(), d: 3.9, fov: 60, init: false }; this.off = V();
     this._reset(); this.camera = ctx.camera;

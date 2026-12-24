@@ -1,0 +1,2 @@
+{ "maxPlayers": 4, "sendEvery": 50, "delay": 110, "awayAfter": 3500, "worldEvery": 1000,
+  "looks": [ { "design": 0, "tunika": 4021355, "umhang": 9318442, "farbe": "#ff9a7a" }, { "design": 1, "tunika": 8010538, "umhang": 3030332, "farbe": "#8fc1d8" }, { "design": 0, "tunika": 5269306, "umhang": 11896366, "farbe": "#a8d977" }, { "design": 1, "tunika": 7029370, "umhang": 13156516, "farbe": "#d3a6f0" } ] }

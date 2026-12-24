@@ -13,14 +13,15 @@ function hullPoint(t, s, side, off = 0) {
   return [side * (x + off * Math.max(0.35, Math.sin(a))), y - off * Math.cos(a), t * HL];
 }
 export const HULL_CUT_GLSL = `
-uniform mat4 uHullInv; uniform float uHullOn;
-// <0 im Boot (dort kein Wasser zeichnen), sonst ungefährer Abstand zum Rumpf in m
-float hullField(vec3 w){ vec3 p=(uHullInv*vec4(w,1.)).xyz; float t=abs(p.z)/${HL.toFixed(3)}; if(t>1.8||abs(p.x)>4.) return 9.;
+uniform mat4 uHullInv[HULLS]; uniform float uHullOn[HULLS]; // on: 1 trocken, 0 voll Wasser, -1 kein Boot
+float hullOne(mat4 inv,float on,vec3 w){ vec3 p=(inv*vec4(w,1.)).xyz; float t=abs(p.z)/${HL.toFixed(3)}; if(t>1.8||abs(p.x)>4.) return 9.;
   float tc=min(t,1.), b=${HB.toFixed(3)}*pow(max(0.,1.-pow(tc,2.5)),.72), ys=.5+(p.z<0.?.5:.34)*tc*tc*tc, yk=-.4+.62*pow(tc,6.);
   float v=clamp((p.y-yk)/(ys-yk),0.,1.), x=b*pow(sqrt(max(0.,1.-(1.-v)*(1.-v))),.85);
   float d=max(abs(p.x)-x,0.)+max(t-1.,0.)*${HL.toFixed(3)};
-  if(uHullOn>.5&&t<1.&&p.y>yk&&p.y<ys+1.1&&abs(p.x)<x-.012) return -1.;
-  return d+max(p.y-ys-.6,0.); }`;
+  if(on>.5&&t<1.&&p.y>yk&&p.y<ys+1.1&&abs(p.x)<x-.012) return -1.;
+  return d+max(p.y-ys-.6,0.); }
+// <0 im Boot (dort kein Wasser zeichnen), sonst ungefährer Abstand zum nächsten Rumpf in m
+float hullField(vec3 w){ float d=9.; for(int i=0;i<HULLS;i++) if(uHullOn[i]>-.5) d=min(d,hullOne(uHullInv[i],uHullOn[i],w)); return d; }`;
 
 // --- kleiner Sammler für Dreiecke mit Eckfarben ---
 class Build {

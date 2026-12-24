@@ -70,3 +70,11 @@ Boot: Gang 4 = Mitpaddeln, `boat.startPaddle/stopPaddle/tickPaddle`, Werte in bo
 `findHomeSites(world) -> [{type:'ruine'|'bucht', x,z,y,heading,name, boat?}]`, `checkSpot(world,{x,z,heading}) -> {ok,reason,floor,low,uneven}`.
 `class Homestead { home, sites, placing; toggle(); aim(dt); interact(x,z); spawn(); update(dt); camera(); drawMap(canvas); save(); load(s) }` als ctx.home. Setzt sich selbst als `terrain.structures`; Terrain fragt dort `groundAt`, `collide` und `covers` (kein Gras) ab.
 
+
+## Koop – net/room.js, net/wire.js, game/coop.js, data/coop.json
+Stern: Gast verbindet sich mit dem Gastgeber (Name = Code), der reicht Nachrichten weiter. Jeder rechnet eigene Figur, eigenes Boot und die Gegner, die er geweckt hat (`e.far` = Gegner gehört einem Mitspieler, `e.nid` = gemeinsame Nummer).
+Alle 50 ms `s`: `p` Figur (26 Zahlen, `sendState`), `b` Boot (25), `e` eigene Gegner. Der Gastgeber schickt jede Sekunde zusätzlich `w` (Zeit, Tag, Wind, Seegang; `worldRow`/`world`). Neue gemeinsame Zustände (Sturm, Wetter): dort Felder anhängen und `WORLD` erhöhen.
+Welt entsteht bei allen aus dem Seed. Einmalige Änderungen (Baum, Rune, Feuer, Haus, Tageszeit) gehen als `tat` über `coop.op(k, zahlen)` und werden in `act` angewendet; was Nachzügler brauchen, zusätzlich in die Nachricht `welt` aufnehmen (`heard`, `welcome`).
+Mitspieler = `Figure extends Player` mit `ctx`-Ableitung ohne Eingabe: `show()` setzt die übertragenen Felder, danach läuft das normale `_animate`. Neue Animationen wirken also von selbst, wenn sie nur diese Felder lesen. Gestalt: `new Player(ctx, look)` → `buildWanderer(look)`, `look = data.looks[platz]` mit `design` 0/1; Platz 0 = Gastgeber, vom Gastgeber vergeben, bei allen gleich.
+Boote der anderen: `ctx.otherBoats` (BoatView), Wasser schneidet bis zu `maxPlayers` Rümpfe aus. Treffer auf die eigene Figur prüft nur der eigene Rechner, Treffer auf fremde Gegner gehen als `schlag` an den Besitzer.
+Bewusst einfach: Beeren, Wracks und erkundete Karte hat jeder für sich, niemand kann im Boot des anderen mitfahren.

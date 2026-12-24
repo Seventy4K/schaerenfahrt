@@ -7,6 +7,7 @@
   <canvas id="compass" width="840" height="88"></canvas>
   <p id="goal"></p>
   <div id="vitals"><div id="bag"></div><label>Leben<i><b id="hp"></b></i></label><label>Ausdauer<i><b id="st"></b></i></label><label id="poL">Haltung<i><b id="po"></b></i></label></div>
+  <div id="mates"></div>
   <div id="cross"></div><p id="prompt" hidden></p>
   <div id="sail" hidden><canvas id="rose" width="360" height="360"></canvas><div id="sailTxt"></div></div>
   <pre id="tele" hidden></pre><p id="keys"></p>
@@ -19,6 +20,13 @@
   <div class="row"><label for="qual">Grafik</label><select id="qual"><option value="niedrig">Niedrig</option><option value="mittel">Mittel</option><option value="hoch">Hoch</option></select></div>
   <div class="row"><label for="sens">Maustempo</label><input id="sens" type="range" min="0.2" max="3" step="0.1"></div>
   <div class="row"><label for="vol">Ton</label><input id="vol" type="range" min="0" max="1" step="0.05"></div>
+  <details id="coop"><summary>Zusammen spielen</summary><div class="coop">
+    <div id="coopOff"><div class="row"><label for="coopName">Dein Name</label><input type="text" id="coopName" autocomplete="off" spellcheck="false" maxlength="16" placeholder="Wanderer"></div>
+      <button id="coopHost">Spiel eröffnen</button>
+      <div class="row"><label for="coopIn">Code</label><input type="text" id="coopIn" autocomplete="off" spellcheck="false" placeholder="Code oder Link"><button id="coopJoin">Beitreten</button></div></div>
+    <div id="coopOn" hidden><p id="coopCode"></p><div class="row"><button id="coopCopy">Code kopieren</button><button id="coopLink">Link kopieren</button></div><button id="coopLeave">Verlassen</button></div>
+    <p id="coopArt" hidden>Hier in Claude sind Verbindungen zu anderen Spielern gesperrt. Zusammen spielen geht mit der Spieldatei oder der GitHub-Seite.</p>
+    <p id="coopMsg" role="status"></p></div></details>
   <details><summary>Steuerung</summary><dl id="help"></dl></details>
   <p id="touch" hidden>Dieser Playtest braucht Maus und Tastatur.</p>
 </div></section>

@@ -6,7 +6,9 @@ import { GUST_GLSL } from '../core/wind.js';
 import { rng } from '../core/noise.js';
 import { SKY_GLSL } from './sky.js';
 import { HULL_CUT_GLSL } from './boatView.js';
+import coop from '../data/coop.json';
 
+const HULLS = coop.maxPlayers; // Boote, in denen kein Wasser gezeichnet wird
 const SNAP = 8; // gröbste Zelle: so liegen alle feineren Punkte nach dem Nachrücken wieder am selben Weltort
 function clipGrid(base) {
   // Stufen: Zelle c bis halbe Kantenlänge e
@@ -140,9 +142,9 @@ export class Water {
     this.uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uWave: { value: Array.from({ length: 12 }, () => new THREE.Vector4()) }, uWaveP: { value: new Float32Array(12) }, uTime: { value: 0 },
       uHeight: { value: dummy }, uGrid: { value: new THREE.Vector3(2, 1536, 768) }, uOrigin: { value: V2() }, uCam: { value: V2() }, uBase: { value: base }, uEdge: { value: new THREE.Vector4(ed[0], ed[1], ed[2], ed[3] ?? ed[n - 1]) },
       uGust: { value: V2() }, uGustAmp: { value: 0.3 }, uWind: { value: 7 }, uHs: { value: 0.5 }, uRipple: { value: rippleTexture() }, uScroll: { value: new THREE.Vector4() },
-      uWake: { value: null }, uWakeBox: { value: new THREE.Vector3() }, uHullInv: { value: new THREE.Matrix4() }, uHullOn: { value: 0 } };
+      uWake: { value: null }, uWakeBox: { value: new THREE.Vector3() }, uHullInv: { value: Array.from({ length: HULLS }, () => new THREE.Matrix4()) }, uHullOn: { value: new Float32Array(HULLS).fill(-1) } };
     this.outer = ed[n - 1]; this.uniforms.uOuter = { value: this.outer };
-    this.material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT.replaceAll('uEdge.w*', 'uOuter*').replace('uniform float uBase;', 'uniform float uBase,uOuter;'), fragmentShader: FRAG, defines: ctx.quality === 'niedrig' ? { LOW: 1 } : {}, transparent: true, fog: true, side: THREE.DoubleSide });
+    this.material = new THREE.ShaderMaterial({ uniforms: this.uniforms, vertexShader: VERT.replaceAll('uEdge.w*', 'uOuter*').replace('uniform float uBase;', 'uniform float uBase,uOuter;'), fragmentShader: FRAG, defines: ctx.quality === 'niedrig' ? { LOW: 1, HULLS } : { HULLS }, transparent: true, fog: true, side: THREE.DoubleSide });
     this.mesh = new THREE.Mesh(geo, this.material); this.mesh.frustumCulled = false; this.mesh.renderOrder = -5; this.mesh.matrixAutoUpdate = false; ctx.scene.add(this.mesh); this.update(0);
   }
   update(dt) {
@@ -153,6 +155,7 @@ export class Water {
     if (cam) { u.uCam.value.set(cam.x, cam.z); u.uOrigin.value.set(Math.round(cam.x / SNAP) * SNAP, Math.round(cam.z / SNAP) * SNAP); }
     if (wind) { u.uGust.value.set(wind.gx || 0, wind.gz || 0); u.uGustAmp.value = wind.gustAmp; u.uWind.value = wind.speed;
       const s = u.uScroll.value, c = Math.cos(wind.dir) * dt, d = Math.sin(wind.dir) * dt, a = 0.35 + wind.speed * 0.05, b = 0.7 + wind.speed * 0.11; s.x -= c * a; s.y -= d * a; s.z -= c * b; s.w -= d * b; }
-    const bv = ctx.boatView; if (bv) { u.uWake.value = bv.wakeTexture; u.uWakeBox.value.copy(bv.wakeBox); u.uHullInv.value.copy(bv.group.matrixWorld).invert(); u.uHullOn.value = bv.hullDry ? 1 : 0; }
+    const bv = ctx.boatView; if (bv) { u.uWake.value = bv.wakeTexture; u.uWakeBox.value.copy(bv.wakeBox); }
+    const hulls = [bv, ...(ctx.otherBoats || [])]; for (let i = 0; i < HULLS; i++) { const h = hulls[i]; u.uHullOn.value[i] = !h ? -1 : h.hullDry ? 1 : 0; if (h) u.uHullInv.value[i].copy(h.group.matrixWorld).invert(); }
   }
 }

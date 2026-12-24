@@ -4,12 +4,13 @@ const STAGE = { '-1': 'Rückwärts rudern', 0: 'Treiben', 1: 'Rudern', 2: 'Halbe
 export const kn = v => (v * 1.944).toFixed(1).replace('.', ',');
 export const windName = dir => ['West', 'Nordwest', 'Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest'][((Math.round(dir / (Math.PI / 4)) % 8) + 8) % 8]; // weht nach dir, kommt aus der Gegenrichtung
 
-export function drawCompass(ctx, runes) {
+export function drawCompass(ctx, runes, mates = []) {
   const c = $('compass'), g = c.getContext('2d'), W = c.width, H = c.height, yaw = camYaw(ctx), p = ctx.player.pos, f = W / (150 * D);
   g.clearRect(0, 0, W, H); g.textAlign = 'center'; g.lineWidth = 3; g.shadowColor = '#000b'; g.shadowBlur = 6;
   const at = a => { const d = Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)); return Math.abs(d) < 75 * D ? W / 2 + d * f : null; }, fade = x => Math.min(1, Math.min(x, W - x) / 110);
   for (let i = 0; i < 24; i++) { const x = at(i * 15 * D); if (x == null) continue; g.globalAlpha = fade(x); const n = { 0: 'N', 6: 'O', 12: 'S', 18: 'W' }[i]; g.fillStyle = g.strokeStyle = '#f3ead6'; if (n) { g.font = '600 34px Constantia, Georgia, serif'; g.fillText(n, x, 34); } else { g.beginPath(); g.moveTo(x, 14); g.lineTo(x, i % 3 ? 24 : 32); g.stroke(); } }
   let lab = []; for (const r of [...runes].sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))) { const dx = r.x - p.x, dz = r.z - p.z, x = at(Math.atan2(dx, -dz)); if (x == null) continue; g.globalAlpha = fade(x) * (r.active ? 0.45 : 1); g.fillStyle = r.active ? '#e6b45a' : '#7fe0dc'; g.beginPath(); g.moveTo(x, 40); g.lineTo(x + 9, 52); g.lineTo(x, 64); g.lineTo(x - 9, 52); g.fill(); g.font = '22px "Segoe UI", sans-serif'; if (!r.active && !lab.some(l => Math.abs(l - x) < 90)) lab.push(x), g.fillText(Math.round(Math.hypot(dx, dz)) + ' m', x, 85); }
+  for (const m of mates) if (m.fig && m.dist > 12) { const P = m.fig.pos, x = at(Math.atan2(P.x - p.x, -(P.z - p.z))); if (x == null) continue; g.globalAlpha = fade(x); g.fillStyle = m.look.farbe; g.beginPath(); g.arc(x, 52, 9, 0, 7); g.fill(); g.font = '600 20px "Segoe UI", sans-serif'; g.fillText(m.name, x, 85); }
   g.globalAlpha = 1;
 }
 const camYaw = ctx => { const e = ctx.camera.matrixWorld.elements; return Math.atan2(-e[8], e[10]); };

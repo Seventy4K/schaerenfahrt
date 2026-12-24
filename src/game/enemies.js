@@ -91,8 +91,10 @@ class Wurzling {
   takeHit(hit) {
     if (this.dead) return null; const t = this.mgr.t, fx = this.ctx.fx, unaware = !this.aware && this.state !== 'heimkehr', r = this.foe.receive(hit, t, unaware); this.combatT = t; this.hitT = t; const dir = hit.dir || { x: 0, z: 0 };
     const p = _p.set(this.pos.x - dir.x * 0.25, this.pos.y + 1.05, this.pos.z - dir.z * 0.25), big = r.kind !== 'treffer', top = _b.set(this.pos.x, this.pos.y + 2.05, this.pos.z);
-    fx?.splinters(p, { n: big ? 15 : 8, color: R.rinde2, color2: R.holz, dir }); fx?.leaves(p, big ? 7 : 3); fx?.hitstop(r.killed ? 120 : big ? 95 : 62); fx?.shake(r.killed ? 0.55 : big ? 0.45 : 0.25); this.sfx('treffer', { pitch: big ? 0.8 : 1 });
+    fx?.splinters(p, { n: big ? 15 : 8, color: R.rinde2, color2: R.holz, dir }); fx?.leaves(p, big ? 7 : 3); if (!hit.by) { fx?.hitstop(r.killed ? 120 : big ? 95 : 62); fx?.shake(r.killed ? 0.55 : big ? 0.45 : 0.25); } this.sfx('treffer', { pitch: big ? 0.8 : 1 });
     if (r.kind === 'hinterhalt') fx?.text('Hinterhalt!', top, { color: '#c9e08a', size: 1.1 }); else if (r.kind === 'konter' && (hit.bonus || 1) > 1) fx?.text('Konter!', top, { color: '#ffd873' });
+    if (this.far) { this.mgr.net.hit(this, hit); return r; } // der Besitzer entscheidet, was daraus wird
+    if (hit.by) { this.T = hit.by; this.lockT = t + 4; }
     this.vel.x += dir.x * (big ? 3 : 2); this.vel.z += dir.z * (big ? 3 : 2);
     if (r.killed) { this.die(dir); return r; }
     if (r.broke) this.stagger(); else if (t - this.flinchT > 1.4 && !(this.attack && this.attack.a.class !== 'leicht' && this.state === 'angriff') && !this.foe.staggered(t)) { this.flinchT = t; if (this.state === 'angriff' && attackPhase(this.attack.a, this.attack.t)[0] === 'startup') { this.attack = null; this.set('umkreisen'); this.pause = rnd(0.5, 1); } }
@@ -104,6 +106,7 @@ class Wurzling {
   walkable(x, z) { const w = this.ctx.world; if (!w?.heightAt) return true; if (w.heightAt(x, z) < -0.5) return false; const n = w.normalAt?.(x, z); return !n || n[1] > 0.62; }
   // gewünschte Geschwindigkeit; weicht Wasser und Steilhang seitlich aus
   move(dx, dz, sp, dt, face = null, turn = 7) {
+    if (this.far) return;
     const l = Math.hypot(dx, dz); if (l > 1e-4) { dx /= l; dz /= l; } else sp = 0;
     if (sp > 0) { const P = this.pos; let ok = this.walkable(P.x + dx * 1.1, P.z + dz * 1.1); if (!ok) for (const a of [0.8, -0.8, 1.5, -1.5]) { const c = Math.cos(a), s = Math.sin(a), x = dx * c - dz * s, z = dx * s + dz * c; if (this.walkable(P.x + x * 1.1, P.z + z * 1.1)) { dx = x; dz = z; ok = true; break; } } if (!ok) sp = 0; this.blocked = !ok; }
     for (const e of this.mgr.list) { if (e === this || e.dead) continue; const x = this.pos.x - e.pos.x, z = this.pos.z - e.pos.z, d = x * x + z * z; if (d < 1.7 && d > 1e-5) { const k = (1.3 - Math.sqrt(d)) * 5 * dt / Math.sqrt(d); this.vel.x += x * k; this.vel.z += z * k; } }
@@ -115,7 +118,7 @@ class Wurzling {
   }
 
   think(dt) {
-    const T = this.ctx.player, P = this.pos, t = this.mgr.t, dx = T ? T.pos.x - P.x : 999, dz = T ? T.pos.z - P.z : 0, d = Math.hypot(dx, dz) || 1e-3, live = !!T && (T.mode === 'land' || T.mode === 'schwimmen'), toT = Math.atan2(-dx, -dz), home = Math.hypot(P.x - this.home.x, P.z - this.home.z); this.st += dt; this.foe.update(dt);
+    const T = this.mgr.target(this), P = this.pos, t = this.mgr.t, dx = T ? T.pos.x - P.x : 999, dz = T ? T.pos.z - P.z : 0, d = Math.hypot(dx, dz) || 1e-3, live = !!T && (T.mode === 'land' || T.mode === 'schwimmen'), toT = Math.atan2(-dx, -dz), home = Math.hypot(P.x - this.home.x, P.z - this.home.z); this.st += dt; this.foe.update(dt);
     if (this.foe.staggered(t)) { if (this.state !== 'taumeln') this.set('taumeln'); this.move(0, 0, 0, dt); return; }
     if (this.aware && this.state !== 'angriff' && (!live || home > this.d.leash || d > this.d.sight * 2)) { this.set('heimkehr'); this.attack = null; }
     switch (this.state) {
@@ -150,10 +153,26 @@ class Wurzling {
     if (p1 >= 0.95 && A.class === 'schwer' && !k.dust) { k.dust = true; this.sfx('stampf', { vol: 0.7 }); fx?.dust(_a.set(this.pos.x + hx * 1.3, this.pos.y, this.pos.z + hz * 1.3), 9, { size: 0.28 }); }
     const T = this.ctx.player; if (p1 > 0 && p0 < 1 && !k.done && T && T.alive !== false && T.mode === 'land' && Math.abs(T.pos.y - this.pos.y) < (A.class === 'unblockbar' ? 0.9 : 1.7) && sweepHit(this.pos.x, this.pos.z, this.heading, A.arc, p0, p1, A.range, T.pos.x, T.pos.z, 0.32)) {
       k.done = true; const r = T.damage(A.damage, { class: A.class, from: this.pos, attacker: this, knock: A.class === 'schwer' ? 1.5 : 1 });
-      if (r && (r.result === 'perfekt' || r.result === 'pariert')) { this.vel.x -= hx * 3; this.vel.z -= hz * 3; if (r.foeStagger || this.foe.addPosture(r.foePosture, this.mgr.t)) { this.stagger(); return; } this.recoilT = this.mgr.t; k.t = A.startup + A.active + A.recovery * 0.25; }
+      if (r && (r.result === 'perfekt' || r.result === 'pariert')) { if (this.far) { this.mgr.net.parried(this, r); this.recoilT = this.mgr.t; } else if (this.parried(r)) return; }
       else if (r && r.result === 'ausgewichen') k.done = false;
     }
     if (ph === 'ende') { this.attack = null; this.set('umkreisen'); this.pause = rnd(...AI.attackPause); if (Math.random() < 0.4) this.orbit *= -1; }
+  }
+
+  parried(r) { // true: taumelt
+    const hx = -Math.sin(this.heading), hz = -Math.cos(this.heading), k = this.attack; this.vel.x -= hx * 3; this.vel.z -= hz * 3; if (r.foeStagger || this.foe.addPosture(r.foePosture, this.mgr.t)) { this.stagger(); return true; }
+    this.recoilT = this.mgr.t; if (k) { const A = k.a; k.t = A.startup + A.active + A.recovery * 0.25; k.done = true; } return false;
+  }
+  // Koop: Gegner eines Mitspielers. Lage und Angriff kommen von dort, Treffer auf die eigene Figur werden hier geprüft, damit Parieren ohne Verzögerung klappt.
+  follow(dt) {
+    const n = this.net, P = this.pos, t = this.mgr.t; if (!n) return; this.st += dt; n.age += dt; const u = Math.min(n.age, 0.25), k = 1 - Math.exp(-12 * dt), ox = P.x, oz = P.z;
+    P.x += (n.x + n.vx * u - P.x) * k; P.z += (n.z + n.vz * u - P.z) * k; P.y = damp(P.y, this.mgr.ground(P.x, P.z), 25, dt); if (Math.hypot(n.x - P.x, n.z - P.z) > 8) { P.x = n.x; P.z = n.z; }
+    this.heading = wrapAngle(this.heading + wrapAngle(n.heading - this.heading) * k); if (dt > 0) { this.vel.x = damp(this.vel.x, clamp((P.x - ox) / dt, -9, 9), 14, dt); this.vel.z = damp(this.vel.z, clamp((P.z - oz) / dt, -9, 9), 14, dt); } this.speed = Math.hypot(this.vel.x, this.vel.z);
+    if (n.fresh) { n.fresh = false; this.foe.hp = n.hp; this.foe.posture.value = n.posture;
+      if (n.state === 'tot') return this.die({ x: 0, z: 0 });
+      if (n.state !== this.state) { if (n.state === 'taumeln') { this.foe.staggerUntil = t + this.d.stagger; this.sfx('taumeln'); } else if (this.state === 'taumeln') this.foe.staggerUntil = -99; if (n.state === 'bemerkt') this.sfx('knurren'); this.set(n.state); if (n.state !== 'angriff') this.attack = null; }
+      const a = this.d.attacks[n.atk]; if (a && n.state === 'angriff' && n.atkN !== this.atkN) { this.atkN = n.atkN; this.attack = { a, t: n.atkT, p: 0, done: false }; this.cue(a); } }
+    if (this.aware) this.combatT = t; const T = this.ctx.player, dx = T.pos.x - P.x, dz = T.pos.z - P.z; if (this.state === 'angriff' && this.attack) this.strike(dt, dx, dz, Math.hypot(dx, dz) || 1e-3, this.heading);
   }
 
   animate(dt) {
@@ -191,10 +210,10 @@ class Dornspucker extends Wurzling {
     super.build(); const m = this.model; m.mat.color.set(0xc3cf9c); const f = new THREE.Mesh(bloom(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide })); f.castShadow = true; m.head.add(f);
     m.seed = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.mgr.halo, color: 0xc8ff5a, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false })); m.seed.position.set(0, -0.2, -0.05); m.seed.visible = false; m.arms[0].hand.add(m.seed);
   }
-  sees() { const T = this.ctx.player.pos, P = this.pos; for (let i = 1; i < 8; i++) { const u = i / 8; if (this.mgr.ground(lerp(P.x, T.x, u), lerp(P.z, T.z, u)) > lerp(P.y, T.y, u) + 1.25) return false; } return true; }
+  sees() { const T = (this.T || this.ctx.player).pos, P = this.pos; for (let i = 1; i < 8; i++) { const u = i / 8; if (this.mgr.ground(lerp(P.x, T.x, u), lerp(P.z, T.z, u)) > lerp(P.y, T.y, u) + 1.25) return false; } return true; }
   think(dt) {
     if (this.state !== 'umkreisen' && this.state !== 'verfolgen') return super.think(dt);
-    const T = this.ctx.player, P = this.pos, dx = T.pos.x - P.x, dz = T.pos.z - P.z, d = Math.hypot(dx, dz) || 1e-3, home = Math.hypot(P.x - this.home.x, P.z - this.home.z), t = this.mgr.t;
+    const T = this.mgr.target(this), P = this.pos, dx = T.pos.x - P.x, dz = T.pos.z - P.z, d = Math.hypot(dx, dz) || 1e-3, home = Math.hypot(P.x - this.home.x, P.z - this.home.z), t = this.mgr.t;
     if (this.foe.staggered(t) || T.mode !== 'land' && T.mode !== 'schwimmen' || home > this.d.leash || d > this.d.sight * 2) return super.think(dt);
     this.st += dt; this.foe.update(dt); this.combatT = t; const toT = Math.atan2(-dx, -dz), ux = dx / d, uz = dz / d, see = this.sees();
     if (this.blocked) { this.orbit *= -1; this.blocked = false; } if (Math.random() < dt * 0.2) this.orbit *= -1;
@@ -205,8 +224,8 @@ class Dornspucker extends Wurzling {
   }
   strike(dt, dx, dz, d, toT) {
     const k = this.attack, A = k.a; if (A.class !== 'projektil') return super.strike(dt, dx, dz, d, toT);
-    k.t += dt; this.combatT = this.mgr.t; const ph = attackPhase(A, k.t)[0]; this.move(0, 0, 0, dt, toT, ph === 'startup' ? 9 : 3);
-    if (this.ctx.player.mode !== 'land' && ph === 'startup') { this.attack = null; this.set('umkreisen'); return; }
+    k.t += dt; this.combatT = this.mgr.t; if (this.far) { if (k.t >= A.startup + A.active * 0.5) k.fired = true; return; } const ph = attackPhase(A, k.t)[0]; this.move(0, 0, 0, dt, toT, ph === 'startup' ? 9 : 3);
+    if ((this.T || this.ctx.player).mode !== 'land' && ph === 'startup') { this.attack = null; this.set('umkreisen'); return; }
     if (k.t >= A.startup + A.active * 0.5 && !k.fired) { k.fired = true; k.left--; this.mgr.shoot(this, A); }
     if (k.fired && k.left > 0 && k.t >= A.startup + A.active) { k.fired = false; k.t = A.startup + A.active * 1.5 - A.rhythm; }
     if (ph === 'ende') { this.attack = null; this.set('umkreisen'); this.pause = rnd(1.1, 2.4); }
@@ -231,17 +250,25 @@ export class Enemies {
   // Gegner entstehen erst, wenn die Figur näher kommt, und verschwinden weit weg wieder. Besiegte bleiben besiegt.
   populate(dt, P) {
     if ((this.scan -= dt) > 0) return; this.scan = 0.1; let near = null, nd = AI.spawnRange;
-    for (const s of this.spawns) if (!s.live && !s.dead) { const d = Math.hypot(s.x - P.x, s.z - P.z); if (d < nd) { nd = d; near = s; } }
+    for (const s of this.spawns) if (!s.live && !s.dead && !this.net?.claimed(s.i)) { const d = Math.hypot(s.x - P.x, s.z - P.z); if (d < nd) { nd = d; near = s; } }
     if (near) { const e = new (TYPES[near.type] || Wurzling)(this, near.x, near.z, near.i); e.src = near; near.live = true; this.list.push(e); }
     for (let i = this.list.length - 1; i >= 0; i--) { const e = this.list[i], d = Math.hypot(e.pos.x - P.x, e.pos.z - P.z); if (e.dead && e.src) e.src.dead = true; if ((e.dead && e.st > 4) || d > AI.despawnRange) { e.free(); if (e.src) e.src.live = false; this.list.splice(i, 1); } }
   }
+  target(e) { // nächster Spieler; wer zuschlägt, zieht den Gegner kurz auf sich
+    const me = this.ctx.player, all = this.net?.figures(); if (!all?.length) return e.T = me; const ok = T => T.mode === 'land' || T.mode === 'schwimmen', D = T => Math.hypot(T.pos.x - e.pos.x, T.pos.z - e.pos.z);
+    if (e.T !== me && !all.includes(e.T)) e.T = null; if (e.T && ok(e.T) && this.t < (e.lockT || 0)) return e.T;
+    let b = e.T && ok(e.T) ? e.T : null, bd = b ? D(b) * 0.75 : 1e9; for (const T of [me, ...all]) if (T !== b && ok(T)) { const d = D(T); if (d < bd) { bd = d; b = T; } } return e.T = b || me;
+  }
   attackers() { let n = 0; for (const e of this.list) if (e.attacking && e.attack?.a.class !== 'projektil') n++; return n; }
   shooters() { let n = 0; for (const e of this.list) if (e.state === 'angriff' && e.attack?.a.class === 'projektil') n++; return n; }
-  alarm(src) { for (const e of this.list) if (e !== src && !e.dead && !e.aware && e.state !== 'bemerkt' && Math.hypot(e.pos.x - src.pos.x, e.pos.z - src.pos.z) < AI.alarmRange) { e.set('bemerkt'); e.st = -rnd(0, 0.4); } }
+  alarm(src) { for (const e of this.list) if (e !== src && !e.far && !e.dead && !e.aware && e.state !== 'bemerkt' && Math.hypot(e.pos.x - src.pos.x, e.pos.z - src.pos.z) < AI.alarmRange) { e.set('bemerkt'); e.st = -rnd(0, 0.4); } }
   shoot(e, A) {
-    const s = this.shots.find(s => !s.on), T = this.ctx.player; if (!s) return; const hx = -Math.sin(e.heading), hz = -Math.cos(e.heading), rx = -hz, rz = hx;
+    const s = this.shots.find(s => !s.on), T = e.T || this.ctx.player; if (!s) return; const hx = -Math.sin(e.heading), hz = -Math.cos(e.heading), rx = -hz, rz = hx;
     s.m.position.set(e.pos.x + hx * 0.8 + rx * 0.2, e.pos.y + 1.35, e.pos.z + hz * 0.8 + rz * 0.2); const d = s.m.position.distanceTo(T.pos), k = d / PJ.speed * PJ.lead;
-    s.dir.set(T.pos.x + (T.vel?.x || 0) * k, T.pos.y + 1.15, T.pos.z + (T.vel?.z || 0) * k).sub(s.m.position).normalize(); Object.assign(s, { on: true, t: 0, speed: PJ.speed, back: null, owner: e, a: A }); s.m.material.color.set(0xf2ffc0); s.h.material.color.set(0xb8ff4a); s.m.visible = true; s.m.lookAt(_a.copy(s.m.position).sub(s.dir)); e.sfx('schuss'); this.ctx.fx?.leaves(s.m.position, 2);
+    s.dir.set(T.pos.x + (T.vel?.x || 0) * k, T.pos.y + 1.15, T.pos.z + (T.vel?.z || 0) * k).sub(s.m.position).normalize(); this.launch(s, e, A); this.net?.shot(e, s, e.d.attacks.indexOf(A));
+  }
+  launch(s, e, A) {
+    Object.assign(s, { on: true, t: 0, speed: PJ.speed, back: null, owner: e, a: A }); s.m.material.color.set(0xf2ffc0); s.h.material.color.set(0xb8ff4a); s.m.visible = true; s.m.lookAt(_a.copy(s.m.position).sub(s.dir)); e.sfx('schuss'); this.ctx.fx?.leaves(s.m.position, 2);
   }
   endShot(s, n = 5) { s.on = s.m.visible = false; if (n) this.ctx.fx?.splinters(s.m.position, { n, color: 0x8fae3c, color2: 0xd9f08a, size: 0.7 }); }
   updateShots(dt) {
@@ -264,8 +291,9 @@ export class Enemies {
   update(dt) {
     dt = Math.min(dt, 0.05); this.t += dt; const P = this.ctx.player?.pos, C = this.ctx.camera?.position; if (!P) return; this.populate(dt, P);
     for (const e of this.list) {
-      const d = e.pd = Math.hypot(e.pos.x - P.x, e.pos.z - P.z); if (d > AI.drawRange) { e.show(false); continue; } if (e.dead) { if (e.vis) e.animate(dt); else e.st += dt; continue; }
-      if (!e.vis) { e.pos.y = this.ground(e.pos.x, e.pos.z); e.show(true); e.cd = d; e.animate(0.016); } e.cd = C ? Math.hypot(e.pos.x - C.x, e.pos.y - C.y, e.pos.z - C.z) : d; if (d > AI.activeRange) continue; e.think(dt); if (!(d > 45 && (e.skip = !e.skip))) e.animate(d > 45 ? dt * 2 : dt);
+      const d = e.pd = Math.hypot(e.pos.x - P.x, e.pos.z - P.z), near = this.net ? this.net.nearest(e.pos, d) : d;
+      if (d > AI.drawRange) { e.show(false); if (e.dead) e.st += dt; else if (e.far) e.follow(dt); else if (near <= AI.activeRange) e.think(dt); continue; } if (e.dead) { if (e.vis) e.animate(dt); else e.st += dt; continue; }
+      if (!e.vis) { e.pos.y = this.ground(e.pos.x, e.pos.z); e.show(true); e.cd = d; e.animate(0.016); } e.cd = C ? Math.hypot(e.pos.x - C.x, e.pos.y - C.y, e.pos.z - C.z) : d; if (e.far) e.follow(dt); else if (near > AI.activeRange) continue; else e.think(dt); if (!(d > 45 && (e.skip = !e.skip))) e.animate(d > 45 ? dt * 2 : dt);
     }
     this.updateShots(dt);
     for (const f of this.fxs) if (f.on) { f.t += dt; const m = f.crack.material; if (!f.up) { const o = f.owner; if (o.state !== 'angriff' || f.t > 1.5) { f.on = f.g.visible = false; continue; } if (f.t < 0.42) f.g.position.copy(o.pos), f.g.rotation.y = o.heading; f.crack.scale.set(1, 1, 0.4 + 2.35 * smooth(0, 0.6, f.t)); m.opacity = 0.55 + 0.35 * Math.sin(this.t * 24); } else { const u = f.t; f.sp.position.y = u < 0.09 ? lerp(-1.1, 0.05, u / 0.09) : -1.35 * smooth(0.5, 1.1, u); m.opacity = Math.max(0, 0.9 - u * 1.6); if (u > 1.1) f.on = f.g.visible = false; } }
