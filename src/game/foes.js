@@ -74,7 +74,7 @@ class Beast extends Wurzling {
 }
 function land(e, A, knock) { // Treffer an der Figur auflösen; true = der Gegner taumelt
   const k = e.attack; k.done = true; const r = e.ctx.player.damage(A.damage, { class: A.class, from: e.pos, attacker: e, knock });
-  if (r && (r.result === 'perfekt' || r.result === 'pariert')) { if (e.far) { e.mgr.net.parried(e, r); e.recoilT = e.mgr.t; } else return e.parried(r); } else if (r?.result === 'ausgewichen') k.done = false; return false;
+  if (r && (r.result === 'perfekt' || r.result === 'pariert')) { if (e.far) { e.mgr.net.parried(e, r); e.recoilT = e.mgr.t; } else return e.parried(r); } else if (r?.result === 'ausgewichen') k.done = false; else if (r?.result === 'block') e.bounce(); return false;
 }
 const target = e => e.mgr.target?.(e) || e.ctx.player;
 const go = (e, A) => { e.attack = { a: A, t: 0, p: 0, done: false, left: A.shots || 0 }; e.last = A; e.set('angriff'); e.cue(A); };
@@ -104,7 +104,7 @@ class Klippenkrabbe extends Beast {
   }
   takeHit(hit) {
     const d = hit.dir, front = d && -(d.x * -Math.sin(this.heading) + d.z * -Math.cos(this.heading)) > 0.3;
-    if (!this.dead && !hit.by && front && this.aware && !this.foe.staggered(this.mgr.t)) { hit = { ...hit, damage: hit.damage * this.d.armor }; const p = _a.set(this.pos.x - d.x * 0.6, this.pos.y + 0.8, this.pos.z - d.z * 0.6); this.ctx.fx?.sparks(p, { n: 8, speed: 4, flash: 0.6 }); this.sfx('block'); if (this.mgr.t - (this.toldT ?? -9) > 2) { this.toldT = this.mgr.t; this.ctx.fx?.text('Panzer', _pl.set(p.x, p.y + 0.9, p.z), { color: '#b9c4c8', size: 0.85 }); } }
+    if (!this.dead && !hit.by && front && this.aware && !this.foe.staggered(this.mgr.t)) { hit = { ...hit, damage: hit.damage * this.d.armor }; const p = _a.set(this.pos.x - d.x * 0.6, this.pos.y + 0.8, this.pos.z - d.z * 0.6); this.ctx.fx?.sparks(p, { n: 8, speed: 4, flash: 0.6 }); this.rang = true; this.sfx('block'); if (this.mgr.t - (this.toldT ?? -9) > 2) { this.toldT = this.mgr.t; this.ctx.fx?.text('Panzer', _pl.set(p.x, p.y + 0.9, p.z), { color: '#b9c4c8', size: 0.85 }); } }
     return super.takeHit(hit);
   }
   rig(dt, { m, w, sp, lx, lz, flinch, t, near }) {

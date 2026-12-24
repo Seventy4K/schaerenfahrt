@@ -5,7 +5,7 @@ import { Foe, attackPhase, sweepHit, wrapAngle } from '../core/combat.js';
 import { clamp, lerp, smooth } from '../core/noise.js';
 import { bake, ball, cyl, ik2 } from './player.js';
 import { assignFoes } from '../core/foes.js';
-import { BAU, Impact, Ragdoll, SINK, crowd, movers, stay } from './ragdoll.js'; import phys from '../data/physics.json';
+import { BAU, Impact, Ragdoll, SINK, crowd, movers, stay } from './ragdoll.js'; import { Rebound } from './clash.js'; import phys from '../data/physics.json';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, AI = data.ai, W0 = data.enemies.wurzling;
 const damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt), rnd = (a, b) => a + Math.random() * (b - a);
 const UP = 0.42, FO = 0.44, TH = 0.38, SN = 0.38, ANK = 0.07, HIP = 0.74;
@@ -170,11 +170,12 @@ export class Wurzling {
     const T = this.ctx.player; if (p1 > 0 && p0 < 1 && !k.done && T && T.alive !== false && T.mode === 'land' && Math.abs(T.pos.y - this.pos.y) < (A.class === 'unblockbar' ? 0.9 : 1.7) && sweepHit(this.pos.x, this.pos.z, this.heading, A.arc, p0, p1, A.range, T.pos.x, T.pos.z, 0.32)) {
       k.done = true; const r = T.damage(A.damage, { class: A.class, from: this.pos, attacker: this, knock: A.class === 'schwer' ? 1.5 : 1 });
       if (r && (r.result === 'perfekt' || r.result === 'pariert')) { if (this.far) { this.mgr.net.parried(this, r); this.recoilT = this.mgr.t; } else if (this.parried(r)) return; }
-      else if (r && r.result === 'ausgewichen') k.done = false;
+      else if (r && r.result === 'ausgewichen') k.done = false; else if (r?.result === 'block') this.bounce();
     }
     if (ph === 'ende') { this.attack = null; this.set('umkreisen'); this.pause = rnd(...AI.attackPause); if (Math.random() < 0.4) this.orbit *= -1; }
   }
 
+  bounce() { this.imp.hit({ x: Math.sin(this.heading), z: Math.cos(this.heading) }, this.heading, phys.clash.block, -0.5); (this.back ||= new Rebound()).start(this.attack, this.ak ?? 1.5, 0.8); } // Der Schlag prallt am Schild ab, nur sichtbar
   parried(r) { // true: taumelt
     const hx = -Math.sin(this.heading), hz = -Math.cos(this.heading), k = this.attack; this.vel.x -= hx * 3; this.vel.z -= hz * 3; this.imp.hit({ x: -hx, z: -hz }, this.heading, r.result === 'perfekt' ? 1.5 : 0.9, -0.6); if (r.foeStagger || this.foe.addPosture(r.foePosture, this.mgr.t)) { this.stagger(); return true; }
     this.recoilT = this.mgr.t; if (k) { const A = k.a; k.t = A.startup + A.active + A.recovery * 0.25; k.done = true; } return false;
@@ -198,7 +199,7 @@ export class Wurzling {
     const br = Math.sin(t * 1.9), L = 0.7 + 0.36 * sp, duty = Math.min(0.64, 0.72 / L); this.phase = (this.phase + sp / L * dt) % 1; const mv = clamp(sp / 0.9, 0, 1), sw = Math.sin((this.phase - duty / 2) * TAU + Math.PI / 2);
     o.set(IDLE); mix(o, STALK, w.stalk); mix(o, RUN, w.run); o[6] += br * 0.03; o[12] += br * 0.015; o[15] += br * 0.015; o[8] += Math.sin(t * 0.8) * 0.04 + sw * 0.07 * mv; o[10] += Math.sin(t * 0.53) * 0.25 * (1 - w.stalk) * (1 - w.run); o[7] += sw * -0.18 * mv; o[4] += sw * 0.1 * mv; o[13] += sw * 0.22 * mv; o[16] -= sw * 0.22 * mv; o[1] -= Math.cos((this.phase - duty / 2) * 2 * TAU) * 0.022 * mv;
     if (w.alert > 0.01) mix(o, ALERT, w.alert);
-    if (w.atk > 0.01) { if (this.attack && this.state === 'angriff') { const [p, u] = attackPhase(this.attack.a, this.attack.t); this.ak = p === 'startup' ? u : p === 'active' ? 1 + u : p === 'recovery' ? 2 + u : 3; this.aid = this.attack.a.id; } sample(T, KEYS[this.aid] || KEYS.leicht, this.ak ?? 3); if (this.attack && this.ak < 1) { const q = this.ak * this.ak * 0.014; T[11] += Math.sin(t * 47) * q; T[14] += Math.sin(t * 43) * q; T[8] += Math.sin(t * 39) * q; } mix(o, T, w.atk); }
+    if (w.atk > 0.01) { if (this.attack && this.state === 'angriff') { const [p, u] = attackPhase(this.attack.a, this.attack.t); this.ak = p === 'startup' ? u : p === 'active' ? 1 + u : p === 'recovery' ? 2 + u : 3; this.aid = this.attack.a.id; } { const K = KEYS[this.aid] || KEYS.leicht; this.back?.step(dt, this.attack); if (this.back) this.back.sample(T, this.ak ?? 3, (q, a) => sample(q, K, a), mix); else sample(T, K, this.ak ?? 3); } if (this.attack && this.ak < 1) { const q = this.ak * this.ak * 0.014; T[11] += Math.sin(t * 47) * q; T[14] += Math.sin(t * 43) * q; T[8] += Math.sin(t * 39) * q; } mix(o, T, w.atk); }
     { const g = mt - this.recoilT; if (g < 0.6) mix(o, RECOIL, g < 0.06 ? g / 0.06 : 1 - smooth(0.25, 0.6, g)); } { const g = mt - this.flinchT; if (g < 0.35) mix(o, FLINCH, 0.45 * (g < 0.05 ? g / 0.05 : 1 - smooth(0.12, 0.35, g))); }
     if (w.limp > 0.01) { T.set(LIMP); const s = mt - (this.foe.staggerUntil - this.d.stagger); mix(T, RECOIL, 1 - smooth(0.12, 0.45, s)); T[8] += Math.sin(t * 3.4) * 0.12; T[5] += Math.sin(t * 3.4 + 1) * 0.05; T[10] += Math.sin(t * 2.6) * 0.3; mix(o, T, w.limp); }
     this.imp.step(dt); this.imp.pose(o);

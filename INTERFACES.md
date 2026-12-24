@@ -201,3 +201,11 @@ Koop: Tat `takt` = [0 Trommel, 1 Gesang, 2 nur Stand; Halbton; Lied; Stelle in s
 `e.corpse(dt)` in enemies.js ist der gemeinsame Todesfall (bleibt liegen, versinkt, `e.gone`). `this.lastBlow` merkt sich den letzten Schlag. Tjalvar behält seinen eigenen Untergang.
 `Impact`: Federn für Hüfte, Brust, Kopf. `imp.hit(richtung, blickrichtung, wucht, seite)`; seite = -1..1, Schwungrichtung des Hiebs. Rein sichtbar, Steuerung, Trefferzeiten und Schaden hängen nie davon ab.
 `Cape` ersetzt die alte Umhangrechnung, `cloth.reset()` nach Ortswechseln (Sprünge über 1,6 m erkennt es selbst). Jeder Rechner simuliert Körper und Stoff für sich, im Koop reist nichts davon mit.
+
+
+### Stämme und Klingen (setzt auf Körperphysik auf)
+- `src/core/timber.js`: `Log extends Rigid`, ein langer, sich verjüngender Zylinder. Tastet den Boden an neun Stellen ab, `env.solids(x,z,R)` liefert Hindernisse als Kapseln `{x,z,y0,y1,r}` (Fels, Baum, Stumpf) oder `{a,b,r,log}` (anderer Stamm). Auftrieb je Abschnitt. Werte: `physics.json/timber`.
+- `src/game/logs.js`: `terrain.logs`, `fell(o,dx,dz)` kippt den Baum um die Schnittkante (Stab am Drehpunkt), löst ihn bei Berührung oder `snap` und übergibt Drehung und Tempo an `Log`. `at(p)` findet den Stamm an einem Punkt. `terrain.fell` behält Aufruf und Holzgewinn, deshalb bleibt der Koop-Vorgang `baum` unverändert; jeder rechnet den Stamm für sich.
+- `src/game/clash.js`: `player.clash`. `blade(P,a,b)` prüft die Klinge im aktiven Teil gegen Fels, Runen, Bäume, Stämme und Mauern, nur wenn kein Gegner in Reichweite ist. `foe(P,e)` lässt die Waffe an Krabbenpanzer (`e.rang`) und Felsling abprallen. `Rebound` federt nur das Bild zurück, `atk.t` läuft unverändert weiter. Gegner: `bounce()` nach `result === 'block'`. Werte: `physics.json/clash`. Ton `klirr`.
+- Neue Baumart: Eintrag in `ART` (logs.js) und in `CHOP` (terrain.js).
+- Prüfen: `node test/physics.test.mjs`, `node tools/baeume.mjs <ordner> [folge]`, nach dem Bauen `node tools/klinge-spiel.mjs <ordner> [fels,baum,schild]`.

@@ -2,15 +2,15 @@
 // Körper: Quader mit Masse und Trägheit, Gelenke als Kugelgelenk mit Anschlag, Boden als Ebene unter jedem Körper, Wände, Wasser.
 const cl = (x, a, b) => x < a ? a : x > b ? b : x;
 export const rot = (q, x, y, z, o) => { const tx = 2 * (q[1] * z - q[2] * y), ty = 2 * (q[2] * x - q[0] * z), tz = 2 * (q[0] * y - q[1] * x); o[0] = x + q[3] * tx + q[1] * tz - q[2] * ty; o[1] = y + q[3] * ty + q[2] * tx - q[0] * tz; o[2] = z + q[3] * tz + q[0] * ty - q[1] * tx; return o; };
-const inv = (q, x, y, z, o) => { _c[0] = -q[0]; _c[1] = -q[1]; _c[2] = -q[2]; _c[3] = q[3]; return rot(_c, x, y, z, o); };
+export const inv = (q, x, y, z, o) => { _c[0] = -q[0]; _c[1] = -q[1]; _c[2] = -q[2]; _c[3] = q[3]; return rot(_c, x, y, z, o); };
 const mul = (a, b, o) => { const x = a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], y = a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], z = a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], w = a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]; o[0] = x; o[1] = y; o[2] = z; o[3] = w; return o; };
 const _c = [0, 0, 0, 1], _l = [0, 0, 0], _i = [0, 0, 0], _r = [0, 0, 0], _ra = [0, 0, 0], _rb = [0, 0, 0], _u = [0, 0, 0], _w = [0, 0, 0], _qd = [0, 0, 0, 1], _qe = [0, 0, 0, 1];
 const spin = (b, x, y, z) => { const q = b.q, a = 0.5 * (x * q[3] + y * q[2] - z * q[1]), c = 0.5 * (y * q[3] + z * q[0] - x * q[2]), d = 0.5 * (z * q[3] + x * q[1] - y * q[0]), w = -0.5 * (x * q[0] + y * q[1] + z * q[2]); q[0] += a; q[1] += c; q[2] += d; q[3] += w; const l = 1 / Math.hypot(q[0], q[1], q[2], q[3]); q[0] *= l; q[1] *= l; q[2] *= l; q[3] *= l; };
 const iw = (b, x, y, z, o) => { inv(b.q, x, y, z, _l); return rot(b.q, _l[0] * b.ii[0], _l[1] * b.ii[1], _l[2] * b.ii[2], o); }; // Trägheit^-1 * Vektor, im Raum
 const cross = (a, x, y, z, o) => { o[0] = a[1] * z - a[2] * y; o[1] = a[2] * x - a[0] * z; o[2] = a[0] * y - a[1] * x; return o; };
-const weight = (b, r, nx, ny, nz) => { cross(r, nx, ny, nz, _r); const x = _r[0], y = _r[1], z = _r[2]; iw(b, x, y, z, _i); return b.im + x * _i[0] + y * _i[1] + z * _i[2]; };
-const push = (b, r, px, py, pz) => { b.p[0] += px * b.im; b.p[1] += py * b.im; b.p[2] += pz * b.im; cross(r, px, py, pz, _r); iw(b, _r[0], _r[1], _r[2], _i); spin(b, _i[0], _i[1], _i[2]); };
-const kick = (b, r, px, py, pz) => { b.v[0] += px * b.im; b.v[1] += py * b.im; b.v[2] += pz * b.im; cross(r, px, py, pz, _r); iw(b, _r[0], _r[1], _r[2], _i); b.w[0] += _i[0]; b.w[1] += _i[1]; b.w[2] += _i[2]; };
+export const weight = (b, r, nx, ny, nz) => { cross(r, nx, ny, nz, _r); const x = _r[0], y = _r[1], z = _r[2]; iw(b, x, y, z, _i); return b.im + x * _i[0] + y * _i[1] + z * _i[2]; };
+export const push = (b, r, px, py, pz) => { b.p[0] += px * b.im; b.p[1] += py * b.im; b.p[2] += pz * b.im; cross(r, px, py, pz, _r); iw(b, _r[0], _r[1], _r[2], _i); spin(b, _i[0], _i[1], _i[2]); };
+export const kick = (b, r, px, py, pz) => { b.v[0] += px * b.im; b.v[1] += py * b.im; b.v[2] += pz * b.im; cross(r, px, py, pz, _r); iw(b, _r[0], _r[1], _r[2], _i); b.w[0] += _i[0]; b.w[1] += _i[1]; b.w[2] += _i[2]; };
 
 export class Rigid {
   // env: {ground(x,z), wall?(x,z,r)->[x,z], water?(x,z)}; o: Werte aus physics.json/ragdoll
@@ -36,8 +36,9 @@ export class Rigid {
     if (movers) for (const m of movers) for (const b of this.B) { const dx = b.p[0] - m.x, dz = b.p[2] - m.z, d = Math.hypot(dx, dz), R = m.r + b.r * 0.6; if (d < R && b.p[1] > m.y - 0.3 && b.p[1] < m.y + m.h) { const k = Math.min(2.4, (R - d) * 14) / (d || 1); b.v[0] += (dx * k - b.v[0]) * 0.3; b.v[2] += (dz * k - b.v[2]) * 0.3; this.wake(); } }
     if (this.asleep) return; this.sense(); const o = this.o, n = Math.max(1, Math.round(o.substeps * dt * 60)), h = dt / n, tone = o.tone[1] + (o.tone[0] - o.tone[1]) * Math.max(0, 1 - this.t / o.toneTime);
     for (let i = 0; i < n; i++) this.sub(h, tone);
-    let e = 0; for (const b of this.B) { e = Math.max(e, Math.hypot(...b.v), Math.hypot(...b.w) * b.R * 0.7); } this.motion = e; this.still = e < o.sleep * (b0(this) ? 3 : 1) ? this.still + dt : 0; if (this.still > 0.6) this.asleep = true;
+    let e = 0; for (const b of this.B) e = Math.max(e, this.rate(b)); this.motion = e; this.still = e < o.sleep * (b0(this) ? 3 : 1) ? this.still + dt : 0; if (this.still > 0.6) this.asleep = true;
   }
+  rate(b) { return Math.max(Math.hypot(...b.v), Math.hypot(...b.w) * b.R * 0.7); } // wie schnell sich der Körper sichtbar bewegt
   sub(h, tone) {
     const o = this.o, B = this.B, ih = 1 / h, vmax = o.maxSpeed;
     for (const b of B) {
@@ -51,7 +52,7 @@ export class Rigid {
     for (const b of B) this.floor(b);
     for (const b of B) { // Tempo aus dem Weg
       for (let k = 0; k < 3; k++) b.v[k] = (b.p[k] - b.pp[k]) * ih; const p = b.pq; _qd[0] = -p[0]; _qd[1] = -p[1]; _qd[2] = -p[2]; _qd[3] = p[3]; mul(b.q, _qd, _qe); const s = _qe[3] < 0 ? -2 * ih : 2 * ih; b.w[0] = _qe[0] * s; b.w[1] = _qe[1] * s; b.w[2] = _qe[2] * s;
-      if (b.touch) { const vn = b.v[0] * b.n[0] + b.v[1] * b.n[1] + b.v[2] * b.n[2]; if (b.vin > 1.2 && vn < b.vin * o.bounce) { const d = b.vin * o.bounce - Math.max(0, vn); for (let k = 0; k < 3; k++) b.v[k] += b.n[k] * d * 0.5; if (this.hits.length < 6) this.hits.push([b, b.vin]); } else { const m = Math.max(0.9, -b.vin), d = vn - m; if (d > 0) for (let k = 0; k < 3; k++) b.v[k] -= b.n[k] * d; } /* Herausschieben aus dem Boden darf nicht wegschleudern */ const r = Math.exp(-5 * h); for (let k = 0; k < 3; k++) b.w[k] *= r; }
+      if (b.touch) { const vn = b.v[0] * b.n[0] + b.v[1] * b.n[1] + b.v[2] * b.n[2]; if (b.vin > 1.2 && vn < b.vin * o.bounce) { const d = b.vin * o.bounce - Math.max(0, vn); for (let k = 0; k < 3; k++) b.v[k] += b.n[k] * d * 0.5; if (this.hits.length < 6) this.hits.push([b, b.vin]); } else { const m = Math.max(0.9, -b.vin), d = vn - m; if (d > 0) for (let k = 0; k < 3; k++) b.v[k] -= b.n[k] * d; } /* Herausschieben aus dem Boden darf nicht wegschleudern */ const r = Math.exp(-(b.roll ?? 5) * h); for (let k = 0; k < 3; k++) b.w[k] *= r; }
     }
     const f = 1 - Math.exp(-tone * h); for (const j of this.J) if (j.on) { const { a, b } = j, ia = 1 / Math.max(...a.ii), ib = 1 / Math.max(...b.ii), s = ia + ib; for (let k = 0; k < 3; k++) { const d = (b.w[k] - a.w[k]) * f; a.w[k] += d * ib / s; b.w[k] -= d * ia / s; } } // Gelenkreibung
   }

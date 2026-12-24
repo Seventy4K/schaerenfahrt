@@ -9,7 +9,7 @@ import { Trail } from './fx.js';
 import { weaponStats } from '../core/gear.js'; import { TRAIL, swingKeys } from './weapons.js';
 import { NP, basisQuat, pose, blend } from './rigmath.js'; import { stride, footPath, bodyGait, leapPose, steadyLong } from './gait.js';
 import { design as figur, hueterKopf, hueterFell, hueterSchild } from './figuren.js';
-import { evadeSpec, evadeSpeed, rollSpin, rollPose, groundRoll, stepPose, stepFoot } from './evade.js'; import { Inertia } from './inertia.js'; import { sampleCurve } from './rigmath.js'; import { BAU, Cape, Impact, Ragdoll } from './ragdoll.js';
+import { evadeSpec, evadeSpeed, rollSpin, rollPose, groundRoll, stepPose, stepFoot } from './evade.js'; import { Inertia } from './inertia.js'; import { sampleCurve } from './rigmath.js'; import { Clash } from './clash.js'; import { BAU, Cape, Impact, Ragdoll } from './ragdoll.js';
 export { basisQuat, pose, blend };
 const C = data.player, R = C.response, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 const damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt);
@@ -164,7 +164,7 @@ export class Player {
     this._reset(); this.camera = ctx.camera;
   }
   _reset() { this.deck = this.ride = null; this.leaning = this.bailing = false;
-    this.imp = new Impact(0.8); this.lastBlow = null; if (this.rag) this._rise();
+    this.clash ||= new Clash(this.ctx); this.imp = new Impact(0.8); this.lastBlow = null; if (this.rag) this._rise();
     this.vel.set(0, 0, 0); this.grounded = true; this.airT = 0; this.atk = null; this.roll = null; this.combo = 0; this.comboT = -9; this.buf = null; this.regenAt = 0; this.heal = 0; this.hurtT = -9; this.guardT = -9; this.parryT = -9; this.eatT = -9; this.deadT = -9; this.knock = 0; this.climb = null;
     this.jumpBuf = -9; this.stepSide = [false, false]; this.smoothY = 0; this.exhausted = false; this.def.guard.reset(); this.def.posture.value = 0; this.def.chain.clear(); this.def.brokenUntil = -99; this.sliding = false; this.wasHeld = false; this.gear(true);
   }
@@ -321,10 +321,10 @@ export class Player {
     if (p1 > 0 && p0 < 1) {
       for (const e of c.enemies?.list || []) {
         if (e.dead || k.hit.has(e) || Math.abs(e.pos.y - this.pos.y) > 1.9 || !sweepHit(this.pos.x, this.pos.z, this.heading, A.arcs[k.i], p0, p1, A.range, e.pos.x, e.pos.z, 0.45)) continue;
-        k.hit.add(e); const bonus = this.def.chain.bonus(this.t); this.def.chain.clear(); e.takeHit({ damage: A.damage * A.combo[k.i], posture: A.posture * A.combo[k.i], ambush: A.ambush, bonus, weapon: A.kind, tier: A.tier, from: this.pos, dir: { x: hx, z: hz }, side: clamp((A.arcs[k.i][1] - A.arcs[k.i][0]) / 140, -1, 1) });
+        k.hit.add(e); const bonus = this.def.chain.bonus(this.t); this.def.chain.clear(); e.takeHit({ damage: A.damage * A.combo[k.i], posture: A.posture * A.combo[k.i], ambush: A.ambush, bonus, weapon: A.kind, tier: A.tier, from: this.pos, dir: { x: hx, z: hz }, side: clamp((A.arcs[k.i][1] - A.arcs[k.i][0]) / 140, -1, 1) }); this.clash.foe(this, e);
       }
       if (A.chop && !k.tree && p1 >= 0.45 && !k.hit.size && c.terrain?.hitTree) {
-        k.tree = true; const r = c.terrain.hitTree(this.pos.x, this.pos.z, hx, hz, A.range, A.chop); if (r) { const p = _a.set(r.x, r.y ?? this.pos.y + 1, r.z); if (Math.abs(p.y - this.pos.y) < 0.3) p.y = this.pos.y + 1; c.fx?.splinters(p, { n: r.felled ? 16 : 8, color2: 0xe0c08a }); c.fx?.hitstop(r.felled ? 90 : 60); c.fx?.shake(r.felled ? 0.4 : 0.22); this._sfx('hack'); if (r.felled) { this.wood += C.woodPerTree; this._sfx('baum'); c.fx?.text(`+${C.woodPerTree} Holz`, _b.set(this.pos.x, this.pos.y + 2.1, this.pos.z), { color: '#e6c58c', size: 0.9 }); } else c.fx?.leaves(_b.set(p.x, p.y + 1.6, p.z), 4); }
+        k.tree = true; const r = c.terrain.hitTree(this.pos.x, this.pos.z, hx, hz, A.range, A.chop); if (r) { const p = _a.set(r.x, r.y ?? this.pos.y + 1, r.z); if (Math.abs(p.y - this.pos.y) < 0.3) p.y = this.pos.y + 1; c.fx?.splinters(p, { n: r.felled ? 16 : 8, color2: 0xe0c08a }); c.fx?.hitstop(r.felled ? 90 : 60); c.fx?.shake(r.felled ? 0.4 : 0.22); this._sfx('hack'); if (!r.felled) this.clash.recoil(this, k, 0.45); if (r.felled) { this.wood += C.woodPerTree; this._sfx('baum'); c.fx?.text(`+${C.woodPerTree} Holz`, _b.set(this.pos.x, this.pos.y + 2.1, this.pos.z), { color: '#e6c58c', size: 0.9 }); } else c.fx?.leaves(_b.set(p.x, p.y + 1.6, p.z), 4); }
       }
     }
     if (k.t >= A.startup + A.active + A.recovery) this._endAttack();
@@ -353,7 +353,7 @@ export class Player {
     if (this.wp?.long) steadyLong(o, Math.max(run * W.move, W.air)); // Speer
     if (W.block > 0.01) { T.set(BLOCK); const g = clamp(1 - (t - this.guardT) / 0.28, 0, 1); blend(T, GUARDHIT, g * g * (3 - 2 * g)); T[1] += (o[1] - REST[1]) * 0.6; blend(o, T, W.block); }
     { const g = t - this.parryT; if (g < 0.42) blend(o, PARRY, smooth(0, 0.05, g) * (1 - smooth(0.16, 0.42, g))); }
-    if (this.atk || W.atk > 0.01) { if (this.atk) { const [p, u] = attackPhase(this.wp, this.atk.t); this.akT = p === 'startup' ? u : p === 'active' ? 1 + u : p === 'recovery' ? 2 + u : 3; this.akI = this.atk.i; } this.durs ||= [0, 0, 0]; this.durs[0] = this.wp.startup; this.durs[1] = this.wp.active; this.durs[2] = this.wp.recovery; sampleCurve(T, swingKeys(this.wp, this.akI || 0, SWINGS), this.akT ?? 3, this.durs); blend(o, T, W.atk); }
+    if (this.atk || W.atk > 0.01) { if (this.atk) { const [p, u] = attackPhase(this.wp, this.atk.t); this.akT = p === 'startup' ? u : p === 'active' ? 1 + u : p === 'recovery' ? 2 + u : 3; this.akI = this.atk.i; } this.durs ||= [0, 0, 0]; this.durs[0] = this.wp.startup; this.durs[1] = this.wp.active; this.durs[2] = this.wp.recovery; this.clash.back.step(dt, this.atk); this.clash.back.sample(T, this.akT ?? 3, (q, a) => sampleCurve(q, swingKeys(this.wp, this.akI || 0, SWINGS), a, this.durs), blend); blend(o, T, W.atk); }
     { const g = t - this.hurtT; if (g < 0.4 && !dead) blend(o, HURT, 0.55 * smooth(0, 0.08, g) * (1 - smooth(0.12, 0.4, g))); }
     if (W.broken > 0.01) { T.set(BROKEN); T[8] += Math.sin(t * 5) * 0.06; T[1] += Math.sin(t * 4) * 0.015; blend(o, T, W.broken); }
     if (W.eat > 0.01) { const k = W.eat; for (let i = 0; i < 3; i++) o[11 + i] += (EAT[i] + (i === 1 ? Math.sin(t * 16) * 0.015 : 0) - o[11 + i]) * k; o[9] -= 0.1 * k; }
@@ -401,7 +401,7 @@ export class Player {
     const fwd = -(vx * -sn + vz * -cs), wind = this.ctx.wind?.speed ?? 5, pitchC = o[3] + o[6]; let goal = 0.06 + clamp(-fwd * 0.075, -0.05, 0.44) + clamp(-this.vel.y * 0.07, 0, 1.2) * W.sail - pitchC * (swim || dead ? 0.15 : 0.85) * (1 - W.roll) + (boot ? 0.25 : 0);
     if (this.atk) goal += 0.12; if (this.roll) goal = step ? 0.16 : 0.1; this.capeV += ((goal - this.capeA) * 85 - this.capeV * 13) * dt; this.capeA = clamp(this.capeA + this.capeV * dt, -0.05, 1.9); this.sideA = damp(this.sideA, clamp((this.turn || 0) * 0.05, -0.35, 0.35) - (step ? this.sdx * 0.8 : 0), step ? 18 : 8, dt);
     this._cape(dt, boot ? this.pos.y + o[1] - 0.14 : null); m.braid.rotation.set(clamp(-(this.capeA * 0.45) - o[9] * 0.7 * (1 - W.roll) + 0.05, -1, 0.1), 0, this.sideA * -0.8);
-    if (this.trail.mesh.visible || this.atk) { const on = !!this.atk && this.akT > 0.9 && this.akT < 2.12; if (on) { m.root.updateMatrixWorld(true); const [i, e] = TRAIL[this.wp.kind]; _a.fromArray(i).applyMatrix4(m.axe.matrixWorld); _b.fromArray(e).applyMatrix4(m.axe.matrixWorld); } this.trail.update(dt, on, _a, _b); }
+    if (this.trail.mesh.visible || this.atk) { const on = !!this.atk && this.akT > 0.9 && this.akT < 2.12 && !this.atk.clash; if (on) { m.root.updateMatrixWorld(true); const [i, e] = TRAIL[this.wp.kind]; _a.fromArray(i).applyMatrix4(m.axe.matrixWorld); _b.fromArray(e).applyMatrix4(m.axe.matrixWorld); } this.trail.update(dt, on, _a, _b); if (on) this.clash.blade(this, _a, _b); }
     if (dead && t - this.deadT < 1) { const b = this.lastBlow || {}; this.rag = new Ragdoll(this.ctx, m.root, BAU.mensch(m), { vel: this.vel, dir: b.dir, kick: b.kick, density: 0.95, loose: this.inHand ? [m.axe, m.shield] : [], water: (x, z) => this._water(x, z) }); }
   }
   // Wechsel der Bewegung: je schneller die Eingabe wirken muss, desto kürzer klingt der alte Schwung nach

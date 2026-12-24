@@ -1,7 +1,7 @@
 // Gelände, Flüsse, Steg, Bewuchs und Runensteine. Alles prozedural, keine externen Dateien.
 import * as THREE from 'three';
 import { rng, perlin, fbm, clamp, lerp, smooth, hash2, hashString } from '../core/noise.js';
-import { MODELS2, CAPS2, FULL, poolMaterial, reedTuft } from './biomes.js';
+import { Logs } from './logs.js'; import { MODELS2, CAPS2, FULL, poolMaterial, reedTuft } from './biomes.js';
 
 const CH = 8; // 8×8 Chunks
 const QUALITY = {
@@ -217,7 +217,7 @@ export class Terrain {
     const w = this.world; this.colours = groundColours(w);
     this.heightTexture = new THREE.DataTexture(w.H, w.N, w.N, THREE.RedFormat, THREE.FloatType); this.heightTexture.minFilter = this.heightTexture.magFilter = THREE.NearestFilter; this.heightTexture.needsUpdate = true;
     this.buildGround(); this.buildRivers(); this.buildPier(); this.buildPlants(); this.buildTufts(); this.buildRunes();
-    this.falling = []; this.shaking = []; this.dmg = new Map(); this.p = ctx.focus || w.start;
+    this.logs = new Logs(this); this.shaking = []; this.dmg = new Map(); this.p = ctx.focus || w.start;
     const p = w.pier, dx = p.x1 - p.x0, dz = p.z1 - p.z0, l = Math.hypot(dx, dz); this.pierAxis = { x: p.x0, z: p.z0, dx: dx / l, dz: dz / l, l, hw: p.width / 2 + 0.08 };
     this.update(0);
   }
@@ -354,7 +354,7 @@ ${sway ? `{ float sw=${sway.toFixed(3)}*position.y*position.y*.012, ph=ip.x*.13+
   buildPlants() {
     const w = this.world, objs = this.objs = w.objects.map(o => ({ ...o })), grid = this.grid = new Map(), cs = 8; this.models = {}; this.near = [];
     this.matNear = this.plantMaterial(false, 1); this.matFar = this.plantMaterial(true, 0); this.matRock = this.plantMaterial(false, 0); this.matPool = poolMaterial(this.U);
-    const MD = models(); for (const t in MD) this.models[t] = MD[t].map(([f, s]) => ({ near: f(s, false), far: f(s, true) }));
+    const MD = models(); for (const t in MD) this.models[t] = MD[t].map(([f, s]) => ({ near: f(s, false), far: f(s, true), seed: s }));
     const berryGeo = berries(5), span = w.half * 2 / CH, buckets = new Map();
     for (const o of objs) {
       this.dress(o); const k = Math.floor(o.x / cs) * 4096 + Math.floor(o.z / cs); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(o);
@@ -458,9 +458,9 @@ ${sway ? `{ float sw=${sway.toFixed(3)}*position.y*position.y*.012, ph=ip.x*.13+
     return { type: b.type, felled, x: b.x - dx / d * b.r, y: b.y + 1.1, z: b.z - dz / d * b.r };
   }
   fell(o, dx, dz) {
-    this.remove(o); const g = new THREE.Group(); g.position.set(o.x, o.y0 + 0.35, o.z); const m = new THREE.Mesh(this.models[o.type][o.v].near, this.matRock); m.scale.set(o.s, o.sy, o.s); m.rotation.y = o.rot; m.castShadow = true; g.add(m); this.root.add(g);
+    this.remove(o);
     const st = new THREE.Mesh(this.stumpGeo, this.matRock); st.position.set(o.x, o.y0, o.z); st.rotation.y = o.rot; st.scale.setScalar(o.s * (o.type === 'birke' ? 0.7 : 1.05)); st.castShadow = st.receiveShadow = true; this.root.add(st);
-    const up = this.world.heightAt(o.x + dx * 5, o.z + dz * 5) - o.y, lim = Math.PI / 2 - Math.atan2(up, 5) - 0.12; this.falling.push({ g, ax: new THREE.Vector3(dz, 0, -dx), a: 0.03, v: 0.12, lim: clamp(lim, 0.5, 2.2), t: 0, o, dx, dz, hit: false });
+    this.logs.fell(o, dx, dz); // Sturz und rollender Stamm: logs.js
   }
   remove(o) { o.gone = true; this.dirtyNear = true; if (o.far) { o.far.instanceMatrix.array.fill(0, o.fi * 16, o.fi * 16 + 15); o.far.instanceMatrix.needsUpdate = true; } }
   nearestInteract(x, z, range) {
@@ -480,11 +480,7 @@ ${sway ? `{ float sw=${sway.toFixed(3)}*position.y*position.y*.012, ph=ip.x*.13+
       const s = this.shaking[i], o = s.o; s.t += dt; const m = this.models[o.type][o.v].mesh; if (o.gone || s.t > 0.45 || !(o.ni < m.count)) { this.shaking.splice(i, 1); if (!o.gone) this.dirtyNear = true; continue; }
       const k = o.ni * 16, A = m.instanceMatrix.array, w = Math.sin(s.t * 38) * 0.03 * (1 - s.t / 0.45); if (Math.abs(A[k + 12] - o.x) > 0.01 || Math.abs(A[k + 14] - o.z) > 0.01) continue; A[k + 4] = s.dx * w; A[k + 6] = s.dz * w; m.instanceMatrix.needsUpdate = true;
     }
-    for (let i = this.falling.length - 1; i >= 0; i--) {
-      const s = this.falling[i]; s.t += dt; if (s.a < s.lim || s.v < 0) { s.v += Math.sin(Math.max(0.05, s.a)) * 2.6 * dt; s.a += s.v * dt; }
-      if (s.a >= s.lim) { if (!s.hit) { s.hit = true; for (const d of [2, 4, 6]) ctx.fx?.splinters?.(new THREE.Vector3(s.o.x + s.dx * d, this.world.heightAt(s.o.x + s.dx * d, s.o.z + s.dz * d) + 0.4, s.o.z + s.dz * d)); ctx.fx?.shake?.(0.25); ctx.audio?.play?.('baum', { x: s.o.x, z: s.o.z }); } s.a = s.lim; s.v = s.v > 0.35 ? -s.v * 0.22 : 0; }
-      s.g.quaternion.setFromAxisAngle(s.ax, s.a); if (s.t > 7) { s.g.position.y -= dt * 0.5; if (s.t > 10) { this.root.remove(s.g); this.falling.splice(i, 1); } }
-    }
+    this.logs.step(dt);
     const day = ctx.day ?? 0.5, night = smooth(0.12, 0.3, Math.abs(day - 0.5)), fog = ctx.scene.fog;
     for (const r of this.runes) { r.k += ((r.active ? 1 : 0) - r.k) * Math.min(1, dt * 1.6); const p = 0.86 + 0.14 * Math.sin(U.uT.value * 1.7 + r.x); _c.copy(COLD).lerp(WARM, r.k); r.glyphMat.color.copy(_c).multiplyScalar((1.15 + 0.7 * r.k) * p); r.hm.color.copy(_c); r.hm.opacity = (0.22 + 0.2 * night + 0.2 * r.k) * p; r.bm.uniforms.uC.value.copy(_c); r.bm.uniforms.uA.value = 0.42 + 0.25 * r.k + 0.15 * night; r.bm.uniforms.uD.value.set(fog.near, fog.far * 1.5); }
   }
