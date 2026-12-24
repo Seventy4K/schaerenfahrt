@@ -251,7 +251,7 @@ export class Enemies {
   populate(dt, P) {
     if ((this.scan -= dt) > 0) return; this.scan = 0.1; let near = null, nd = AI.spawnRange;
     for (const s of this.spawns) if (!s.live && !s.dead && !this.net?.claimed(s.i)) { const d = Math.hypot(s.x - P.x, s.z - P.z); if (d < nd) { nd = d; near = s; } }
-    if (near) { const e = new (TYPES[near.type] || Wurzling)(this, near.x, near.z, near.i); e.src = near; near.live = true; this.list.push(e); }
+    if (near) { const e = new (TYPES[near.type] || Wurzling)(this, near.x, near.z, near.i); e.src = near; e.nid = near.i; near.live = true; this.list.push(e); }
     for (let i = this.list.length - 1; i >= 0; i--) { const e = this.list[i], d = Math.hypot(e.pos.x - P.x, e.pos.z - P.z); if (e.dead && e.src) e.src.dead = true; if ((e.dead && e.st > 4) || d > AI.despawnRange) { e.free(); if (e.src) e.src.live = false; this.list.splice(i, 1); } }
   }
   target(e) { // nächster Spieler; wer zuschlägt, zieht den Gegner kurz auf sich
