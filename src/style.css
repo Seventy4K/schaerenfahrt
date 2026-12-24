@@ -6,6 +6,7 @@
 #hud p,#toasts p{margin:0}
 #compass{position:absolute;top:10px;left:50%;translate:-50%;width:min(420px,80vw)}
 #goal{position:absolute;top:58px;left:50%;translate:-50%;font-size:15px;white-space:nowrap}
+#storm{position:absolute;top:82px;left:50%;translate:-50%;font-size:15px;white-space:nowrap;color:#c9d3dc}#storm.weh{color:#ff9a80;font-weight:600}.spying #storm{visibility:hidden}
 #vitals{position:absolute;left:22px;bottom:20px;width:230px;display:grid;gap:5px;font-size:13px}
 #vitals i{display:block;height:9px;background:#0b1a1fb0;border-radius:2px;overflow:hidden}#vitals b{display:block;height:100%;width:100%;background:var(--red);transform-origin:0 50%}
 #st{background:var(--gold)!important}#po{background:#d9d4c8!important}#bag{font-size:15px;margin-bottom:4px}

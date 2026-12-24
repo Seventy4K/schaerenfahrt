@@ -1,0 +1,16 @@
+{
+  "_hinweis": "Wandelsturm: wandert im Außenring um die Welt und erzeugt das Land hinter sich neu. Längen in m, Zeiten in s. Abstände zählen ab der Mittellinie des Sturms, die sichtbare Wand steht bei killAt.",
+  "period": 3600,
+  "startTurn": 0.6,
+  "sectors": 12, "slices": 20, "overlap": 0.17,
+  "hurtAt": 200, "killAt": 100, "tick": 1, "damage": [2, 11],
+  "warnAt": 420, "inner": 100, "outer": 60,
+  "blend": [22, 100],
+  "landBias": 0.05,
+  "peaks": [1, 2], "peakHeight": [26, 62],
+  "forestShare": 0.55,
+  "enemies": 4, "enemyGap": 55, "wrecks": 0.75, "reefs": 0.5, "flotsam": 3,
+  "wind": 13, "windReach": 420,
+  "height": 300,
+  "boatRescue": 135
+}

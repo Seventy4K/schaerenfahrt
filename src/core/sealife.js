@@ -48,10 +48,17 @@ export class SeaLayout {
     const at = v => clamp(Math.floor((v + w.half) / S), 1, n - 2), pos = i => (i + 0.5) * S - w.half, si = at(w.boatSpot.x), sj = at(w.boatSpot.z);
     let best = null; for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) { const i = clamp(si + a, 1, n - 2), j = clamp(sj + b, 1, n - 2); if (w.heightAt(pos(i), pos(j)) < -2 && (!best || a * a + b * b < best[2])) best = [i, j, a * a + b * b]; }
     if (!best) return; m[best[1] * n + best[0]] = 1; q.push(best);
-    for (let k = 0; k < q.length; k++) { const [i, j] = q[k]; this.sea.push([pos(i), pos(j)]); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, y = j + b; if (x < 2 || y < 2 || x > n - 3 || y > n - 3 || m[y * n + x] || w.heightAt(pos(x), pos(y)) > -2) continue; m[y * n + x] = 1; q.push([x, y]); } }
+    for (let k = 0; k < q.length; k++) { const [i, j] = q[k]; this.sea.push([pos(i), pos(j)]); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, y = j + b; if (x < 2 || y < 2 || x > n - 3 || y > n - 3 || m[y * n + x] || Math.hypot(pos(x), pos(y)) > (w.core ?? 1e9) - 22 || w.heightAt(pos(x), pos(y)) > -2) continue; m[y * n + x] = 1; q.push([x, y]); } }
   }
   isSea(x, z, pad = 0) { const n = this.n, h = this.world.half, i = Math.floor((x + h) / S), j = Math.floor((z + h) / S); for (let b = -pad; b <= pad; b++) for (let a = -pad; a <= pad; a++) { const u = i + a, v = j + b; if (u >= 0 && v >= 0 && u < n && v < n && this.mask[v * n + u]) return true; } return false; }
   addSolid(o) { o.base = this.world.heightAt(o.x, o.z); const e = o.r + 0.1; for (let j = Math.floor((o.z - e) / CELL); j <= Math.floor((o.z + e) / CELL); j++) for (let i = Math.floor((o.x - e) / CELL); i <= Math.floor((o.x + e) / CELL); i++) { const k = i * 4096 + j; let l = this.grid.get(k); if (!l) this.grid.set(k, l = []); l.push(o); } }
+  // Wandelring (core/wandelsturm.js): überstrichenes verschwindet, Neues kommt dazu. Liefert, was sich an der Darstellung ändert
+  reshape(d) {
+    const out = o => o.slice !== undefined && !d.live(o.slice), old = { wrecks: this.wrecks.filter(out), reefs: this.reefs.filter(out), flotsam: this.flotsam.filter(out) }; for (const k in old) if (old[k].length) this[k] = this[k].filter(o => !out(o));
+    const dead = new Set([...old.wrecks.flatMap(w => w.solids), ...old.reefs.flatMap(r => r.rocks)]); if (dead.size) for (const [k, l] of this.grid) if (l.some(o => dead.has(o))) this.grid.set(k, l.filter(o => !dead.has(o)));
+    for (const w of d.wrecks) { const c = Math.cos(w.rot), s = -Math.sin(w.rot); w.solids = [-3.4, -1.2, 1.2, 3.4].map(u => ({ x: w.x + c * u, z: w.z + s * u, r: Math.abs(u) > 2 ? 1.3 : 1.7, top: 0.9, wreck: true })); w.solids.forEach(o => this.addSolid(o)); this.wrecks.push(w); }
+    for (const r of d.reefs) { r.rocks.forEach(o => this.addSolid(o)); this.reefs.push(r); } this.flotsam.push(...d.flotsam); return { old, neu: d };
+  }
   solidNear(x, z, d) { let best = null, bd = d; const c = Math.ceil(d / CELL), i0 = Math.floor(x / CELL), j0 = Math.floor(z / CELL); for (let j = j0 - c; j <= j0 + c; j++) for (let i = i0 - c; i <= i0 + c; i++) for (const o of this.grid.get(i * 4096 + j) || []) { const e = Math.hypot(o.x - x, o.z - z) - o.r; if (e < bd) { bd = e; best = o; } } return best; }
   // Grund für das Boot: Gelände plus Felsen und Wrackteile
   heightAt(x, z) {
@@ -66,7 +73,7 @@ export class SeaLayout {
   update(dt, t, px, pz) {
     for (const b of this.banks) { b.x = b.hx + Math.sin(t * 0.011 + b.ph) * data.fog.wander; b.z = b.hz + Math.cos(t * 0.008 + b.ph * 1.7) * data.fog.wander; }
     for (const f of this.flotsam) {
-      if (f.gone > 0) { f.gone -= dt; if (f.gone <= 0) { let ok = false; for (let k = 0; k < 40 && !ok; k++) { const q = this.sea[this.r() * this.sea.length | 0]; if (Math.hypot(q[0] - px, q[1] - pz) > 170 && !this.solidNear(q[0], q[1], 4)) { Object.assign(f, this.piece(q[0], q[1])); ok = true; } } if (!ok) f.gone = 5; } continue; }
+      if (f.gone > 0) { f.gone -= dt; if (f.gone <= 0) { let ok = false; for (let k = 0; k < 40 && !ok; k++) { const q = this.sea[this.r() * this.sea.length | 0]; if (Math.hypot(q[0] - px, q[1] - pz) > 170 && this.world.heightAt(q[0], q[1]) < -2 && !this.solidNear(q[0], q[1], 4)) { Object.assign(f, this.piece(q[0], q[1])); ok = true; } } if (!ok) f.gone = 5; } continue; }
       const k = Math.exp(-dt * 0.5), gx = f.hx + Math.sin(t * 0.05 + f.ph) * data.flotsam.drift, gz = f.hz + Math.cos(t * 0.037 + f.ph) * data.flotsam.drift;
       f.vx = f.vx * k + (gx - f.x) * 0.02 * dt; f.vz = f.vz * k + (gz - f.z) * 0.02 * dt; const x = f.x + f.vx * dt, z = f.z + f.vz * dt; if (this.world.heightAt(x, z) < -0.8) { f.x = x; f.z = z; } else f.vx = f.vz = 0;
     }

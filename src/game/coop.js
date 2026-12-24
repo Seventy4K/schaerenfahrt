@@ -100,7 +100,7 @@ export class Coop {
   // Gast: gleiche Welt erzeugen, dann den Stand des Gastgebers übernehmen
   async welcome(m) {
     if (typeof m.seed !== 'string' || !nums(m.w, WORLD) || !nums(m.at, 3)) return; const first = !this.ready; this.early = []; this.seat = data.looks[m.seat] ? m.seat : 1; const room = this.room; await this.host.join(m.seed.slice(0, 40)); if (this.room !== room) { this.early = null; return; }
-    const c = this.host.ctx(); this.bind(c); this.quiet = true; this.world(c, m.w, true); this.takeExtras(c, m.x); (m.runes || []).forEach((on, i) => on && c.terrain.runes[i] && c.terrain.take({ kind: 'rune', index: i })); for (const i of m.dead || []) this.kill(i);
+    const c = this.host.ctx(); this.bind(c); this.quiet = true; this.world(c, m.w, true); this.takeExtras(c, m.x); c.wandel?.catchUp(); /* Außenring erst auf die Zeit des Gastgebers bringen, dann Gefällte und Besiegte abhaken */ (m.runes || []).forEach((on, i) => on && c.terrain.runes[i] && c.terrain.take({ kind: 'rune', index: i })); for (const i of m.dead || []) this.kill(i);
     this.quiet = false; this.house(m.home); for (const f of m.fires || []) this.fire(f); for (const x of m.mates || []) if (Array.isArray(x)) this.add(String(x[0]), x[1], x[2]);
     this.ready = true; const early = this.early; this.early = null; if (first) this.host.place(m.at[0], m.at[1], !!m.at[2]); for (const e of early) e.t === 'kahl' ? this.bare(e.a) : this.heard(this.room.id, e); this.host.changed();
   }
@@ -151,8 +151,8 @@ export class Coop {
   release(m) { m.foes = new Map(); const E = this.host.ctx()?.enemies; if (E) for (const e of E.list) if (e.far === m.id && !e.dead) this.adopt(e); }
 
   worldRow(c) { const w = c.wind; return [round(c.time, 1000), round(c.day, 1e5), Math.max(0, WEATHER.indexOf(w.mode)), w.manualDir ?? 99, w.speed, w.dir, w.sea, w.seaDir, w.gx, w.gz, w.gustAmp].map(v => round(v || 0, 1e5)); }
-  extras(c) { const x = {}; if (c.wind.save) x.wind = c.wind.save(); if (c.storm?.save) x.sturm = c.storm.save(); if (c.seaMonsters?.snapshot) x.see = c.seaMonsters.snapshot(); return x; } // Zustand anderer Systeme, den der Gastgeber vorgibt
-  takeExtras(c, x) { if (!x || typeof x !== 'object') return; if (x.wind) c.wind.load?.(x.wind); if (x.sturm) c.storm?.load?.(x.sturm); if (x.see) c.seaMonsters?.apply?.(x.see); }
+  extras(c) { const x = {}; if (c.wind.save) x.wind = c.wind.save(); if (c.storm?.save) x.sturm = c.storm.save(); if (c.wandel) x.wandel = c.wandel.save(); if (c.seaMonsters?.snapshot) x.see = c.seaMonsters.snapshot(); return x; } // Zustand anderer Systeme, den der Gastgeber vorgibt
+  takeExtras(c, x) { if (!x || typeof x !== 'object') return; if (x.wind) c.wind.load?.(x.wind); if (x.sturm) c.storm?.load?.(x.sturm); if (x.wandel) c.wandel?.load(x.wandel); if (x.see) c.seaMonsters?.apply?.(x.see); }
   world(c, r, hard) {
     const w = c.wind, d = r[0] - c.time; if (hard || Math.abs(d) > 2) { c.time = r[0]; this.skew = 0; } else this.skew = d; c.day = clamp(r[1], 0, 0.99999); if (w.load) return; w.mode = WEATHER[r[2]] || 'auto'; w.manualDir = r[3] === 99 ? null : r[3]; [w.speed, w.dir, w.sea, w.seaDir, w.gx, w.gz, w.gustAmp] = r.slice(4); if (hard) c.ocean.setSea(w.sea, Math.cos(w.seaDir), Math.sin(w.seaDir));
   }

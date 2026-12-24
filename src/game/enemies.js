@@ -244,6 +244,10 @@ export class Enemies {
     const tg = new THREE.ConeGeometry(0.075, 0.62, 5); tg.rotateX(-Math.PI / 2); // Spitze zeigt nach -z
     this.shots = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0xf2ffc0, toneMapped: false })), h = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.halo, color: 0xb8ff4a, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false })); h.scale.setScalar(1.5); m.add(h); m.visible = false; ctx.scene.add(m); return { m, h, on: false, dir: V(), t: 0, speed: 0, back: null, owner: null, a: null }; });
   }
+  reshape(d) { // Wandelring: überstrichene Gegner verschwinden, neue warten im frischen Land
+    const out = s => s.slice !== undefined && !d.live(s.slice); for (let i = this.list.length - 1; i >= 0; i--) if (this.list[i].src && out(this.list[i].src)) { this.list[i].free(); this.list.splice(i, 1); }
+    if (this.spawns.some(out)) this.spawns = this.spawns.filter(s => !out(s)); for (const s of d.foes) this.spawns.push({ ...s, live: false, dead: false });
+  }
   get alive() { let n = 0; for (const e of this.list) if (!e.dead) n++; return n; }
   ground(x, z) { return this.ctx.terrain?.groundAt?.(x, z) ?? this.ctx.world?.heightAt?.(x, z) ?? 0; }
   spawn(x, z, type) { const e = new (TYPES[type] || Wurzling)(this, x, z, this.list.length); this.list.push(e); return e; }

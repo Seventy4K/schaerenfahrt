@@ -54,18 +54,25 @@ export class SeaLife {
     this.ctx = ctx; this.L = layout; this.data = layout.data; const low = this.low = ctx.quality === 'niedrig', root = this.root = new THREE.Group(); ctx.scene.add(root); this.t = 0; this.hitAt = 0; this.cry = 4; this.near = null; this.tel = { fog: 0 };
     this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide });
     const geo = {}; for (const k in flotsamGeo) geo[k] = flotsamGeo[k](); this.geo = geo;
-    this.pieces = layout.flotsam.map(f => { const m = new THREE.Mesh(geo[f.kind], this.mat); m.castShadow = true; m.visible = false; root.add(m); return { f, m, s: {}, sink: 0 }; });
-    const wg = wreckGeo(), cg = chestGeo(); for (const w of layout.wrecks) {
-      if (saved?.includes(w.id)) w.looted = true; const g = new THREE.Group(), hull = new THREE.Mesh(wg, this.mat); hull.castShadow = hull.receiveShadow = true; g.position.set(w.x, Math.max(w.y - 0.35, -2.1), w.z); g.rotation.set(w.roll, w.rot, w.pitch, 'YXZ'); g.add(hull);
-      w.chest = new THREE.Mesh(cg, this.mat); w.chest.position.set(-1.5, 1.64, 0); w.chest.rotation.y = 0.3; w.chest.castShadow = true; w.chest.visible = !w.looted; g.add(w.chest); root.add(g); w.g = g; }
+    this.saved = saved; this.wg = wreckGeo(); this.cg = chestGeo(); this.pieces = layout.flotsam.map(f => this.addPiece(f)); for (const w of layout.wrecks) this.addWreck(w);
     this.buildReefs(); this.buildFish(); this.buildGulls(); this.buildFog();
     const D = this.data.dolphins, dg = dolphinGeo(); this.pod = { state: 'weg', wait: D.firstAfter, x: 0, z: 0, h: 0, list: Array.from({ length: D.count }, (_, i) => { const m = new THREE.Mesh(dg, this.mat); m.visible = false; m.castShadow = true; root.add(m); return { m, off: (i % 2 ? 1 : -1) * (3.4 + (i >> 1) * 2.1), lag: -(i >> 1) * 3 + (i % 2) * 1.6, ph: i * 0.83, up: false, k: rnd(0.9, 1.12) }; }) };
     const W = this.whale = { state: 'weg', wait: this.data.whale.firstAfter, x: 0, z: 0, h: 0, t: 0, g: new THREE.Group() }; W.g.rotation.order = 'YXZ'; W.g.add(new THREE.Mesh(whaleGeo(), this.mat)); W.fl = new THREE.Mesh(flukeGeo(), this.mat); W.fl.position.z = 5.2; W.g.add(W.fl); W.g.visible = false; root.add(W.g);
   }
+  addPiece(f) { const m = new THREE.Mesh(this.geo[f.kind], this.mat); m.castShadow = true; m.visible = false; this.root.add(m); return { f, m, s: {}, sink: 0 }; }
+  addWreck(w) {
+    if (this.saved?.includes(w.id)) w.looted = true; const g = new THREE.Group(), hull = new THREE.Mesh(this.wg, this.mat); hull.castShadow = hull.receiveShadow = true; g.position.set(w.x, Math.max(w.y - 0.35, -2.1), w.z); g.rotation.set(w.roll, w.rot, w.pitch, 'YXZ'); g.add(hull);
+      w.chest = new THREE.Mesh(this.cg, this.mat); w.chest.position.set(-1.5, 1.64, 0); w.chest.rotation.y = 0.3; w.chest.castShadow = true; w.chest.visible = !w.looted; g.add(w.chest); this.root.add(g); w.g = g;
+  }
+  reshape(d) { // Der Wandelsturm räumt den Ring ab und legt Neues hin
+    const { old, neu } = this.L.reshape(d); for (const w of old.wrecks) this.root.remove(w.g); if (old.flotsam.length) { this.pieces = this.pieces.filter(p => { const x = old.flotsam.includes(p.f); if (x) this.root.remove(p.m); return !x; }); this.near = null; }
+    for (const w of neu.wrecks) this.addWreck(w); for (const f of neu.flotsam) this.pieces.push(this.addPiece(f)); for (const r of old.reefs) { for (const m of this.reefSet.get(r) || []) { this.root.remove(m); m.geometry.dispose(); } this.reefSet.delete(r); } for (const r of neu.reefs) this.addReefs([r]);
+  }
   save() { return this.L.wrecks.filter(w => w.looted).map(w => w.id); }
 
-  buildReefs() {
-    const rocks = this.L.reefs.flatMap(r => r.rocks); if (!rocks.length) return; const parts = [], foam = [], uv = [], idx = [];
+  buildReefs() {    this.reefSet = new Map(); this.addReefs(this.L.reefs); }
+  addReefs(reefs) { // ein Netz je Aufruf, Ring-Riffe einzeln, damit der Wandelsturm sie austauschen kann
+    const rocks = reefs.flatMap(r => r.rocks); if (!rocks.length) return; const parts = [], foam = [], uv = [], idx = [];
     for (const o of rocks) { // Felsform folgt der Höhenfunktion des Boots, damit man genau dort anstößt, wo man Stein sieht
       const r = rng(o.seed * 1e9), h = o.top - o.base, g = new THREE.IcosahedronGeometry(1, 3), P = g.attributes.position, d = Array.from({ length: 7 }, () => [r() * 2 - 1, r() * 1.4 - 0.4, r() * 2 - 1, 0.5 + r() * 0.35]), lx = (r() - 0.5) * 0.5, lz = (r() - 0.5) * 0.5; for (const q of d) { const l = Math.hypot(q[0], q[1], q[2]); q[0] /= l; q[1] /= l; q[2] /= l; }
       for (let i = 0; i < P.count; i++) { let x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1.12; for (const q of d) { const e = x * q[0] + y * q[1] + z * q[2]; if (e > q[3]) k = Math.min(k, 1.12 * (q[3] + 0.12) / (e + 0.12)); } const w = 0.05 * Math.sin(x * 9 + o.seed * 50) * Math.sin(z * 8 + y * 11); k += w; P.setXYZ(i, (x * k + lx * Math.max(0, y)) * o.r, y * Math.min(1, k + 0.02) * h, (z * k + lz * Math.max(0, y)) * o.r); }
@@ -76,7 +83,7 @@ export class SeaLife {
     }
     const m = new THREE.Mesh(mergeGeometries(parts), this.mat); m.castShadow = m.receiveShadow = true; this.root.add(m);
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(foam, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); const wu = this.ctx.water.uniforms, su = this.ctx.sky.uniforms;
-    this.foam = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uWave: wu.uWave, uWaveP: wu.uWaveP, uPacket: wu.uPacket, uHeight: wu.uHeight, uGrid: wu.uGrid, uTime: wu.uTime, uHs: wu.uHs, uNoise: su.uNoise, uSunColor: su.uSunColor, uAmbient: su.uAmbient, uFog: su.uFog, uSight: { value: new THREE.Vector2(90, 205) } },
+    this.foamMat ||= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uWave: wu.uWave, uWaveP: wu.uWaveP, uPacket: wu.uPacket, uHeight: wu.uHeight, uGrid: wu.uGrid, uTime: wu.uTime, uHs: wu.uHs, uNoise: su.uNoise, uSunColor: su.uSunColor, uAmbient: su.uAmbient, uFog: su.uFog, uSight: { value: new THREE.Vector2(90, 205) } },
       vertexShader: `precision highp int;${WAVE_GLSL}${GROUND_GLSL}varying vec2 vU;varying vec2 vP;varying float vD;void main(){vU=uv;vec2 p=position.xz;vP=p;vec3 o=waveOffset(p,0.)*waveAtt(groundAt(p));vec4 v=viewMatrix*vec4(p.x+o.x,o.y+.05,p.y+o.z,1.);vD=length(v.xyz);gl_Position=projectionMatrix*v;}`,
       fragmentShader: `uniform sampler2D uNoise;uniform vec3 uSunColor,uAmbient,uFog;uniform float uTime,uHs;uniform vec2 uSight;varying vec2 vU,vP;varying float vD;void main(){
         float n=texture2D(uNoise,vP*.09+vec2(uTime*.012,-uTime*.009)).r*.6+texture2D(uNoise,vP*.31-uTime*.02).g*.4, s=sin(vU.x*9.-uTime*1.5+vU.y*40.)*.5+.5;
@@ -84,8 +91,8 @@ export class SeaLife {
         gl_FragColor=vec4(vec3(.82,.88,.88)*(uSunColor*.2+uAmbient*.3),a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,linearToOutputTexel(vec4(uFog,1.)).rgb,smoothstep(uSight.x,uSight.y,vD));}` }));
-    this.foam.frustumCulled = false; this.foam.renderOrder = -4; this.root.add(this.foam);
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,linearToOutputTexel(vec4(uFog,1.)).rgb,smoothstep(uSight.x,uSight.y,vD));}` });
+    const f = new THREE.Mesh(g, this.foamMat); f.frustumCulled = false; f.renderOrder = -4; this.root.add(f); for (const r of reefs) this.reefSet.set(r, [m, f]);
   }
   buildFish() { const n = this.low ? 14 : this.data.shoals.fish; this.fishN = n; this.fish = new THREE.InstancedMesh(fishGeo(), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide }), n); this.fish.frustumCulled = false; this.fish.visible = false; this.root.add(this.fish); this.fp = Array.from({ length: n }, (_, i) => ({ a: rnd(0, TAU), r: rnd(1, 5.5), y: rnd(-1.4, -0.45), w: rnd(0.5, 1), jump: rnd(0, 9), u: -1 })); }
   buildGulls() {
@@ -196,7 +203,7 @@ export class SeaLife {
     const g = this.L.fogAt(cam.x, cam.z) * calm * (1 - smooth(14, 40, cam.y)); this.tel.fog = g; // sky.update setzt die Grundwerte jedes Bild neu
     const fog = c.scene.fog, sight = fog.far; if (g > 0) { fog.near = lerp(fog.near, F.near, Math.sqrt(g)); fog.far = lerp(fog.far, F.far, Math.sqrt(g)); S.own.uHaze.value = lerp(S.own.uHaze.value, 1.25, g); }
     this.fogMesh.material.uniforms.uSight.value.set(sight * 0.7, sight * 1.15); // Bänke tauchen erst am Rand der Sicht auf, im Fernrohr früher
-    if (g > 0.5 && !this.inFog && c.player.mode === 'boot') { this.inFog = true; c.toast('Eine Nebelbank. Fahr langsam, hier treibt oft Strandgut.', 4); } else if (g < 0.05) this.inFog = false; if (this.foam) this.foam.material.uniforms.uSight.value.set(fog.near, fog.far);
+    if (g > 0.5 && !this.inFog && c.player.mode === 'boot') { this.inFog = true; c.toast('Eine Nebelbank. Fahr langsam, hier treibt oft Strandgut.', 4); } else if (g < 0.05) this.inFog = false; if (this.foamMat) this.foamMat.uniforms.uSight.value.set(fog.near, fog.far);
   }
   drawMap(canvas) { // Wracks und Riffe auf der Karte, nur an entdeckten Orten
     const g = canvas.getContext('2d'), S = Math.min(canvas.width, canvas.height), ox = (canvas.width - S) / 2, oy = (canvas.height - S) / 2, H = this.L.world.half, u = S / 700, E = this.ctx.explore, at = (x, z, f) => { if (E && !E.knows(x, z)) return; g.save(); g.translate(ox + (x + H) / (2 * H) * S, oy + (z + H) / (2 * H) * S); g.scale(u, u); f(); g.restore(); };

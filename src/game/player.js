@@ -277,7 +277,7 @@ export class Player {
     let goal = this.heading, rate = 13; if (this.roll) { goal = Math.atan2(-this.roll.x, -this.roll.z); rate = 26; } else if (this.atk) { goal = this.aim ?? this.yaw; rate = ph === 'recovery' ? 5 : 24; } else if (blocking) { goal = this.yaw; rate = 22; } else if (moving) { goal = Math.atan2(-wx, -wz); rate = swim ? 5 : sprint ? 10 : 14; }
     const dh = wrapAngle(goal - this.heading), nh = dh * (1 - Math.exp(-rate * dt)); this.heading = wrapAngle(this.heading + nh); this.turn = damp(this.turn || 0, dt ? nh / dt : 0, 12, dt);
     // Bewegen + Hindernisse
-    let nx = clamp(P.x + v.x * dt, -740, 740), nz = clamp(P.z + v.z * dt, -740, 740); if (c.terrain?.collide) { const q = c.terrain.collide(nx, nz, 0.36); nx = q[0]; nz = q[1]; }
+    let nx = P.x + v.x * dt, nz = P.z + v.z * dt; { const e = w?.edge ?? 740, q = Math.hypot(nx, nz); if (q > e) { nx *= e / q; nz *= e / q; } } if (c.terrain?.collide) { const q = c.terrain.collide(nx, nz, 0.36); nx = q[0]; nz = q[1]; }
     let g = this._ground(nx, nz); const land = w?.heightAt ? w.heightAt(nx, nz) : g; if (g - P.y > 0.95 && g - land > 0.4) g = land; // Steg über dem Kopf zählt nicht als Boden
     if (this.grounded && !swim && g - P.y > 0.95) { nx = P.x; nz = P.z; v.x *= 0.2; v.z *= 0.2; g = Math.min(this._ground(nx, nz), P.y); }
     P.x = nx; P.z = nz;

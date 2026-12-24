@@ -17,6 +17,7 @@ export function checkSpot(world, pose) {
   }
   const [sx, sz] = toWorld(pose, 0, front - D.steps), sh = world.heightAt(sx, sz); hi = Math.max(hi, sh);
   const r = { ok: false, reason: '', floor: hi + D.plinth, low: Math.min(lo, sh), uneven: hi - Math.min(lo, sh) }, no = t => { r.reason = t; return r; };
+  if (Math.hypot(pose.x, pose.z) > (world.core ?? 1e9) - 8) return no('Hier wandelt der Sturm das Land. Bau weiter innen');
   if (Math.min(lo, sh) < D.minHeight) return no('Zu nah am Wasser');
   if (river > 0.8) return no('Hier fließt ein Fluss');
   if (r.uneven > D.maxUneven) return no('Zu steil');
@@ -30,20 +31,21 @@ export function checkSpot(world, pose) {
 function reachable(world) {
   const { N, H, cell, half } = world, id = (x, z) => clamp(Math.round((z + half) / cell), 0, N - 1) * N + clamp(Math.round((x + half) / cell), 0, N - 1);
   const sail = new Uint8Array(N * N), reach = new Uint8Array(N * N), st = [id(world.boatSpot.x, world.boatSpot.z)]; sail[st[0]] = 1;
+  const kern = k => Math.hypot(-half + (k % N) * cell, -half + ((k / N) | 0) * cell) < (world.core ?? 1e9) - 8; // nur festes Land, sonst hingen die Plätze vom Sturmstand ab
   const each = (c, f) => { const x = c % N, y = (c / N) | 0; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if ((a || b) && x + a >= 0 && y + b >= 0 && x + a < N && y + b < N) f(c + b * N + a, a && b ? 1.4 : 1); };
-  while (st.length) each(st.pop(), k => { if (!sail[k] && H[k] < -1.6) { sail[k] = 1; st.push(k); } });
+  while (st.length) each(st.pop(), k => { if (!sail[k] && H[k] < -1.6 && kern(k)) { sail[k] = 1; st.push(k); } });
   for (let k = 0; k < N * N; k++) if (sail[k]) { reach[k] = 1; st.push(k); }
-  while (st.length) { const c = st.pop(); each(c, (k, w) => { if (!reach[k] && Math.abs(H[k] - H[c]) <= 2.1 * w) { reach[k] = 1; st.push(k); } }); }
+  while (st.length) { const c = st.pop(); each(c, (k, w) => { if (!reach[k] && kern(k) && Math.abs(H[k] - H[c]) <= 2.1 * w) { reach[k] = 1; st.push(k); } }); }
   return { sail, reach, id };
 }
 
 /** Findet die besonderen Plätze: [{ type:'ruine'|'bucht', x, z, y, heading, name, boat? }], deterministisch je Welt. blocked(x, z, d) meldet Riffe und Wracks */
 export function findHomeSites(world, blocked = () => false) {
   const { N, H, cell, half, start } = world, { sail, reach, id } = reachable(world), S = D.sites, cand = { ruine: [], bucht: [] }, TAU = Math.PI * 2;
-  const seaAt = (x, z) => sail[id(x, z)] && Math.max(Math.abs(x), Math.abs(z)) < half * 0.95;
-  for (let j = 8; j < N - 8; j += 3) for (let i = 8; i < N - 8; i += 3) {
+  const seaAt = (x, z) => sail[id(x, z)] && Math.hypot(x, z) < (world.core ?? half * 0.95) - 8;
+  for (let j = 8; j < N - 8; j += 2) for (let i = 8; i < N - 8; i += 2) {
     const c = j * N + i, h = H[c]; if (!reach[c] || h < 1.6 || h > 60) continue;
-    const x = -half + i * cell, z = -half + j * cell;
+    const x = -half + i * cell, z = -half + j * cell; if (Math.hypot(x, z) > (world.core ?? 1e9) - 30) continue;
     if (Math.abs(H[c + 2] - H[c - 2]) > 2.6 || Math.abs(H[c + 2 * N] - H[c - 2 * N]) > 2.6 || world.river[c] > 0.5) continue; // grob eben
     if (Math.hypot(x - start.x, z - start.z) < S.startDistance || world.runes.some(r => Math.hypot(r.x - x, r.z - z) < S.runeDistance) || world.enemySpawns.some(e => Math.hypot(e.x - x, e.z - z) < S.foeDistance)) continue;
     if (h > 9) { // Ruine: hoch über dem Meer, Front zur weitesten Aussicht

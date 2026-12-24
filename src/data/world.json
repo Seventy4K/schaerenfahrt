@@ -1,13 +1,16 @@
 {
-  "cells": 512,
+  "cells": 672,
   "cellSize": 3,
+  "radius": 1000,
+  "core": 700,
+  "startWithin": 540,
   "continentScale": 330,
   "warp": 95,
   "straitScale": 380,
   "straitDepth": 0.55,
   "landShare": [
-    0.3,
-    0.38
+    0.34,
+    0.42
   ],
   "minIslands": 4,
   "plates": 9,
@@ -35,7 +38,7 @@
     "Brandungsauge",
     "Flechtenmal"
   ],
-  "enemies": 60,
+  "enemies": 42,
   "enemyGap": 62,
   "hills": 17,
   "bluffs": 11,

@@ -151,13 +151,14 @@ function fernTuft() {
 
 // ---------------------------------------------------------------- Bodenfarbe
 const PAL = { sand: hex('#cdb98a'), wet: hex('#94845f'), sea: hex('#8c9a7c'), deep: hex('#33564f'), mead: hex('#74904a'), dry: hex('#a39c57'), lush: hex('#4f7740'), moss: hex('#4c6836'), soil: hex('#6b5a3d'), rock: hex('#7c7d78'), pale: hex('#b4b3aa'), snow: hex('#dfe5e6'), bed: hex('#6b6350') };
-function coastDistance({ N, H, river }) { // Zellen bis zum Meer (gedeckelt), Flüsse zählen nicht: Sand gehört an den Strand, nicht in die Ebene
-  const D = new Uint8Array(N * N).fill(12); for (let k = 0; k < D.length; k++) if (H[k] <= 0 && river[k] < 0.9) D[k] = 0;
-  for (let p = 0; p < 2; p++) { for (let k = N; k < D.length; k++) D[k] = Math.min(D[k], D[k - 1] + 1, D[k - N] + 1); for (let k = D.length - N - 1; k >= 0; k--) D[k] = Math.min(D[k], D[k + 1] + 1, D[k + N] + 1); } return D;
+function coastDistance({ N, H, river }, [i0, i1, j0, j1]) { // Zellen bis zum Meer (gedeckelt), Flüsse zählen nicht: Sand gehört an den Strand, nicht in die Ebene
+  const n = i1 - i0 + 1, D = new Uint8Array(n * (j1 - j0 + 1)).fill(12); for (let k = 0; k < D.length; k++) { const g = (j0 + ((k / n) | 0)) * N + i0 + k % n; if (H[g] <= 0 && river[g] < 0.9) D[k] = 0; }
+  for (let p = 0; p < 2; p++) { for (let k = n; k < D.length; k++) D[k] = Math.min(D[k], D[k - 1] + 1, D[k - n] + 1); for (let k = D.length - n - 1; k >= 0; k--) D[k] = Math.min(D[k], D[k + 1] + 1, D[k + n] + 1); } return (i, j) => D[(j - j0) * n + i - i0];
 }
-function groundColours(w) {
-  const { N, H, cell, half } = w, out = new Float32Array(N * N * 3), n = perlin(hashString(w.seed + '/farbe')), D = coastDistance(w);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+// box: nur diesen Ausschnitt neu färben (nach dem Wandelsturm)
+function groundColours(w, out = new Float32Array(w.N * w.N * 3), [i0, i1, j0, j1] = [0, w.N - 1, 0, w.N - 1]) {
+  const { N, H, cell, half } = w, n = perlin(hashString(w.seed + '/farbe')), D = coastDistance(w, [Math.max(0, i0 - 13), Math.min(N - 1, i1 + 13), Math.max(0, j0 - 13), Math.min(N - 1, j1 + 13)]);
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const k = j * N + i, h = H[k], x = -half + i * cell, z = -half + j * cell, a = n(x / 34, z / 34), b = n(x / 9 + 40, z / 9), v = 1 + b * 0.13; let c;
     if (h < 0) c = mix(mix(PAL.wet, PAL.sea, smooth(0, -2.5, h)), PAL.deep, smooth(-2, -14, h));
     else {
@@ -166,7 +167,7 @@ function groundColours(w) {
       c = mix(meadow, mix(PAL.moss, PAL.soil, smooth(0.0, 0.65, a + b * 0.5) * 0.65), f);
       c = mix(c, mix(PAL.rock, PAL.pale, smooth(-0.3, 0.6, b)), Math.max(smooth(0.62, 0.95, sl), smooth(38, 58, h + a * 8)));
       c = mix(c, PAL.snow, smooth(64, 78, h + a * 7) * (1 - smooth(0.7, 1.3, sl)));
-      c = mix(PAL.sand, c, Math.max(smooth(0.95, 1.9, h + a * 0.4 + b * 0.25), smooth(3.5, 8, D[k] + a * 2.5) * smooth(0.1, 0.5, h))); c = mix(PAL.wet, c, Math.max(smooth(0.05, 0.6, h), smooth(4, 8, D[k])));
+      c = mix(PAL.sand, c, Math.max(smooth(0.95, 1.9, h + a * 0.4 + b * 0.25), smooth(3.5, 8, D(i, j) + a * 2.5) * smooth(0.1, 0.5, h))); c = mix(PAL.wet, c, Math.max(smooth(0.05, 0.6, h), smooth(4, 8, D(i, j))));
       if (w.trail) c = mix(c, mix(PAL.soil, PAL.pale, h > 40 ? 0.55 : 0.2), smooth(0.25, 0.8, w.trail[k] + b * 0.2) * 0.55 * smooth(1.5, 3, h)); // ausgetretener Wildpfad
       if (w.river[k] > 0.96) c = mix(c, PAL.bed, 0.85);
     }
@@ -218,8 +219,8 @@ export class Terrain {
   }
 
   buildGround() {
-    const w = this.world, { N, H, cell, half } = w, S = (N - 1) / CH, C = this.colours, index = st => { const a = [], n = S + 1; for (let j = 0; j < S; j += st) for (let i = 0; i < S; i += st) { const k = j * n + i; a.push(k, k + st * n, k + st, k + st, k + st * n, k + st * n + st); } return new THREE.BufferAttribute(new Uint16Array(a), 1); };
-    const full = index(1), coarse = index(4), mat = this.groundMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    const w = this.world, { N, cell, half } = w, S = (N - 1) / CH, index = st => { const a = [], n = S + 1; for (let j = 0; j < S; j += st) for (let i = 0; i < S; i += st) { const k = j * n + i; a.push(k, k + st * n, k + st, k + st, k + st * n, k + st * n + st); } return new THREE.BufferAttribute(new Uint16Array(a), 1); };
+    const full = this.full = index(1), coarse = this.coarse = index(4), mat = this.groundMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     mat.onBeforeCompile = s => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP=position;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
@@ -238,16 +239,48 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i
     };
     this.chunks = [];
     for (let cj = 0; cj < CH; cj++) for (let ci = 0; ci < CH; ci++) {
-      const n = S + 1, P = new Float32Array(n * n * 3), Q = new Float32Array(n * n * 3), G = new Float32Array(n * n * 3); let hi = -99;
-      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-        const I = ci * S + i, J = cj * S + j, k = J * N + I, o = (j * n + i) * 3, x = -half + I * cell, z = -half + J * cell; P[o] = x; P[o + 1] = H[k]; P[o + 2] = z; if (H[k] > hi) hi = H[k];
-        const a = H[J * N + Math.max(0, I - 1)] - H[J * N + Math.min(N - 1, I + 1)], b = H[Math.max(0, J - 1) * N + I] - H[Math.min(N - 1, J + 1) * N + I], l = 1 / Math.hypot(a, 2 * cell, b); G[o] = a * l; G[o + 1] = 2 * cell * l; G[o + 2] = b * l;
-        Q[o] = C[k * 3]; Q[o + 1] = C[k * 3 + 1]; Q[o + 2] = C[k * 3 + 2];
-      }
+      const n = S + 1, P = new Float32Array(n * n * 3), Q = new Float32Array(n * n * 3), G = new Float32Array(n * n * 3), hi = this.fillChunk(ci, cj, P, G, Q);
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(G, 3)); g.setAttribute('color', new THREE.BufferAttribute(Q, 3)); g.setIndex(hi < -7 ? coarse : full); g.computeBoundingSphere();
       const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.matrixAutoUpdate = false; this.root.add(m);
-      this.chunks.push({ x: -half + (ci + 0.5) * S * cell, z: -half + (cj + 0.5) * S * cell, r: S * cell * 0.71, plants: [] });
+      this.chunks.push({ x: -half + (ci + 0.5) * S * cell, z: -half + (cj + 0.5) * S * cell, r: S * cell * 0.71, plants: [], ci, cj, g });
     }
+  }
+  fillChunk(ci, cj, P, G, Q, i0 = 0, i1 = 1e9, j0 = 0, j1 = 1e9) { // Rasterpunkte im Ausschnitt in die Kachel schreiben, liefert ihre größte Höhe
+    const { N, H, cell, half } = this.world, S = (N - 1) / CH, n = S + 1, C = this.colours; let hi = -99;
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const I = ci * S + i, J = cj * S + j, k = J * N + I, o = (j * n + i) * 3; if (H[k] > hi) hi = H[k]; if (I < i0 || I > i1 || J < j0 || J > j1) continue; P[o] = -half + I * cell; P[o + 1] = H[k]; P[o + 2] = -half + J * cell;
+      const a = H[J * N + Math.max(0, I - 1)] - H[J * N + Math.min(N - 1, I + 1)], b = H[Math.max(0, J - 1) * N + I] - H[Math.min(N - 1, J + 1) * N + I], l = 1 / Math.hypot(a, 2 * cell, b); G[o] = a * l; G[o + 1] = 2 * cell * l; G[o + 2] = b * l;
+      Q[o] = C[k * 3]; Q[o + 1] = C[k * 3 + 1]; Q[o + 2] = C[k * 3 + 2];
+    }
+    return hi;
+  }
+
+  // ---------- Wandelring: d kommt aus core/wandelsturm.js sync() ----------
+  reshape(d) {
+    const w = this.world, { N } = w, S = (N - 1) / CH, m = 13, box = [Math.max(0, d.box[0] - m), Math.min(N - 1, d.box[1] + m), Math.max(0, d.box[2] - m), Math.min(N - 1, d.box[3] + m)]; groundColours(w, this.colours, box);
+    for (const c of this.chunks) { if ((c.ci + 1) * S < box[0] || c.ci * S > box[1] || (c.cj + 1) * S < box[2] || c.cj * S > box[3]) continue;
+      const A = c.g.attributes, hi = this.fillChunk(c.ci, c.cj, A.position.array, A.normal.array, A.color.array, ...box), ix = hi < -7 ? this.coarse : this.full; A.position.needsUpdate = A.normal.needsUpdate = A.color.needsUpdate = true; if (c.g.index !== ix) c.g.setIndex(ix); c.g.computeBoundingSphere(); }
+    this.heightTexture.needsUpdate = true; this.regrow(d); const f = this.ctx.focus; if (d.jump || (f && Math.hypot(f.x, f.z) > w.core - 80)) this.regrass();
+    const mc = mapCache.get(w); if (mc) mc.stale = (mc.stale || 0) + (d.hi - d.lo);
+  }
+  regrow(d) { // Bewuchs des Rings: alte Stücke weg, neue dazu, je Abschnitt eine Gruppe aus Fernmodellen
+    const R = this.ring ||= new Map(), out = o => !d.live(o.slice);
+    if (this.ringObjs?.length) { let any = false; for (const o of this.ringObjs) if (out(o)) { any = true; o.gone = true; this.dmg.delete(o.id); const l = this.grid.get(this.cellOf(o)), i = l?.indexOf(o) ?? -1; if (i >= 0) l.splice(i, 1); } if (any) { this.objs = this.objs.filter(o => o.slice === undefined || !out(o)); this.ringObjs = this.ringObjs.filter(o => !out(o)); } }
+    for (const [key, L] of R) { L.list = L.list.filter(o => !out(o)); if (!L.list.length) { this.root.remove(L.m); L.m.dispose(); R.delete(key); } }
+    const fresh = new Map(); for (const q of d.objects) { const o = { ...q }; this.dress(o); this.objs.push(o); (this.ringObjs ||= []).push(o); const k = this.cellOf(o); if (!this.grid.has(k)) this.grid.set(k, []); this.grid.get(k).push(o); const s = Math.floor(o.slice / 20) + '|' + o.type; if (!fresh.has(s)) fresh.set(s, []); fresh.get(s).push(o); }
+    for (const [key, add] of fresh) { const L = R.get(key); if (L) { this.root.remove(L.m); L.m.dispose(); } const list = (L?.list || []).concat(add), m = this.farMesh(key.split('|')[1], list); R.set(key, { m, list }); }
+    this.dirtyNear = true;
+  }
+  cellOf(o) { return Math.floor(o.x / 8) * 4096 + Math.floor(o.z / 8); }
+  farMesh(type, list) {
+    const m = new THREE.InstancedMesh(this.models[type][0].far, this.matFar, list.length); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
+    list.forEach((o, i) => { if (!o.gone) setMat(m.instanceMatrix.array, i * 16, o.x, o.y0, o.z, o.rot, o.s, o.sy); else m.instanceMatrix.array.fill(0, i * 16, i * 16 + 15); m.instanceColor.array.set(o.tint, i * 3); o.far = m; o.fi = i; }); m.computeBoundingSphere(); m.receiveShadow = false; this.root.add(m); return m;
+  }
+  dress(o) { // Variante, Farbe und Maße aus der Kennung
+    o.v = (hash2(7, o.id, 3) * MODELS[o.type].length) | 0; o.gone = false; o.berries = o.type === 'busch';
+    const h1 = hash2(1, o.id, 1), h2 = hash2(2, o.id, 1), v = 0.82 + 0.34 * h1; o.tint = o.type === 'fels' ? [v, v, v] : [v * (0.92 + 0.22 * h2), v, v * (1.02 - 0.2 * h2)];
+    if (o.type === 'laubbaum' && h2 > 0.86) o.tint = [1.5 * v, 0.95 * v, 0.5 * v]; // einzelne herbstliche Bäume
+    o.sy = o.s * (0.92 + 0.18 * h2); o.y0 = o.y - (o.type === 'fels' ? 0.12 * o.s : 0.04);
   }
 
   buildRivers() {
@@ -318,16 +351,11 @@ ${sway ? `{ float sw=${sway.toFixed(3)}*position.y*position.y*.012, ph=ip.x*.13+
     for (const t in MODELS) this.models[t] = MODELS[t].map(([f, s]) => ({ near: f(s, false), far: f(s, true) }));
     const berryGeo = berries(5), span = w.half * 2 / CH, buckets = new Map();
     for (const o of objs) {
-      o.v = (hash2(7, o.id, 3) * MODELS[o.type].length) | 0; o.gone = false; o.berries = o.type === 'busch';
-      const k = Math.floor(o.x / cs) * 4096 + Math.floor(o.z / cs); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(o);
+      this.dress(o); const k = Math.floor(o.x / cs) * 4096 + Math.floor(o.z / cs); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(o);
       const ci = clamp(((o.x + w.half) / span) | 0, 0, CH - 1), cj = clamp(((o.z + w.half) / span) | 0, 0, CH - 1), b = (cj * CH + ci) + '|' + o.type; if (!buckets.has(b)) buckets.set(b, []); buckets.get(b).push(o);
-      const h1 = hash2(1, o.id, 1), h2 = hash2(2, o.id, 1), v = 0.82 + 0.34 * h1; o.tint = o.type === 'fels' ? [v, v, v] : [v * (0.92 + 0.22 * h2), v, v * (1.02 - 0.2 * h2)];
-      if (o.type === 'laubbaum' && h2 > 0.86) o.tint = [1.5 * v, 0.95 * v, 0.5 * v]; // einzelne herbstliche Bäume
-      o.sy = o.s * (0.92 + 0.18 * h2); o.y0 = o.y - (o.type === 'fels' ? 0.12 * o.s : 0.04);
     }
     for (const [key, list] of buckets) {
-      const [c, type] = key.split('|'), geo = this.models[type][0].far, m = new THREE.InstancedMesh(geo, this.matFar, list.length); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
-      list.forEach((o, i) => { setMat(m.instanceMatrix.array, i * 16, o.x, o.y0, o.z, o.rot, o.s, o.sy); m.instanceColor.array.set(o.tint, i * 3); o.far = m; o.fi = i; }); m.computeBoundingSphere(); m.receiveShadow = false; this.root.add(m); this.chunks[c].plants.push(m);
+      const [c, type] = key.split('|'), m = this.farMesh(type, list); this.chunks[c].plants.push(m);
     }
     const cap = { fichte: 700, birke: 260, laubbaum: 260, totholz: 160, fels: 300, busch: 300 };
     for (const t in MODELS) this.models[t].forEach((g, v) => { const m = new THREE.InstancedMesh(g.near, t === 'fels' ? this.matRock : this.matNear, cap[t]); m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap[t] * 3), 3); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.count = 0; this.root.add(m); g.mesh = m; g.cap = cap[t]; this.near.push(m); });
@@ -427,10 +455,10 @@ ${sway ? `{ float sw=${sway.toFixed(3)}*position.y*position.y*.012, ph=ip.x*.13+
   remove(o) { o.gone = true; this.dirtyNear = true; if (o.far) { o.far.instanceMatrix.array.fill(0, o.fi * 16, o.fi * 16 + 15); o.far.instanceMatrix.needsUpdate = true; } }
   nearestInteract(x, z, range) {
     let b = null, bd = range; this.runes.forEach((r, i) => { if (r.active) return; const d = Math.hypot(r.x - x, r.z - z) - 0.95; if (d < bd) { bd = d; b = { kind: 'rune', index: i, label: `Runenstein „${r.name}“ erwecken`, x: r.x, y: r.y + 2, z: r.z }; } });
-    for (const o of this.around(x, z, range)) if (o.berries) { const d = Math.hypot(o.x - x, o.z - z); if (d < bd) { bd = d; b = { kind: 'beeren', index: o.id, label: 'Beeren pflücken', x: o.x, y: o.y + 0.6, z: o.z }; } }
+    for (const o of this.around(x, z, range)) if (o.berries) { const d = Math.hypot(o.x - x, o.z - z); if (d < bd) { bd = d; b = { kind: 'beeren', index: o.id, o, label: 'Beeren pflücken', x: o.x, y: o.y + 0.6, z: o.z }; } }
     return b;
   }
-  take(it) { if (!it) return; if (it.kind === 'rune') this.runes[it.index].active = true; else { const o = this.objs[it.index]; if (o) { o.berries = false; this.dirtyNear = true; } } }
+  take(it) { if (!it) return; if (it.kind === 'rune') this.runes[it.index].active = true; else { const o = it.o || this.objs.find(o => o.id === it.index); if (o) { o.berries = false; this.dirtyNear = true; } } }
 
   update(dt) {
     const ctx = this.ctx, f = ctx.focus || ctx.player?.pos || this.p, U = this.U; this.time += dt; U.uT.value = ctx.time ?? this.time; U.uNow.value.set(f.x, f.y ?? 0, f.z);
@@ -456,7 +484,7 @@ ${sway ? `{ float sw=${sway.toFixed(3)}*position.y*position.y*.012, ph=ip.x*.13+
 // ---------------------------------------------------------------- Seekarte
 const mapCache = new WeakMap(), M = 1024;
 function mapBase(world, layer) {
-  let c = mapCache.get(world); if (!c) mapCache.set(world, c = {}); if (c[layer]) return c[layer];
+  let c = mapCache.get(world); if (!c || c.stale >= 5 || (c.stale && performance.now() - (c.used || 0) > 3000)) mapCache.set(world, c = {}); c.used = performance.now(); if (c[layer]) return c[layer]; // nach dem Wandelsturm neu zeichnen, die frische Naht liegt unter dem Sturmzeichen
   const { N, H } = world, cv = document.createElement('canvas'); cv.width = cv.height = M; const g = cv.getContext('2d'), im = g.createImageData(M, M), D = im.data, k = (N - 1) / M;
   const s = (A, u, v) => { const i = Math.min(u | 0, N - 2), j = Math.min(v | 0, N - 2), a = u - i, b = v - j, o = j * N + i; return (A[o] * (1 - a) + A[o + 1] * a) * (1 - b) + (A[o + N] * (1 - a) + A[o + N + 1] * a) * b; };
   const h = new Float32Array(M * M); for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) h[j * M + i] = s(H, (i + 0.5) * k, (j + 0.5) * k);
@@ -473,7 +501,7 @@ function mapBase(world, layer) {
     else if (layer === 'feuchte') c = mul(ramp(WET, s(world.moisture, u, v)), 0.6 + 0.4 * sh);
     else if (layer === 'fluss') { const q = Math.log(1 + world.flow[Math.round(v) * N + Math.round(u)]) / Math.log(1 + fmax); c = mul(ramp([rgb('#3a3f3a'), rgb('#4e6a66'), rgb('#3f9ec4'), rgb('#c9f3ff')], q), 0.6 + 0.4 * sh); }
     else c = mul(mix(rgb('#c9c257'), rgb('#1f6b4b'), s(world.forest, u, v)), 0.5 + 0.5 * sh);
-    if (chart) { const p = 1 + nz(i / 5, j / 5) * 0.025 + nz(i / 90, j / 90) * 0.05; c = mul(c, p); const ed = Math.min(i, j, M - i, M - j); c = mix(PAPER, c, smooth(14, 15, ed)); }
+    if (chart) { const p = 1 + nz(i / 5, j / 5) * 0.025 + nz(i / 90, j / 90) * 0.05; c = mul(c, p); const ed = Math.min(i, j, M - i, M - j), rd = Math.hypot(i - M / 2, j - M / 2) * 2 * world.half / M - (world.radius || 1e9); c = mix(PAPER, c, Math.min(smooth(14, 15, ed), smooth(3, 1, rd))); }
     const q = o * 4; D[q] = c[0]; D[q + 1] = c[1]; D[q + 2] = c[2]; D[q + 3] = 255;
   }
   g.putImageData(im, 0, 0);

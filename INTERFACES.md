@@ -4,7 +4,7 @@ Kleiner Browser-Playtest (three.js 0.188, WebGL2, ein einziges HTML ohne externe
 (eigene Namen/Formen, nichts aus Valheim kopieren). Texte im Spiel: Deutsch mit echten Umlauten. Tuning-Werte in `src/data/*.json` (JSON-Import geht).
 `src/core/*` = reine Logik ohne three/DOM (läuft in node). `src/game/*` = three.js. Import: `import * as THREE from 'three'`.
 
-Koordinaten: x = Osten, z = Süden, y = oben, Meter, Meeresspiegel y=0. Welt 1536×1536 m, Mitte (0,0), Raster N=513 Punkte, Zelle 3 m.
+Koordinaten: x = Osten, z = Süden, y = oben, Meter, Meeresspiegel y=0. Raster 2016×2016 m, Mitte (0,0), N=673 Punkte, Zelle 3 m. Die Welt ist rund: `world.radius` 1000 m, befahrbar bis `world.edge` 985 m, fester Kern bis `world.core` 700 m. Grenzen immer aus `world` ableiten, nie als Zahl.
 Heading h: Blick-/Bugrichtung = (-sin h, 0, -cos h) (three-Konvention, rotation.y = h, Modelle schauen nach -z).
 Windrichtung `wind.dir`: rad, Wind weht NACH (cos dir, sin dir) in (x,z).
 
@@ -93,3 +93,11 @@ Wetter ist eine reine Funktion von (Seed, ctx.time): gleiche Uhr = gleicher Wind
 Meer: 18 Wellen (`WAVE_N`), aktive zuerst im Uniform. `ocean.sample` liefert zusätzlich `br` (brechender Kamm 0..1).
 Örtliche Wellen: `ocean.setPackets([{x,z,dx,dz,v,amp,len,long,wide,curve,flow}])`, höchstens 6, je Bild vor der Bootsphysik setzen; wirken in Physik und Bild gleich (`uPacket`).
 Boot: `water` (kg im Rumpf, schwappt nach Lee), `bail` (schöpfen), `hike` 0..1 (hinauslehnen), `events` [{type:'brecher'|'halse'|'kentern', power, side}] (main.js leert sie), `env.rain`. Werte in boat.json unter `breaker`, `flood`, `capsize.hold`, `sail.hikeOut/gybe/byLee`, `drag.plane`.
+
+## Wandelsturm und Wandelring – core/wandelsturm.js, game/wandelsturm.js, data/storm.json
+Außerhalb von `world.core` wird das Land von einem Sturm neu erzeugt, der in 3600 s einmal herumzieht. Alles ist eine reine Funktion von Seed und Zeit `t = ctx.time + ctx.wandel.skip`; gleiche Zeit heißt gleiche Welt, auch nach einem Sprung.
+Idee: Der Ring ist eine Schraube aus 12 Abschnitten je Umlauf, fortlaufend gezählt. Jeder Abschnitt hat eigenen Seed und geht weich in seine Nachbarn und den Kern über. Die einzige Naht liegt unter der Mittellinie des Sturms, umgebaut wird nur näher als 100 m daran (dort lebt niemand).
+Kern: `new Wandelsturm(world)`: `at(t)`, `distance(x,z,t)` (zur Mittellinie, Wand bei 100 m), `eta(x,z,t)`, `sync(t)` schreibt H/forest/moisture/river um und liefert die Änderung `d` (box, objects, foes, wrecks, reefs, flotsam, live(slice), swept(x,z)), `prepare(t)` rechnet in kleinen Schritten voraus.
+Spiel: `ctx.wandel = new Wandel(ctx, gespeichert)` (nicht `ctx.storm`, das ist das Unwetter) ganz zuletzt in build(): `update(dt)` nach der Figur und vor `sky.update`, `dist`, `near` 0..1, `fast` (Zeitraffer), `save()`/`load({skip})`, `catchUp()` (Zeitsprung sofort umsetzen, sonst verteilt über einige Bilder), `sweeps` (Funktionen, die nach jedem Umbau swept(x,z) bekommen), `drawMap`. Verteilt `d` an `terrain.reshape`, `seaLife.reshape`, `enemies.reshape`, `explore.forget`.
+Kennungen im Ring: `o.id` und `spawn.i` ab 1.000.000, fest je Abschnitt; nie als Listenplatz benutzen. Start, Runen, Bauplätze, Flüsse und Haus liegen immer im Kern. Haken für andere: `ctx.wind.local`, `ctx.sky.stormBoost`, `ctx.god`, `ctx.abandon()` (Boot ohne Besatzung zurücklassen).
+Wer beim Aufbau Orte aus dem Seed bestimmt (Bauplätze, Wracks), darf nur den Kern abtasten, sonst hängt das Ergebnis vom Sturmstand ab.

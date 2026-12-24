@@ -7,7 +7,7 @@ import { SeaLayout } from '../core/sealife.js'; import { SeaLife } from './seaLi
 import { Homestead } from './homestead.js'; import { Explore } from './explore.js'; import exploreData from '../data/explore.json';
 import { Coop } from './coop.js'; import { codeFromHash, linkFor, newCode, readCode } from '../net/wire.js';
 import { Loot } from './weapons.js';
-import { sight } from './haze.js'; import { Storm } from './storm.js';
+import { sight } from './haze.js'; import { Storm } from './storm.js'; import { Wandel } from './wandelsturm.js';
 import { drawCompass, drawSail, telemetry, drawPolar, windName } from './hud.js';
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), KEY = 'schaerenfahrt-1', LOOK = 0.0018; // LOOK: Drehung in rad je Mauspixel bei Regler 1
 const store = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
@@ -19,14 +19,14 @@ catch { $('load').firstElementChild.textContent = 'Dieser Browser stellt kein We
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.info.autoReset = false;
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 6000);
 const input = { down: new Set(), pressed: new Set(), mdx: 0, mdy: 0, wheel: 0, buttons: { left: false, right: false }, clicked: { left: false, right: false } };
-const audio = new Audio({}); if (store.save?.v !== 2) store.save = store.save ? { seed: store.save.seed } : null; // Gelände von Version 1 passt nicht mehr
+const audio = new Audio({}); for (const k of ['save', 'coop']) { const s = store[k]; if (s && s.v !== 3) store[k] = { seed: s.seed, gear: s.gear }; } // Gelände älterer Versionen passt nicht mehr, die Ausrüstung bleibt
 let ctx = null, playing = false, god = false, showAll = false, gear = 0, fires = [], saveAt = 5, deadT = 0, edgeT = 0, hudT = 0, menuT = 0, holdF = false, last = 0;
 
 function toast(text, s = 4) { const p = document.createElement('p'); p.textContent = text; $('toasts').append(p); while ($('toasts').children.length > 3) $('toasts').firstChild.remove(); setTimeout(() => p.style.opacity = 0, s * 1000); setTimeout(() => p.remove(), s * 1000 + 600); }
 function resize() { const w = innerWidth, h = innerHeight, q = store.quality; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q === 'niedrig' ? 0.75 : q === 'hoch' ? 2 : 1.25)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 
 function build(seed, save) {
-  if (ctx) { ctx.sky.haze.dispose(); ctx.terrain.dispose(); ctx.scene.traverse(o => { o.geometry?.dispose?.(); for (const m of [].concat(o.material || [])) m.dispose?.(); }); }
+  if (ctx) { ctx.wandel.dispose(); ctx.sky.haze.dispose(); ctx.terrain.dispose(); ctx.scene.traverse(o => { o.geometry?.dispose?.(); for (const m of [].concat(o.material || [])) m.dispose?.(); }); }
   resize(); const scene = new THREE.Scene(), world = generateWorld(seed);
   const c = ctx = { scene, camera, renderer, world, input, audio, quality: store.quality, time: save?.seed === seed && save.time || 0, day: 0.36, paused: false, toast, debug: { forces: false }, focus: new THREE.Vector3(world.start.x, 2, world.start.z) };
   audio.ctx = c; c.ocean = new Ocean(world.heightAt); c.wind = new Wind(world.heightAt, world.windDir, seed); c.wind.update(c.time, 0); // gleiches Wetter für gleiche Zeit
@@ -36,15 +36,17 @@ function build(seed, save) {
   c.explore = new Explore(world, save?.seed === seed ? save.map : null); c.explore.all = showAll;
   c.seaLife = new SeaLife(c, seaMap, save?.seed === seed ? save.sea : null); { const T = c.terrain, base = T.collide.bind(T); T.collide = (x, z, rad) => { const q = base(x, z, rad); return seaMap.collide(q[0], q[1], rad); }; }
   c.home = new Homestead(c); // nach dem Meer, damit Buchten Riffe und Wracks meiden
+  c.wandel = new Wandel(c, save?.seed === seed ? save.wandel : null); c.wandel.sweeps.push(swept => { fires = fires.filter(f => !swept(f.g.position.x, f.g.position.z) || (c.scene.remove(f.g), false)); for (const it of [...c.loot.items]) if (swept(it.x, it.z)) c.loot._remove(it); }); c.abandon = () => { setGear(0); c.boat.steer = 0; c.boat.crew = false; }; // zuletzt: formt den Außenring nach Seed und Zeit
   c.ocean.setSea(c.wind.sea, Math.cos(c.wind.seaDir), Math.sin(c.wind.seaDir));
   const s = world.start, b = world.boatSpot; c.boat.place(b.x, b.z, b.heading); c.boat.moored = { ...b }; c.boat.crew = false; c.player.respawn(s.x, s.z, s.heading);
   if (save?.p && save.seed === seed) {
     const [x, z, h] = save.b; c.boat.place(x, z, h); c.boat.moored = { x, z, heading: h }; c.player.respawn(...save.p); c.player.food = save.food; c.player.wood = save.wood; c.day = save.day;
     save.runes.forEach((on, i) => on && c.terrain.take({ kind: 'rune', index: i })); c.home.load(save.home); c.loot.load(save.gear); if (save.boot) board();
   }
+  else if (save?.gear) c.loot.load(save.gear);
   for (let i = 0; i < 240; i++) c.boat.step(1 / 120, c.time + (i - 240) / 120); // Boot einschwimmen lassen
 }
-const snapshot = () => { const c = ctx, p = c.player, b = c.boat; return { v: 2, seed: c.world.seed, p: [p.pos.x, p.pos.z, p.heading], b: [b.pos[0], b.pos[2], b.heading()], boot: p.mode === 'boot', food: p.food, wood: p.wood, day: c.day, time: c.time, map: c.explore.save(), home: c.home.save(), gear: c.loot.save(), sea: c.seaLife.save(), runes: c.terrain.runes.map(r => !!r.active) }; };
+const snapshot = () => { const c = ctx, p = c.player, b = c.boat; return { v: 3, seed: c.world.seed, wandel: c.wandel.save(), p: [p.pos.x, p.pos.z, p.heading], b: [b.pos[0], b.pos[2], b.heading()], boot: p.mode === 'boot', food: p.food, wood: p.wood, day: c.day, time: c.time, map: c.explore.save(), home: c.home.save(), gear: c.loot.save(), sea: c.seaLife.save(), runes: c.terrain.runes.map(r => !!r.active) }; };
 function saveGame() { if (!ctx || ctx.player.mode === 'tot' || ctx.boat.capsized) return; store[visiting ? 'coop' : 'save'] = snapshot(); persist(); }
 
 let visiting = false; // in der Welt eines Mitspielers: eigener Spielstand bleibt unberührt
@@ -83,7 +85,7 @@ function callBoat() { // sucht tiefes Wasser nahe der Figur
 }
 function bringBoat(px, pz) {
   const c = ctx, others = (c.otherBoats || []).map(o => o.group.position);
-  for (let r = 4; r < 260; r += 4) for (let i = 0; i < 28; i++) { const a = i / 28 * 6.283, x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r; let ok = Math.max(Math.abs(x), Math.abs(z)) < 740 && !others.some(o => Math.hypot(o.x - x, o.z - z) < 8); for (let k = 0; ok && k < 8; k++) { const u = x + Math.cos(k * 0.785) * 3.6, v = z + Math.sin(k * 0.785) * 3.6; ok = c.terrain.groundAt(u, v) < -1.2 && !c.seaLife.L.solidNear(u, v, 1); }
+  for (let r = 4; r < 260; r += 4) for (let i = 0; i < 28; i++) { const a = i / 28 * 6.283, x = px + Math.cos(a) * r, z = pz + Math.sin(a) * r; let ok = Math.hypot(x, z) < c.world.edge - 10 && !others.some(o => Math.hypot(o.x - x, o.z - z) < 8); for (let k = 0; ok && k < 8; k++) { const u = x + Math.cos(k * 0.785) * 3.6, v = z + Math.sin(k * 0.785) * 3.6; ok = c.terrain.groundAt(u, v) < -1.2 && !c.seaLife.L.solidNear(u, v, 1); }
     if (ok) { const h = Math.atan2(-Math.cos(a), -Math.sin(a)); c.boat.place(x, z, h); c.boat.moored = { x, z, heading: h }; return true; } }
   return false;
 }
@@ -163,11 +165,11 @@ function step(real) {
   if (b.tickPaddle(dt) && p.mode === 'boot') { setGear(3); toast('Durchatmen. In einer Minute kannst du wieder mitpaddeln.'); }
   spyInput(); if (playing) { if (p.mode === 'boot') sailing(dt); if (p.mode !== 'boot') { if (input.pressed.has('KeyB')) campfire(); if (input.pressed.has('KeyH')) callBoat(); if (input.pressed.has('KeyN')) c.home.toggle(); if (c.home.placing) c.home.aim(dt); } }
   const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; for (let i = 0; i < n; i++) { c.time += h; b.step(h, c.time); }
-  coop.update(real, dt); const r = Math.max(Math.abs(b.pos[0]), Math.abs(b.pos[2])); // Randströmung drückt zurück
-  if (r > 745) { const k = (r - 745) * 0.35 * dt; b.vel[0] -= Math.sign(b.pos[0]) * (Math.abs(b.pos[0]) > 745 ? k : 0); b.vel[2] -= Math.sign(b.pos[2]) * (Math.abs(b.pos[2]) > 745 ? k : 0); if (p.mode === 'boot' && (edgeT -= dt) <= 0) { edgeT = 15; toast('Eine starke Strömung drückt dich zurück. Hier endet die Testwelt.'); } }
+  coop.update(real, dt); const r = Math.hypot(b.pos[0], b.pos[2]), rim = c.world.edge; // Randströmung drückt zurück
+  if (r > rim) { const k = (r - rim) * 0.35 * dt / r; b.vel[0] -= b.pos[0] * k; b.vel[2] -= b.pos[2] * k; if (p.mode === 'boot' && (edgeT -= dt) <= 0) { edgeT = 15; toast('Eine starke Strömung drückt dich zurück. Hier endet die Welt.'); } }
   if (playing) {
     if (god) { p.hp = p.maxHp; p.stamina = p.maxStamina; }
-    if (p.mode !== 'boot') { p.pos.x = clamp(p.pos.x, -762, 762); p.pos.z = clamp(p.pos.z, -762, 762); }
+    if (p.mode !== 'boot') { const q = Math.hypot(p.pos.x, p.pos.z), e = rim + 15; if (q > e) { p.pos.x *= e / q; p.pos.z *= e / q; } }
     p.update(dt); c.enemies.update(dt); c.loot.update(dt); if (p.mode === 'boot') { const w = c.boatView.group.position; p.pos.set(b.pos[0], b.pos[1], b.pos[2]); }
     interaction(); p.updateCamera(dt); c.home.camera(); spyglass(p); c.focus.copy(p.pos); c.home.update(dt); c.explore.update(dt, p.pos.x, p.pos.y, p.pos.z, p.mode === 'boot');
     if (p.mode === 'tot') { if (!deadT) toast('Du bist gefallen. Gleich geht es ' + (c.home.home ? 'zu Hause' : 'am Steg') + ' weiter.'); if ((deadT += dt) > 3.2) { deadT = 0; const s = c.home.spawn() || c.world.start; p.respawn(s.x, s.z, s.heading); } }
@@ -177,7 +179,7 @@ function step(real) {
     for (let k = 0; k < 8; k++) { x = sea.x + Math.sin(a + k * 0.8) * R; z = sea.z + Math.cos(a + k * 0.8) * R; y = c.terrain.groundAt(x, z); if (y < 1.5) break; }
     camera.position.set(x, Math.max(3.4, y + 2), z); const l = Math.hypot(sea.x - x, sea.z - z), ox = (sea.z - z) / l * 5, oz = -(sea.x - x) / l * 5; camera.lookAt(sea.x + ox, 2.6, sea.z + oz); camera.updateMatrixWorld(); c.focus.copy(sea);
   }
-  c.playing = playing; boatEvents(dt); updateFires(dt); c.terrain.update(dt); c.boatView.update(dt); c.storm.update(dt); c.sky.update(dt); c.seaLife.update(dt); c.water.update(dt); c.fx.update(dt); audio.update(real);
+  c.playing = playing; c.god = god || !playing; c.wandel.update(dt); boatEvents(dt); updateFires(dt); c.terrain.update(dt); c.boatView.update(dt); c.storm.update(dt); c.sky.update(dt); c.seaLife.update(dt); c.water.update(dt); c.fx.update(dt); audio.update(real);
 }
 function clearFrame() { input.pressed.clear(); input.mdx = input.mdy = input.wheel = 0; input.clicked.left = input.clicked.right = false; }
 let hpSeen = 100, hurt = 0;
@@ -230,18 +232,21 @@ function lock() { lockAt = performance.now(); if (locked()) return; try { const 
 function showMenu(on) { $('menu').hidden = !on; $('hud').hidden = on || !playing; if (on) { closeOverlays(); $('go').textContent = playing ? 'Weiterspielen' : store.save?.p && store.save.seed === $('seed').value ? 'Fortsetzen' : 'Losspielen'; if (document.pointerLockElement) document.exitPointerLock(); } if (ctx) ctx.paused = on && playing && !coop.on; input.down.clear(); coopMenu(); }
 const closeOverlays = () => { $('map').hidden = true; $('panel').hidden = true; };
 let layer = 'karte', mapT = 0;
-function mapDraw() { const c = ctx, p = c.player; if (performance.now() - mapT < 120) return; mapT = performance.now(); drawMap($('mapC'), c.world, layer, { player: p.mode === 'boot' ? null : { x: p.pos.x, z: p.pos.z, heading: p.heading }, boat: c.boat, runes: c.terrain.runes.filter(r => r.active || c.explore.knows(r.x, r.z)), windDir: c.wind.dir, fog: c.explore.canvas() }); c.home.drawMap($('mapC')); coop.drawMap($('mapC')); c.seaLife.drawMap($('mapC')); $('seen').textContent = `Vom Land erkundet: ${Math.round(c.explore.share * 100)} %`; }
+function mapDraw() { const c = ctx, p = c.player; if (performance.now() - mapT < 120) return; mapT = performance.now(); drawMap($('mapC'), c.world, layer, { player: p.mode === 'boot' ? null : { x: p.pos.x, z: p.pos.z, heading: p.heading }, boat: c.boat, runes: c.terrain.runes.filter(r => r.active || c.explore.knows(r.x, r.z)), windDir: c.wind.dir, fog: c.explore.canvas() }); c.home.drawMap($('mapC')); coop.drawMap($('mapC')); c.seaLife.drawMap($('mapC')); c.wandel.drawMap($('mapC')); $('seen').textContent = `Vom Land erkundet: ${Math.round(c.explore.share * 100)} %`; }
 function toggle(id) { const el = $(id), open = el.hidden; closeOverlays(); el.hidden = !open; if (open) document.exitPointerLock?.(); else lock(); mapT = 0; }
 $('layers').innerHTML = [['karte', 'Seekarte'], ['hoehe', 'Höhe'], ['feuchte', 'Niederschlag'], ['fluss', 'Abfluss'], ['biome', 'Biome']].map(([k, t]) => `<button data-l="${k}" class="${k === layer ? 'on' : ''}">${t}</button>`).join('') + '<button data-l="x">Schließen (M)</button>';
 $('layers').onclick = e => { const l = e.target.dataset.l; if (!l) return; if (l === 'x') return toggle('map'); layer = l; mapT = 0; for (const b of $('layers').children) b.className = b.dataset.l === l ? 'on' : ''; };
-$('help').innerHTML = [['W A S D', 'Laufen. Im Boot: W/S Segel und Rudern, A/D Ruder. W bei vollem Segel: 15 Sekunden mitpaddeln, danach 1 Minute Pause'], ['Shift, Leertaste', 'Sprinten, springen'], ['Linke Maus', 'Zuschlagen. Vor einem Baum nimmt die Figur von selbst die Axt'], ['1 bis 5', 'Gefundene Waffe wählen: Axt, Schwert, Speer, Keule, Messer. Gegner lassen Waffen in vier Stufen fallen (Stein, Bronze, Eisen, Runenstahl), Besseres wird automatisch angelegt'], ['Rechte Maus', 'Schild. Kurz vor dem Treffer drücken = parieren. Fliegende Dornen gehen so zurück an den Schützen. Rot glühende Angriffe: ausweichen'], ['C oder Alt', 'Ausweichrolle'], ['F', 'Benutzen, ein- und aussteigen'], ['Q / E', 'Im Boot: Schot dichter holen / auslassen'], ['T', 'Im Boot: Auto-Trimm'], ['Shift / C', 'Im Boot: gegen die Krängung hinauslehnen (kostet Ausdauer) / Wasser schöpfen'], ['R / B', 'Beeren essen / Lagerfeuer (4 Holz)'], ['N', 'Haus setzen oder umziehen (6 Holz, Umzug kostenlos)'], ['H', 'Boot in die Nähe rufen'], ['V halten', 'Fernrohr: durch den Dunst in die Ferne sehen, Mausrad zoomt'], ['M / P', 'Karte (deckt sich beim Erkunden auf) / Testpanel'], ['Esc', 'Menü']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
+$('help').innerHTML = [['W A S D', 'Laufen. Im Boot: W/S Segel und Rudern, A/D Ruder. W bei vollem Segel: 15 Sekunden mitpaddeln, danach 1 Minute Pause'], ['Shift, Leertaste', 'Sprinten, springen'], ['Linke Maus', 'Zuschlagen. Vor einem Baum nimmt die Figur von selbst die Axt'], ['1 bis 5', 'Gefundene Waffe wählen: Axt, Schwert, Speer, Keule, Messer. Gegner lassen Waffen in vier Stufen fallen (Stein, Bronze, Eisen, Runenstahl), Besseres wird automatisch angelegt'], ['Rechte Maus', 'Schild. Kurz vor dem Treffer drücken = parieren. Fliegende Dornen gehen so zurück an den Schützen. Rot glühende Angriffe: ausweichen'], ['C oder Alt', 'Ausweichrolle'], ['F', 'Benutzen, ein- und aussteigen'], ['Q / E', 'Im Boot: Schot dichter holen / auslassen'], ['T', 'Im Boot: Auto-Trimm'], ['Shift / C', 'Im Boot: gegen die Krängung hinauslehnen (kostet Ausdauer) / Wasser schöpfen'], ['R / B', 'Beeren essen / Lagerfeuer (4 Holz)'], ['N', 'Haus setzen oder umziehen (6 Holz, Umzug kostenlos)'], ['H', 'Boot in die Nähe rufen'], ['V halten', 'Fernrohr: durch den Dunst in die Ferne sehen, Mausrad zoomt'], ['M / P', 'Karte (deckt sich beim Erkunden auf) / Testpanel'], ['Wandelsturm', 'Zieht in einer Stunde einmal um den Rand der Welt und formt dort das Land neu. Ab 100 m vor der Wolkenwand nimmst du Schaden, die Wand selbst ist tödlich'], ['Esc', 'Menü']].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('');
 
 $('panel').innerHTML = `<h2>Testpanel</h2><div>Wetter</div><div class="btns" id="pw">${[['auto', 'Wechselnd'], ['flaute', 'Ruhig'], ['brise', 'Brise'], ['regen', 'Regen'], ['sturm', 'Sturm'], ['unwetter', 'Unwetter']].map(([k, t]) => `<button data-w="${k}">${t}</button>`).join('')}</div>
+<div>Wandelsturm</div><div class="btns" id="psz">${[[1, 'Normal'], [30, '30-fach'], [150, '150-fach']].map(([k, t]) => `<button data-f="${k}">${t}</button>`).join('')}<button id="psn">Zum Sturm</button></div>
 <label for="pdOn">Windrichtung selbst wählen<input type="checkbox" id="pdOn"></label><label for="pd"><span id="pdT">Wind</span><input type="range" id="pd" min="0" max="359" value="0"></label>
 <label for="pday">Tageszeit<input type="range" id="pday" min="0" max="0.999" step="0.001"></label>
 <label for="pf">Kraftpfeile am Boot<input type="checkbox" id="pf"></label><label for="pt">Messwerte anzeigen<input type="checkbox" id="pt"></label><label for="pa">Ganze Karte zeigen<input type="checkbox" id="pa"></label><label for="pg">Unverwundbar<input type="checkbox" id="pg"></label>
 <div class="btns"><button id="pr">Zum nächsten Runenstein</button><button id="ph">Zum nächsten Bauplatz</button><button id="pm">Zum Mitspieler</button><button id="ps">Zurück zum Steg</button><button id="pe">Nahkämpfer rufen</button><button id="pq">Schützen rufen</button><button id="pw4">Nächste Waffenstufe geben</button><button id="pp">Segel-Messfahrt</button></div><canvas id="polar" width="580" height="620" hidden></canvas><button id="px">Schließen (P)</button>`;
 $('pw').onclick = e => { const w = e.target.dataset.w; if (!w) return; ctx.wind.mode = w; for (const b of $('pw').children) b.className = b === e.target ? 'on' : ''; toast('Der Wind dreht auf, die Wellen folgen nach etwa einer halben Minute.'.replace('dreht auf', w === 'sturm' || w === 'unwetter' ? 'frischt auf' : 'ändert sich')); };
+$('psz').onclick = e => { const f = +e.target.dataset.f; if (!f) return; ctx.wandel.fast = f; for (const b of $('psz').children) b.className = b === e.target ? 'on' : ''; toast(f > 1 ? `Der Wandelsturm zieht jetzt ${f}-mal so schnell, ein Umlauf dauert ${f > 100 ? '24 Sekunden' : '2 Minuten'}.` : 'Der Wandelsturm braucht wieder eine Stunde für seine Runde.'); };
+$('psn').onclick = () => { const s = ctx.wandel.lookout(); tele(s.x, s.z, s.heading); if (!s.land) callBoat(); };
 const setDir = () => { const from = +$('pd').value; ctx.wind.manualDir = $('pdOn').checked ? (from + 90) * Math.PI / 180 : null; $('pdT').textContent = $('pdOn').checked ? `Wind aus ${windName(ctx.wind.manualDir)}` : 'Wind'; };
 $('pdOn').onchange = setDir; $('pd').oninput = () => { $('pdOn').checked = true; setDir(); };
 $('pday').oninput = e => ctx.day = +e.target.value; $('pf').onchange = e => ctx.debug.forces = e.target.checked; $('pt').onchange = e => $('tele').hidden = !e.target.checked; $('pa').onchange = e => { showAll = ctx.explore.all = e.target.checked; }; $('pg').onchange = e => god = e.target.checked;
@@ -286,7 +291,7 @@ addEventListener('pagehide', () => playing && saveGame());
 
 // ---------- Start ----------
 const boot = async (d = {}) => {
-  store.quality ||= 'mittel'; store.look ||= 1; store.vol ??= 0.7; if (d.save?.v === 2) store.save = d.save;
+  store.quality ||= 'mittel'; store.look ||= 1; store.vol ??= 0.7; if (d.save?.v === 3) store.save = d.save;
   $('qual').value = store.quality; $('sens').value = store.look; $('vol').value = store.vol; audio.volume = store.vol; $('touch').hidden = matchMedia('(any-pointer:fine)').matches;
   $('coopName').value = store.name || ''; const invited = codeFromHash(location.hash); if (invited) $('coopIn').value = invited.toUpperCase();
   $('seed').value = store.save?.seed || 'Nebelholm-12'; await start($('seed').value, store.save); showMenu(true); if (invited) { $('coop').open = true; $('coopIn').scrollIntoView?.({ block: 'center' }); } requestAnimationFrame(t => { last = t; frame(t); });

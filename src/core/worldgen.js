@@ -2,7 +2,7 @@
 import data from '../data/world.json';
 import { hashString, rng, perlin, fbm, clamp, lerp, smooth, hash2 } from './noise.js';
 
-const N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+export const N8 = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
 const curve = (pts, x) => { // stückweise lineare Spline mit weichen Übergängen
   if (x <= pts[0][0]) return pts[0][1];
   for (let i = 1; i < pts.length; i++) if (x < pts[i][0]) return lerp(pts[i - 1][1], pts[i][1], (x - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0]));
@@ -11,7 +11,7 @@ const curve = (pts, x) => { // stückweise lineare Spline mit weichen Übergäng
 const FLOOR = [[0, 0], [9, -1.3], [26, -5.2], [60, -10], [140, -18], [330, -30]];
 
 // Exakte euklidische Distanz (in Zellen) zur nächsten Zelle mit mask[i] === v
-function distanceTo(mask, v, N) {
+export function distanceTo(mask, v, N) {
   const INF = 1e12, f = new Float64Array(N), d = new Float64Array(N), k = new Int32Array(N), z = new Float64Array(N + 1), out = new Float32Array(N * N);
   for (let i = 0; i < N * N; i++) out[i] = mask[i] === v ? 0 : INF;
   const line = (o, s) => {
@@ -31,9 +31,9 @@ function distanceTo(mask, v, N) {
   for (let i = 0; i < N * N; i++) out[i] = Math.sqrt(out[i]);
   return out;
 }
-function quantile(values, q) { const a = Float32Array.from(values).sort(); return a.length ? a[clamp((a.length * q) | 0, 0, a.length - 1)] : 0; }
+export function quantile(values, q) { const a = Float32Array.from(values).sort(); return a.length ? a[clamp((a.length * q) | 0, 0, a.length - 1)] : 0; }
 
-function components(N, inside) {
+export function components(N, inside) {
   const label = new Int32Array(N * N), sizes = [0], stack = new Int32Array(N * N);
   for (let s = 0; s < N * N; s++) {
     if (label[s] || !inside(s)) continue;
@@ -51,23 +51,26 @@ function components(N, inside) {
 }
 
 // ---------- 1) Kontinentalität ----------
-function continents(seed, N, cell, half) {
-  const a = perlin(seed), b = perlin(seed + 1), r = rng(seed + 2), S = data.continentScale;
-  const f = new Float32Array(N * N), ox = r() * 100, oz = r() * 100;
-  // leicht verschobene, gedrehte Ellipse als Inselmaske, damit nicht jede Welt rund wirkt
-  const cx = (r() - 0.5) * 150, cz = (r() - 0.5) * 150;
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = -half + i * cell, z = -half + j * cell;
+// Landfeld (größer = eher Land). Auch der Wandelring baut darauf auf, mit eigenem Seed je Abschnitt.
+export function landField(seed) {
+  const a = perlin(seed), b = perlin(seed + 1), r = rng(seed + 2), S = data.continentScale, ox = r() * 100, oz = r() * 100;
+  return (x, z) => {
     const wx = x + data.warp * fbm(b, x / 260 + 7, z / 260, 3), wz = z + data.warp * fbm(b, x / 260, z / 260 + 31, 3);
     let c = fbm(a, wx / S + ox, wz / S + oz, 6, 0.48);
     c += 0.10 * fbm(b, x / 75 + 50, z / 75, 3); // Schären
     // Sunde: gewundene Rinnen zerlegen die Landmasse in Inseln
-    const st = Math.abs(fbm(b, wx / data.straitScale + 90, wz / data.straitScale + 20, 2)); c -= data.straitDepth * (1 - smooth(0.01, 0.2, st));
-    const edge = Math.max(Math.abs(x), Math.abs(z)) / half, rad = Math.hypot(x - cx, z - cz) / half;
-    const m = Math.max(smooth(0.72, 0.93, edge), smooth(0.66, 1.12, rad));
-    f[j * N + i] = c + 0.12 * (1 - smooth(0, 0.75, rad)) * 0.4 - m * 1.1;
+    const st = Math.abs(fbm(b, wx / data.straitScale + 90, wz / data.straitScale + 20, 2)); return c - data.straitDepth * (1 - smooth(0.01, 0.2, st));
+  };
+}
+export const rimMask = rad => smooth(0.84, 0.965, rad / data.radius) * 1.1; // runder Weltrand: außen immer Meer
+function continents(seed, N, cell, half) {
+  const field = landField(seed), r = rng(seed + 3), f = new Float32Array(N * N), inside = [], core = new Uint8Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = -half + i * cell, z = -half + j * cell, k = j * N + i, rad = Math.hypot(x, z);
+    if (rad > data.radius) { f[k] = -9; continue; } f[k] = field(x, z) + 0.05 * (1 - smooth(0, 0.75, rad / data.radius)) - rimMask(rad);
+    if (rad < data.core) { core[k] = 1; inside.push(f[k]); }
   }
-  const share = lerp(data.landShare[0], data.landShare[1], r()), th = quantile(f, 1 - share);
+  const share = lerp(data.landShare[0], data.landShare[1], r()), th = quantile(inside, 1 - share);
   const land = new Uint8Array(N * N);
   for (let i = 0; i < f.length; i++) land[i] = f[i] > th ? 1 : 0;
   // Binnentümpel schließen, Krümel-Inseln unter 9 Zellen entfernen
@@ -75,8 +78,8 @@ function continents(seed, N, cell, half) {
   for (let i = 0; i < land.length; i++) if (!land[i] && sea.label[i] !== main) land[i] = 1;
   const isl = components(N, i => land[i]);
   for (let i = 0; i < land.length; i++) if (land[i] && isl.sizes[isl.label[i]] < 9) land[i] = 0;
-  const big = isl.sizes.filter(s => s * cell * cell > 6000), total = isl.sizes.reduce((s, x) => s + x, 0);
-  return { land, islands: big.length, largest: Math.max(...isl.sizes) / total };
+  const kern = components(N, i => land[i] && core[i]), big = kern.sizes.filter(s => s * cell * cell > 6000), total = kern.sizes.reduce((s, x) => s + x, 0); // gezählt wird nur der feste Kern
+  return { land, f, th, islands: big.length, largest: Math.max(...kern.sizes) / total };
 }
 
 // ---------- 2) Platten ----------
@@ -109,7 +112,7 @@ function uplift(seed, N, cell, half, inland) {
 }
 
 // ---------- 3) Erosion ----------
-function erode(H, N, cell, seed, drops) {
+export function erode(H, N, cell, seed, drops) {
   const r = rng(seed), starts = []; for (let i = 0; i < H.length; i++) { if (H[i] > 2.5) starts.push(i); }
   if (!starts.length) return;
   const R = 2, brush = []; let bs = 0;
@@ -143,7 +146,7 @@ function erode(H, N, cell, seed, drops) {
   }
   for (let i = 0; i < H.length; i++) H[i] *= cell;
 }
-function talus(H, N, limit, passes) { // zu steile Hänge rutschen nach
+export function talus(H, N, limit, passes) { // zu steile Hänge rutschen nach
   for (let p = 0; p < passes; p++) for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) {
     const c = j * N + i; if (H[c] < 1) continue;
     let lo = c; for (const o of [1, -1, N, -N]) if (H[c + o] < H[lo]) lo = c + o;
@@ -221,14 +224,14 @@ function massifs(seed, N, cell, half, inland, U) {
 
 // Hauptflüsse: vom Bergland quer durch die Insel zu einer entfernten Küste, in Tälern und mit Bögen
 function mainRivers(H, N, cell, half, seed) {
-  const isl = components(N, i => H[i] > 0), r = rng(seed), n = perlin(seed + 1), out = [], used = new Uint8Array(N * N), X = i => -half + (i % N) * cell, Z = i => -half + ((i / N) | 0) * cell;
+  const inner = i => Math.hypot(-half + (i % N) * cell, -half + ((i / N) | 0) * cell) < data.core - 32, isl = components(N, i => H[i] > 0 && inner(i)), r = rng(seed), n = perlin(seed + 1), out = [], used = new Uint8Array(N * N), X = i => -half + (i % N) * cell, Z = i => -half + ((i / N) | 0) * cell;
   const ids = isl.sizes.map((s, i) => [s, i]).filter(([s, i]) => i && s * cell * cell > 26000).sort((a, b) => b[0] - a[0]), jobs = ids.slice(0, data.mainRivers).map(a => a[1]); if (ids.length && jobs.length < data.mainRivers) jobs.push(ids[0][1]); if (ids[0]?.[0] * cell * cell > 120000 && jobs.length < data.mainRivers) jobs.push(ids[0][1]);
   for (const id of jobs) {
     const land = []; for (let i = 0; i < N * N; i += 3) if (isl.label[i] === id && !used[i] && H[i] > 7) land.push(i); if (land.length < 30) continue;
     let src = -1, bv = -1e9; for (let k = 0; k < 60; k++) { const c = land[(r() * land.length) | 0], v = Math.min(H[c], 30) - Math.max(0, H[c] - 42) + r() * 8; if (v > bv) { bv = v; src = c; } }
     const wob = i => 1 + 1.6 * Math.max(0, n(X(i) / 55, Z(i) / 55) + 0.25);
-    const { D, P } = dijkstra(N, src, (a, b, d) => used[b] || isl.label[a] !== id ? Infinity : d * wob(b) * (1 + (Math.max(0, H[b]) / 13) ** 2 * 0.35 + Math.max(0, H[b] - H[a]) * 1.5), () => false);
-    const mouths = []; for (let i = 0; i < N * N; i++) if (D[i] < 1e11 && H[i] <= 0) mouths.push(i); if (!mouths.length) continue;
+    const { D, P } = dijkstra(N, src, (a, b, d) => used[b] || isl.label[a] !== id || !inner(b) ? Infinity : d * wob(b) * (1 + (Math.max(0, H[b]) / 13) ** 2 * 0.35 + Math.max(0, H[b] - H[a]) * 1.5), () => false);
+    const mouths = []; for (let i = 0; i < N * N; i++) if (D[i] < 1e11 && H[i] <= 0 && inner(i)) mouths.push(i); if (!mouths.length) continue;
     // Mündung nicht auf dem kürzesten Weg: weit entfernt, aber noch ohne absurden Umweg
     let best = -1, bs = -1e9; for (const m of mouths) { const far = Math.hypot(X(m) - X(src), Z(m) - Z(src)), v = far - D[m] * 0.42 + n(X(m) / 80, Z(m) / 80 + 9) * 30; if (v > bs) { bs = v; best = m; } }
     let path = trace(P, best); if (path.length < 26) continue; const Q = path.map(i => [X(i), Z(i), H[i]]);
@@ -250,10 +253,10 @@ function joinRivers(main, small) {
 // Natürliche Aufstiege: Felsbänder, die sich mit begehbarer Steigung außen um den Berg winden
 function trails(H, N, cell, half, river, seed, keep) {
   const n = perlin(seed), T = new Float32Array(N * N), X = i => -half + (i % N) * cell, Z = i => -half + ((i / N) | 0) * cell, tops = [], out = [], cand = [];
-  for (let j = 6; j < N - 6; j++) for (let i = 6; i < N - 6; i++) { const c = j * N + i, h = H[c]; if (h > data.summitMin && h >= H[c + 1] && h >= H[c - 1] && h >= H[c + N] && h >= H[c - N]) cand.push(c); }
+  for (let j = 6; j < N - 6; j++) for (let i = 6; i < N - 6; i++) { const c = j * N + i, h = H[c]; if (h > data.summitMin && Math.hypot(X(c), Z(c)) < data.core - 20 && h >= H[c + 1] && h >= H[c - 1] && h >= H[c + N] && h >= H[c - N]) cand.push(c); }
   cand.sort((a, b) => H[b] - H[a]); for (const c of cand) if (tops.length < 12 && !tops.some(t => Math.hypot(X(t) - X(c), Z(t) - Z(c)) < 75)) tops.push(c);
   for (const top of tops) {
-    const h0 = H[top], { end, P } = dijkstra(N, top, (a, b, d) => { if (H[b] < 1.2) return Infinity; const g = Math.abs(H[a] - H[b]) / (d * cell), over = Math.max(0, g - data.trailGrade * 0.7); return d * (1 + g * 0.6 + over * 9 + over * over * 160 + river[b] * 6 + (H[b] > H[a] + 0.2 ? 0.6 : 0) + 0.5 * n(X(b) / 30, Z(b) / 30)); }, c => (H[c] < 9 && H[c] > 1.5 && river[c] < 0.2) || (T[c] > 0.7 && H[c] < h0 - 6));
+    const h0 = H[top], { end, P } = dijkstra(N, top, (a, b, d) => { if (H[b] < 1.2 || Math.hypot(X(b), Z(b)) > data.core - 12) return Infinity; const g = Math.abs(H[a] - H[b]) / (d * cell), over = Math.max(0, g - data.trailGrade * 0.7); return d * (1 + g * 0.6 + over * 9 + over * over * 160 + river[b] * 6 + (H[b] > H[a] + 0.2 ? 0.6 : 0) + 0.5 * n(X(b) / 30, Z(b) / 30)); }, c => (H[c] < 9 && H[c] > 1.5 && river[c] < 0.2) || (T[c] > 0.7 && H[c] < h0 - 6));
     if (end < 0) continue; const path = trace(P, end), Q = path.map(i => [X(i), Z(i), H[i]]);
     for (let p = 0; p < 4; p++) { const O = Q.map(a => a.slice()); for (let i = 1; i < Q.length - 1; i++) for (const k of [0, 1]) Q[i][k] = O[i][k] * 0.5 + (O[i - 1][k] + O[i + 1][k]) * 0.25; }
     // Steigung begrenzen: Höhenlinie des Wegs vom Fuß zum Gipfel glätten
@@ -284,6 +287,7 @@ function traceRivers(H, N, cell, half, fl, flow, seaDist) {
     const { c: head, join } = todo.shift(), path = []; let c = head;
     while (c >= 0) { path.push(c); for (const k of kids.get(c) || []) if (k !== best[c]) todo.push({ c: k, join: c }); c = best[c]; }
     if (path.length < (join < 0 ? 14 : 12)) continue;
+    if (path.some(i => Math.hypot(-half + (i % N) * cell, -half + ((i / N) | 0) * cell) > data.core - 34)) continue; // Flüsse bleiben im festen Kern
     path.reverse();
     let P = path.map(i => [-half + (i % N) * cell, -half + ((i / N) | 0) * cell, flow[i], H[i]]);
     let jy = 0.03;
@@ -326,10 +330,49 @@ function carve(H, N, cell, half, rivers) {
   return river;
 }
 
+// Höhe über dem Meer bzw. Meeresgrund, L = Abstand zur Küste in Metern
+export function landHeight(hn, cn, x, z, L) {
+  const cliff = smooth(0.12, 0.42, fbm(cn, x / 150, z / 150, 2));
+  let h = 0.25 + 0.085 * Math.min(L, 14) + 12 * (1 - Math.exp(-Math.max(0, L - 8) / 95));
+  h += cliff * 8.5 * smooth(2, 17, L);
+  h += smooth(8, 70, L) * (7.5 * fbm(hn, x / 120, z / 120, 4) + 5 * (1 - Math.abs(hn(x / 62 + 9, z / 62))) - 1.5);
+  // Hügelkuppen und Geländestufen: Kanten mal schroff, mal als begehbare Rampe
+  const inl = smooth(10, 58, L), knoll = smooth(0.02, 0.6, hn(x / 88 + 31, z / 88 + 5)), st = hn(x / 135 + 60, z / 135) + 0.05 * hn(x / 24, z / 24 + 70), soft = 0.05 + 0.3 * smooth(-0.15, 0.35, cn(x / 70 + 20, z / 70));
+  h += inl * (data.hills * knoll * (0.75 + 0.5 * cn(x / 45, z / 45 + 9)) + data.bluffs * (smooth(0.06, 0.06 + soft, st) + 0.8 * smooth(0.36, 0.36 + soft * 0.7, st)));
+  return Math.max(0.3, h);
+}
+export function seaFloor(hn, x, z, L) { return lerp(Math.min(-0.25, curve(FLOOR, L) + smooth(18, 90, L) * 3.2 * fbm(hn, x / 90, z / 90, 3)), -40, smooth(0.955, 1, Math.hypot(x, z) / data.radius)); }
+export const shoreMin = L => 0.12 + Math.min(Math.max(0, L - 4), 26) * 0.055; // Ebenen bleiben über der Brandung
+
+export const RING_FROM = 22; // bis hierhin (m außerhalb des Kerns) gehört alles noch zum festen Land
+// Bewuchs auf gestörtem Raster. at(x, z) -> { f: Wald, sl: Hang, wet: freihalten }
+export function scatter({ x0, x1, z0, z1, or, dn, add, heightAt, at, skip }) {
+  const sp = data.treeSpacing;
+  for (let gz = z0; gz < z1; gz += sp) for (let gx = x0; gx < x1; gx += sp) {
+    const x = gx + (or() - 0.5) * sp * 0.92, z = gz + (or() - 0.5) * sp * 0.92, a = or(), b = or(), h = heightAt(x, z);
+    if (h < -3 || skip(x, z)) continue; const { f, sl, wet } = at(x, z); if (wet) continue;
+    if (h < 1.3) { if (h > -1.6 && a < 0.02 + 0.10 * smooth(0.3, 0.7, sl)) { const s = 0.6 + b * b * 2; add('fels', x, z, s, 0.95 * s); } continue; }
+    const clear = dn(x / 48, z / 48), high = smooth(data.treeLine - 22, data.treeLine, h), steep = smooth(0.55, 0.95, sl);
+    let tree = lerp(0.045 + 0.30 * smooth(0.28, 0.6, dn(x / 60 + 40, z / 60)), 0.80 * smooth(-0.62, -0.25, clear) + 0.05, f) * (1 - high) * (1 - steep);
+    // kleine Wäldchen auf den Wiesen, innen dicht und mit klarem Rand
+    const wood = smooth(0.2, 0.3, dn(x / 52 + 210, z / 52 + 33)) * (1 - f); tree = Math.max(tree, data.groves * wood * (1 - high) * (1 - steep));
+    if (h < 2.4) tree *= 0.35;
+    if (a < tree) {
+      const k = or(), grove = dn(x / 90 + 80, z / 90), pine = wood > 0.5 && dn(x / 110 + 5, z / 110 + 140) > 0.08;
+      const type = f > 0.5 ? (k < 0.84 ? 'fichte' : k < 0.90 ? 'birke' : k < 0.95 ? 'laubbaum' : 'totholz') : (k < (pine ? 0.8 : 0.12 + f * 0.6) ? 'fichte' : grove > 0 ? (k < 0.86 ? 'birke' : 'laubbaum') : (k < 0.36 ? 'birke' : 'laubbaum'));
+      const s = (type === 'fichte' ? 0.7 + b * b * 0.95 : 0.78 + b * 0.62) * (1 - 0.35 * high); add(type, x, z, s, (type === 'laubbaum' ? 0.5 : type === 'birke' ? 0.26 : 0.38) * s);
+    } else {
+      const k = or(), rock = 0.012 + 0.05 * steep + 0.05 * high + 0.012 * f;
+      if (k < rock) { const s = 0.5 + b * b * b * 2.6; add('fels', x, z, s, 0.95 * s); }
+      else if (k < rock + 0.022 + 0.05 * f * (1 - f) * 4 && sl < 0.6 && !high) add('busch', x, z, 0.8 + b * 0.5, 0);
+    }
+  }
+}
+
 export function generateWorld(seedString, onProgress = () => {}) {
   const t0 = globalThis.performance?.now?.() ?? Date.now(), seed = hashString(seedString), notes = [];
   const N = data.cells + 1, cell = data.cellSize, half = data.cells * cell / 2, S = N * N, idx = (x, z) => clamp(Math.round((z + half) / cell), 0, N - 1) * N + clamp(Math.round((x + half) / cell), 0, N - 1);
-  const X = i => -half + (i % N) * cell, Z = i => -half + ((i / N) | 0) * cell;
+  const X = i => -half + (i % N) * cell, Z = i => -half + ((i / N) | 0) * cell, inCore = (i, pad = 0) => Math.hypot(X(i), Z(i)) < data.core - pad;
 
   // 1) Kontinente, bei zu wenigen Inseln deterministisch neu würfeln (den besten Versuch behalten)
   onProgress(0.02, 'Inseln heben sich aus dem Meer');
@@ -350,25 +393,14 @@ export function generateWorld(seedString, onProgress = () => {}) {
   for (let i = 0; i < S; i++) {
     const x = X(i), z = Z(i);
     if (C.land[i]) {
-      const L = inland[i], cliff = smooth(0.12, 0.42, fbm(cn, x / 150, z / 150, 2));
-      let h = 0.25 + 0.085 * Math.min(L, 14) + 12 * (1 - Math.exp(-Math.max(0, L - 8) / 95));
-      h += cliff * 8.5 * smooth(2, 17, L);
-      h += smooth(8, 70, L) * (7.5 * fbm(hn, x / 120, z / 120, 4) + 5 * (1 - Math.abs(hn(x / 62 + 9, z / 62))) - 1.5);
-      // Hügelkuppen und Geländestufen: Kanten mal schroff, mal als begehbare Rampe
-      const inl = smooth(10, 58, L), knoll = smooth(0.02, 0.6, hn(x / 88 + 31, z / 88 + 5)), st = hn(x / 135 + 60, z / 135) + 0.05 * hn(x / 24, z / 24 + 70), soft = 0.05 + 0.3 * smooth(-0.15, 0.35, cn(x / 70 + 20, z / 70));
-      h += inl * (data.hills * knoll * (0.75 + 0.5 * cn(x / 45, z / 45 + 9)) + data.bluffs * (smooth(0.06, 0.06 + soft, st) + 0.8 * smooth(0.36, 0.36 + soft * 0.7, st)));
-      H[i] = Math.max(0.3, h) + upliftMap[i];
-    } else {
-      const L = toLand[i] * cell - 1.5;
-      H[i] = Math.min(-0.25, curve(FLOOR, L) + smooth(18, 90, L) * 3.2 * fbm(hn, x / 90, z / 90, 3));
-      const e = Math.max(Math.abs(x), Math.abs(z)) / half; H[i] = lerp(H[i], -40, smooth(0.93, 1, e));
-    }
+      H[i] = landHeight(hn, cn, x, z, inland[i]) + upliftMap[i];
+    } else H[i] = seaFloor(hn, x, z, toLand[i] * cell - 1.5);
   }
 
   // 3) Erosion
   onProgress(0.35, 'Regen formt die Hänge');
   erode(H, N, cell, hashString(seedString + '/erosion'), data.erosionDrops); talus(H, N, 3.9, 6);
-  for (let i = 0; i < S; i++) { const lo = 0.12 + Math.min(Math.max(0, inland[i] - 4), 26) * 0.055; if (C.land[i] ? H[i] < lo : H[i] > -0.2) H[i] = C.land[i] ? lo : -0.2; } // Ebenen bleiben über der Brandung
+  for (let i = 0; i < S; i++) { const lo = shoreMin(inland[i]); if (C.land[i] ? H[i] < lo : H[i] > -0.2) H[i] = C.land[i] ? lo : -0.2; }
 
   // 4)+5) Abfluss, Klima, Flüsse
   onProgress(0.6, 'Wolken ziehen, Flüsse entstehen');
@@ -381,13 +413,13 @@ export function generateWorld(seedString, onProgress = () => {}) {
   // 7a) Startplatz: flache, trockene Küste mit offenem Meer davor
   onProgress(0.75, 'Ein Steg wird gebaut');
   const deep = components(N, i => H[i] < -2.6), ocean = deep.label[0], isl0 = components(N, i => H[i] > 0);
-  const ray = (x, z, dx, dz, from, to) => { let n = 0, c = 0; for (let d = from; d <= to; d += 9) { c++; const k = idx(x + dx * d, z + dz * d); if (deep.label[k] === ocean && H[k] < -3.6 && Math.abs(x + dx * d) < half * 0.97 && Math.abs(z + dz * d) < half * 0.97) n++; else break; } return n / c; };
+  const ray = (x, z, dx, dz, from, to) => { let n = 0, c = 0; for (let d = from; d <= to; d += 9) { c++; const k = idx(x + dx * d, z + dz * d); if (deep.label[k] === ocean && H[k] < -3.6 && Math.hypot(x + dx * d, z + dz * d) < data.core) n++; else break; } return n / c; };
   let bs = -1e9, B = null;
   for (let j = 8; j < N - 8; j++) for (let i = 8 + (j & 1); i < N - 8; i += 2) {
     const c = j * N + i; if (!(H[c] > 0 && (H[c - 1] <= 0 || H[c + 1] <= 0 || H[c - N] <= 0 || H[c + N] <= 0))) continue;
     const s = k => toLand[k] - toSea[k]; // Richtung aufs Meer: Gradient der vorzeichenbehafteten Küstendistanz
     let dx = s(c + 5) - s(c - 5), dz = s(c + 5 * N) - s(c - 5 * N); const l = Math.hypot(dx, dz); if (l < 6) continue; dx /= l; dz /= l;
-    const x = X(c), z = Z(c), area = isl0.sizes[isl0.label[c]] * cell * cell; if (area < 14000) continue;
+    const x = X(c), z = Z(c); if (Math.hypot(x, z) > data.startWithin) continue; const area = isl0.sizes[isl0.label[c]] * cell * cell; if (area < 14000) continue;
     const open = (2 * ray(x, z, dx, dz, 30, 260) + ray(x, z, dx * 0.94 - dz * 0.34, dz * 0.94 + dx * 0.34, 32, 200) + ray(x, z, dx * 0.94 + dz * 0.34, dz * 0.94 - dx * 0.34, 32, 200)) / 4;
     let rough = 0; for (const d of [12, 24, 40, 60]) { const k = idx(x - dx * d, z - dz * d); rough += H[k] <= 0 ? 6 : Math.max(0, H[k] - 2 - d * 0.13) * 0.5; }
     const w = Math.cos(windDir) * dx + Math.sin(windDir) * dz;
@@ -418,12 +450,12 @@ export function generateWorld(seedString, onProgress = () => {}) {
   onProgress(0.82, 'Wald und Wiesen breiten sich aus');
   const forest = new Float32Array(S), key = new Float32Array(S), fn = perlin(seed + 41), R = data.startMeadowRadius; let landN = 0;
   for (let i = 0; i < S; i++) {
-    const x = X(i), z = Z(i); if (H[i] > 0) landN++;
+    const x = X(i), z = Z(i); if (H[i] > 0 && inCore(i)) landN++;
     key[i] = moisture[i] + 0.10 * fbm(fn, x / 85, z / 85, 3) - 0.75 * (1 - smooth(R * 0.8, R * 1.55, Math.hypot(x - start.x, z - start.z)));
   }
-  const kv = []; for (let i = 0; i < S; i += 1) if (H[i] > 0) kv.push(key[i]);
+  const kv = []; for (let i = 0; i < S; i += 1) if (H[i] > 0 && inCore(i)) kv.push(key[i]);
   const th = quantile(kv, 1 - data.forestShare); let fN = 0;
-  for (let i = 0; i < S; i++) { forest[i] = smooth(th - 0.075, th + 0.075, key[i]); if (H[i] > 0 && forest[i] > 0.5) fN++; }
+  for (let i = 0; i < S; i++) { forest[i] = smooth(th - 0.075, th + 0.075, key[i]); if (H[i] > 0 && forest[i] > 0.5 && inCore(i)) fN++; }
 
   // ---------- Abfragen (exakt auf den Dreiecken a-c-b / b-c-d) ----------
   const tri = A => (x, z) => {
@@ -437,12 +469,12 @@ export function generateWorld(seedString, onProgress = () => {}) {
 
   // 8) Runen: vom Meer aus erreichbar, gute Aussicht
   onProgress(0.88, 'Runensteine werden gesetzt');
-  const isl = components(N, i => H[i] > 0), sail = components(N, i => H[i] < -2), sailId = sail.label[idx(boatSpot.x, boatSpot.z)];
+  const isl = components(N, i => H[i] > 0), sail = components(N, i => H[i] < -2 && inCore(i, 6)), sailId = sail.label[idx(boatSpot.x, boatSpot.z)];
   const reach = new Uint8Array(S), stack = []; for (let i = 0; i < S; i++) if (sail.label[i] === sailId) { reach[i] = 1; stack.push(i); }
-  while (stack.length) { const c = stack.pop(), x = c % N, y = (c / N) | 0; for (const [a, b] of N8) { const u = x + a, v = y + b; if (u < 0 || v < 0 || u >= N || v >= N) continue; const k = v * N + u; if (!reach[k] && Math.abs(H[k] - H[c]) <= data.maxWalkStep * (a && b ? 1.4 : 1)) { reach[k] = 1; stack.push(k); } } }
+  while (stack.length) { const c = stack.pop(), x = c % N, y = (c / N) | 0; for (const [a, b] of N8) { const u = x + a, v = y + b; if (u < 0 || v < 0 || u >= N || v >= N) continue; const k = v * N + u; if (!reach[k] && inCore(k) && Math.abs(H[k] - H[c]) <= data.maxWalkStep * (a && b ? 1.4 : 1)) { reach[k] = 1; stack.push(k); } } }
   const cand = [];
   for (let j = 6; j < N - 6; j += 3) for (let i = 6; i < N - 6; i += 3) {
-    const c = j * N + i; if (!reach[c] || H[c] < 4 || river[c] > 0.05 || slope(c) > 0.55) continue;
+    const c = j * N + i; if (!inCore(c, 60) || !reach[c] || H[c] < 4 || river[c] > 0.05 || slope(c) > 0.55) continue;
     const x = X(c), z = Z(c), eye = H[c] + 1.7; let seen = 0, seaV = 0;
     for (let a = 0; a < 16; a++) { const dx = Math.cos(a * Math.PI / 8), dz = Math.sin(a * Math.PI / 8); let ang = -9; for (const d of [12, 24, 45, 75, 120, 180, 270]) { const h = Math.max(0, heightAt(x + dx * d, z + dz * d)), g = (h - eye) / d; if (g >= ang) { ang = g; seen++; if (h <= 0 && d >= 75) seaV++; } } }
     cand.push({ c, x, z, h: H[c], island: isl.label[c], v: seen / 112 * 5 + seaV / 48 * 5 + Math.min(H[c], 80) / 14 - slope(c) * 3 + hash2(seed + 5, i, j) });
@@ -462,7 +494,7 @@ export function generateWorld(seedString, onProgress = () => {}) {
   }
   while (runes.length < data.runes) { // letzte Rettung: irgendwo an Land
     notes.push('Reparatur: Rune an Land gesetzt'); let k = idx(start.x, start.z), r = rng(seed + runes.length + 70);
-    for (let t = 0; t < 4000; t++) { const c = (r() * S) | 0; if (H[c] > 2 && Math.hypot(X(c) - start.x, Z(c) - start.z) > 40) { k = c; break; } }
+    for (let t = 0; t < 4000; t++) { const c = (r() * S) | 0; if (H[c] > 2 && inCore(c, 60) && Math.hypot(X(c) - start.x, Z(c) - start.z) > 40) { k = c; break; } }
     runes.push({ x: X(k), z: Z(k), y: 0, name: names.pop(), island: isl.label[k] });
   }
   for (const r of runes) { // kleiner ebener Platz
@@ -473,43 +505,23 @@ export function generateWorld(seedString, onProgress = () => {}) {
   onProgress(0.93, 'Bäume wachsen');
   const objects = [], or = rng(seed + 61), dn = perlin(seed + 62), sp = data.treeSpacing, axis = (x, z) => { const a = x - B.x, b = z - B.z; return [a * B.dx + b * B.dz, Math.abs(-a * B.dz + b * B.dx)]; };
   const add = (type, x, z, s, r) => objects.push({ id: objects.length, type, x, y: heightAt(x, z), z, s, rot: or() * Math.PI * 2, r });
-  for (let gz = -half + sp; gz < half - sp; gz += sp) for (let gx = -half + sp; gx < half - sp; gx += sp) {
-    const x = gx + (or() - 0.5) * sp * 0.92, z = gz + (or() - 0.5) * sp * 0.92, a = or(), b = or(), h = heightAt(x, z);
-    if (h < -3) continue;
-    const c = idx(x, z), sl = slope(c), f = forest[c], [t, l] = axis(x, z);
-    if (river[c] > 0.8 || trail[c] > 0.35 || (t > -26 && t < 40 && l < 11) || Math.hypot(x - start.x, z - start.z) < 13) continue;
-    let nearRune = false; for (const r of runes) if (Math.hypot(r.x - x, r.z - z) < 9) nearRune = true; if (nearRune) continue;
-    if (h < 1.3) { if (h > -1.6 && a < 0.02 + 0.10 * smooth(0.3, 0.7, sl)) { const s = 0.6 + b * b * 2; add('fels', x, z, s, 0.95 * s); } continue; }
-    const clear = dn(x / 48, z / 48), high = smooth(data.treeLine - 22, data.treeLine, h), steep = smooth(0.55, 0.95, sl);
-    let tree = lerp(0.045 + 0.30 * smooth(0.28, 0.6, dn(x / 60 + 40, z / 60)), 0.80 * smooth(-0.62, -0.25, clear) + 0.05, f) * (1 - high) * (1 - steep);
-    // kleine Wäldchen auf den Wiesen, innen dicht und mit klarem Rand
-    const wood = smooth(0.2, 0.3, dn(x / 52 + 210, z / 52 + 33)) * (1 - f); tree = Math.max(tree, data.groves * wood * (1 - high) * (1 - steep));
-    if (h < 2.4) tree *= 0.35;
-    if (a < tree) {
-      const k = or(), grove = dn(x / 90 + 80, z / 90), pine = wood > 0.5 && dn(x / 110 + 5, z / 110 + 140) > 0.08;
-      const type = f > 0.5 ? (k < 0.84 ? 'fichte' : k < 0.90 ? 'birke' : k < 0.95 ? 'laubbaum' : 'totholz') : (k < (pine ? 0.8 : 0.12 + f * 0.6) ? 'fichte' : grove > 0 ? (k < 0.86 ? 'birke' : 'laubbaum') : (k < 0.36 ? 'birke' : 'laubbaum'));
-      const s = (type === 'fichte' ? 0.7 + b * b * 0.95 : 0.78 + b * 0.62) * (1 - 0.35 * high); add(type, x, z, s, (type === 'laubbaum' ? 0.5 : type === 'birke' ? 0.26 : 0.38) * s);
-    } else {
-      const k = or(), rock = 0.012 + 0.05 * steep + 0.05 * high + 0.012 * f;
-      if (k < rock) { const s = 0.5 + b * b * b * 2.6; add('fels', x, z, s, 0.95 * s); }
-      else if (k < rock + 0.022 + 0.05 * f * (1 - f) * 4 && sl < 0.6 && !high) add('busch', x, z, 0.8 + b * 0.5, 0);
-    }
-  }
+  scatter({ x0: -half + sp, x1: half - sp, z0: -half + sp, z1: half - sp, or, dn, add, heightAt, at: (x, z) => { const c = idx(x, z); return { f: forest[c], sl: slope(c), wet: river[c] > 0.8 || trail[c] > 0.35 }; },
+    skip: (x, z) => { if (Math.hypot(x, z) > data.core + RING_FROM) return true; const [t, l] = axis(x, z); return (t > -26 && t < 40 && l < 11) || Math.hypot(x - start.x, z - start.z) < 13 || runes.some(r => Math.hypot(r.x - x, r.z - z) < 9); } });
   // ein paar Beeren garantiert nahe dem Start
   for (let k = 0, n = 0; k < 200 && n < 5; k++) { const a = or() * 6.283, d = 20 + or() * 45, x = start.x + Math.cos(a) * d, z = start.z + Math.sin(a) * d, [t, l] = axis(x, z); if (heightAt(x, z) > 1.4 && rq(x, z) < 0.5 && !(t > -26 && l < 7) && !objects.some(o => Math.hypot(o.x - x, o.z - z) < 3)) { add('busch', x, z, 1 + or() * 0.3, 0); n++; } }
 
   // Gegner einzeln über alle Inseln, mit so viel Abstand, dass man sie nacheinander anlocken kann. Rund um den Start bleibt es frei.
-  const enemySpawns = [], er = rng(seed + 71), okE = (x, z, gap) => { if (Math.abs(x) > 740 || Math.abs(z) > 740) return false; const c = idx(x, z); return H[c] > 1.5 && slope(c) < 0.6 && river[c] < 0.3 && reach[c] && Math.hypot(x - start.x, z - start.z) > data.enemyStartDistance && !enemySpawns.some(e => Math.hypot(e.x - x, e.z - z) < gap); };
+  const enemySpawns = [], er = rng(seed + 71), okE = (x, z, gap) => { if (Math.hypot(x, z) > data.core - 8) return false; const c = idx(x, z); return H[c] > 1.5 && slope(c) < 0.6 && river[c] < 0.3 && reach[c] && Math.hypot(x - start.x, z - start.z) > data.enemyStartDistance && !enemySpawns.some(e => Math.hypot(e.x - x, e.z - z) < gap); };
   const foe = (x, z) => enemySpawns.push({ x, z, type: er() < 0.42 ? 'dornspucker' : 'wurzling' });
   for (const r of runes) for (let k = 0, n = 0; k < 120 && n < 2; k++) { const a = er() * 6.283, d = 20 + er() * 20, x = r.x + Math.cos(a) * d, z = r.z + Math.sin(a) * d; if (okE(x, z, 40)) { foe(x, z); n++; } }
   for (let gap = data.enemyGap; gap > 40 && enemySpawns.length < data.enemies; gap *= 0.88) for (let k = 0; k < 6000 && enemySpawns.length < data.enemies; k++) { const c = (er() * S) | 0; if (okE(X(c), Z(c), gap) && (forest[c] > 0.4 || er() < 0.5)) foe(X(c), Z(c)); }
 
   let islands = 0; isl.sizes.forEach(s => { if (s * cell * cell > 2000) islands++; });
-  const okBoat = -heightAt(boatSpot.x, boatSpot.z) > 1.6 && sailId && sailId === sail.label[0];
+  const okBoat = -heightAt(boatSpot.x, boatSpot.z) > 1.6 && sailId && sail.sizes[sailId] > 40000;
   const valid = !!(okBoat && forest[idx(start.x, start.z)] < 0.05 && runes.length === data.runes && runes.every(r => reach[idx(r.x, r.z)]) && fN / landN > 0.3 && enemySpawns.length >= 8);
   let maxH = 0; for (let i = 0; i < S; i++) if (H[i] > maxH) maxH = H[i];
   onProgress(1, 'Fertig');
   return { seed: seedString, N, cell, half, H, forest, moisture, flow, river, upliftMap, windDir, heightAt, normalAt, forestAt: (x, z) => fq(x, z) ?? 0, riverAt: (x, z) => rq(x, z) ?? 0,
-    rivers, trail, trails: paths, start, pier, boatSpot, runes, enemySpawns, objects,
-    stats: { land: landN / S, forest: fN / landN, islands, maxHeight: maxH, rivers: rivers.length, ms: (globalThis.performance?.now?.() ?? Date.now()) - t0, valid, notes } };
+    rivers, trail, trails: paths, core: data.core, radius: data.radius, edge: data.radius - 15, base: { f: C.f, th: C.th, land: C.land, H: H.slice(), forest: forest.slice(), moisture: moisture.slice() }, start, pier, boatSpot, runes, enemySpawns, objects,
+    stats: { land: landN * cell * cell / (Math.PI * data.core ** 2), forest: fN / landN, islands, maxHeight: maxH, rivers: rivers.length, ms: (globalThis.performance?.now?.() ?? Date.now()) - t0, valid, notes } };
 }

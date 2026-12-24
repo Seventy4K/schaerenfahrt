@@ -1,24 +1,26 @@
-// Aufdeckbare Karte: Raster aus 128×128 Feldern (12 m). Höhe über dem Meer erweitert die Sicht, Aussichtspunkte lohnen sich also.
+// Aufdeckbare Karte: Raster aus Feldern zu 12 m. Höhe über dem Meer erweitert die Sicht, Aussichtspunkte lohnen sich also.
 import { clamp, hash2 } from '../core/noise.js';
 import data from '../data/explore.json';
-const G = 128, C = 12, PX = 640;
+const PX = 640; let G = 168, C = 12, O = 1008; // Felder je Seite, Feldgröße, halbe Weltgröße
 const make = (w) => { const c = document.createElement('canvas'); c.width = c.height = w; return c; };
 export class Explore {
   constructor(world, saved) {
-    this.world = world; this.a = new Uint8Array(G * G); this.all = false; this.t = 0; this.dirty = true; this.land = 0; this.isLand = new Uint8Array(G * G);
-    for (let k = 0; k < G * G; k++) if (world.heightAt((k % G + 0.5) * C - 768, ((k / G | 0) + 0.5) * C - 768) > 0) { this.isLand[k] = 1; this.land++; }
+    O = world.half; G = Math.round(2 * O / C); this.world = world; this.a = new Uint8Array(G * G); this.all = false; this.t = 0; this.dirty = true; this.land = 0; this.isLand = new Uint8Array(G * G);
+    for (let k = 0; k < G * G; k++) if (Math.hypot(...this.mid(k)) < (world.core ?? 1e9) && world.heightAt(...this.mid(k)) > 0) { this.isLand[k] = 1; this.land++; }
     if (saved) try { const s = atob(saved); if (s.length === G * G / 8) for (let k = 0; k < G * G; k++) if (s.charCodeAt(k >> 3) & (1 << (k & 7))) this.a[k] = 255; } catch {}
     this.count();
   }
+  mid(k) { return [(k % G + 0.5) * C - O, ((k / G | 0) + 0.5) * C - O]; }
+  forget(swept) { let ch = false; for (let k = 0; k < G * G; k++) if (this.a[k] && swept(...this.mid(k))) { this.a[k] = 0; ch = true; } if (ch) this.dirty = true; } // der Wandelsturm macht den Ring wieder unbekannt
   save() { const b = new Uint8Array(G * G / 8); for (let k = 0; k < G * G; k++) if (this.a[k]) b[k >> 3] |= 1 << (k & 7); return btoa(String.fromCharCode(...b)); }
   count() { let n = 0; for (let k = 0; k < G * G; k++) if (this.a[k] && this.isLand[k]) n++; this.share = this.land ? n / this.land : 0; }
   reveal(x, z, r) {
-    const ci = (x + 768) / C - 0.5, cj = (z + 768) / C - 0.5, q = r / C; let ch = false;
+    const ci = (x + O) / C - 0.5, cj = (z + O) / C - 0.5, q = r / C; let ch = false;
     for (let j = Math.max(0, Math.ceil(cj - q)); j <= Math.min(G - 1, cj + q); j++) for (let i = Math.max(0, Math.ceil(ci - q)); i <= Math.min(G - 1, ci + q); i++) { const k = j * G + i; if (!this.a[k] && Math.hypot(i - ci, j - cj) <= q) { this.a[k] = 255; ch = true; } }
     if (ch) { this.dirty = true; this.count(); }
   }
   update(dt, x, y, z, boat) { if ((this.t -= dt) > 0) return; this.t = 0.25; this.reveal(x, z, boat ? data.boat : Math.min(data.max, data.foot + Math.max(0, y) * data.perMeterHeight)); }
-  knows(x, z) { const i = clamp((x + 768) / C | 0, 0, G - 1), j = clamp((z + 768) / C | 0, 0, G - 1); return this.all || this.a[j * G + i] > 0; }
+  knows(x, z) { const i = clamp((x + O) / C | 0, 0, G - 1), j = clamp((z + O) / C | 0, 0, G - 1); return this.all || this.a[j * G + i] > 0; }
   canvas() { // Pergament über allem Unbekannten, null = alles sichtbar
     if (this.all) return null; if (!this.dirty) return this.cv; this.dirty = false;
     const m = make(G), mg = m.getContext('2d'), im = mg.createImageData(G, G); for (let k = 0; k < G * G; k++) im.data[k * 4 + 3] = this.a[k]; mg.putImageData(im, 0, 0);
