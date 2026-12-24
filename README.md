@@ -1,6 +1,6 @@
 # Heimvind: erster Playtest
 
-Spielen: https://seventy4k.github.io/schaerenfahrt/ (Maus und Tastatur nötig). `index.html` ist das fertige Spiel und läuft auch offline. Bauen aus dem Quellcode: `npm install`, dann `npm run build`, danach `dist/index.html` nach `index.html` kopieren.
+Spielen: https://seventy4k.github.io/schaerenfahrt/ (am Rechner mit Maus und Tastatur, am Handy per Touch). `index.html` ist das fertige Spiel und läuft auch offline. Bauen aus dem Quellcode: `npm install`, dann `npm run build`, danach `dist/index.html` nach `index.html` kopieren.
 
 Aufbau: `src/core` reine Spiellogik (Weltgenerierung, Meer, Wind, Boot, Kampf; läuft auch ohne Grafik), `src/game` Darstellung mit three.js, `src/data` alle Tuning-Werte als JSON, `INTERFACES.md` Schnittstellen.
 Prüfen: `node test/sea.test.mjs`, `node test/combat.test.mjs`, `node test/sealife.test.mjs`, `node test/world.stats.mjs 50`, `node tools/shots.mjs <ordner>`, `node tools/play.mjs <ordner> [fahrt]`, `node tools/sealife.shots.mjs <ordner>`.
@@ -11,6 +11,7 @@ Wetter: Heiter, Brise, Regen, Sturm, Unwetter im Wechsel, allein aus Seed und Sp
 Wandelsturm: runde Welt mit 2 km Durchmesser, der Außenring wird einmal pro Stunde hinter einem wandernden Sturm neu erzeugt. Werte in `src/data/storm.json`, Prüfung mit `node test/wandel.test.mjs` und `node tools/sturm.mjs <ordner> [bilder|regeln|mehr]`, im Koop `node tools/sturm-koop.mjs <ordner>` (Vermittler wie bei koop.mjs).
 Schiffe: Jolle, Schnigge (Upgrade), danach Langschiff (schnell) oder Knorr (sturmfest). Werft auf J, vorerst sind alle frei. Werte in `data/ships.json` (nur Abweichungen von `boat.json`), Modelle in `game/shipHull.js`, Fenster und Wechsel in `game/shipyard.js`. Prüfen: `node test/ships.test.mjs`, `node tools/schiffe.mjs <ordner> [id,…] [ansicht,…]`.
 Schiffsgestaltung: Fenster J, Reiter Segel, Rumpf, Zier und Deck. Prüfen: `node test/shipstyle.test.mjs`, `node tools/gestaltung.mjs <ordner> [schiff]`.
+Touch: `src/game/touch.js`, Werte in `data/touch.json`. Prüfen nach dem Bauen: `node tools/touch.mjs <ordner> [quer|hoch|klein]` (echte Fingereingaben, `HTML=` für eine andere Datei).
 Nicht enthalten (Backlog): weitere Biome, Bosse, Gezeiten.
 Figuren und Bewegung: zwei feste Designs in `src/game/figuren.js` (0 Wanderer, 1 Hüter), Auswahl über `new Player(ctx, { design })` oder `player.setLook({ design })`, im Koop je Platz in `data/coop.json`. Gangarten (Gehen, Laufen, Sprint, Satz, Bremsen, Hang) in `src/game/gait.js`, Posenrechnung in `src/game/rigmath.js`. Prüfen: `node tools/anim.mjs <ordner> [folge ...]` (Bildfolgen und Messwerte, `FIGUR=1` für die zweite Figur), `node tools/figuren.mjs <ordner>` (im echten Spiel).
 Haus: fertiges Haus (N, 6 Holz, Umzug kostenlos) frei platzierbar, dazu je zwei Ruinen und Buchten als besondere Plätze. Regeln und Werte in `core/homesites.js` und `data/home.json`, Prüfung mit `node test/homesites.test.mjs` und `node tools/haus.mjs <ordner>`.

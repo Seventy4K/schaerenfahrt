@@ -14,7 +14,7 @@ export class SeaMonsters {
   constructor(layout) { // layout: SeaLayout aus core/sealife.js
     this.L = layout; this.data = data; const w = layout.world, r = rng(hashString(w.seed + '|kreaturen')), s = w.boatSpot, dist = (a, x, z) => Math.hypot(a.x - x, a.z - z), h = (x, z) => w.heightAt(x, z);
     const open = (x, z, rad, depth) => { if (h(x, z) > -depth) return false; let n = 0; for (let k = 0; k < 12; k++) for (const q of [0.5, 1]) if (h(x + Math.cos(k * 0.5236) * rad * q, z + Math.sin(k * 0.5236) * rad * q) < -depth * 0.7) n++; return n >= 20; };
-    const pick = (n, list, ok, make) => { if (layout.sea.length) for (let t = 0; t < 5000 && list.length < n; t++) { const q = layout.sea[r() * layout.sea.length | 0], u = t / 5000; if (Math.hypot(q[0], q[1]) < w.half * 0.92 && ok(q[0], q[1], u)) list.push(make(q[0], q[1])); } };
+    const pick = (n, list, ok, make) => { if (layout.sea.length) for (let t = 0; t < 5000 && list.length < n; t++) { const q = layout.sea[r() * layout.sea.length | 0], u = t / 5000; if (Math.hypot(q[0], q[1]) < (w.core ? w.core - 50 : w.half * 0.92) && ok(q[0], q[1], u)) list.push(make(q[0], q[1])); } };
     const F = data.fangarme, Q = data.quallen; this.lairs = []; this.fields = []; this.time = 0;
     pick(F.count, this.lairs, (x, z, u) => dist(s, x, z) > F.startDistance && open(x, z, F.radius, F.depth) && this.lairs.every(o => dist(o, x, z) > F.distance * (1 - u * 0.5)), (x, z) => ({ x, z, rest: 0, left: F.strikes, next: F.first, awake: false }));
     pick(Q.count, this.fields, (x, z, u) => dist(s, x, z) > Q.startDistance && open(x, z, Q.radius, Q.depth) && this.lairs.every(o => dist(o, x, z) > F.radius + Q.radius + 15) && this.fields.every(o => dist(o, x, z) > Q.distance * (1 - u * 0.5)), (x, z) => ({ x, z, jelly: [] }));
@@ -128,7 +128,7 @@ export class SeaMonsters {
   packets() {
     const o = [], add = (g, v, amp, half, long, wide, curve, flow, k) => { if (k < 0.02) return; const dx = -Math.sin(g.h), dz = -Math.cos(g.h); o.push({ x: g.x + dx * half, z: g.z + dz * half, dx, dz, v, amp: amp * k, len: TAU * v * v / 9.81, long, wide, curve, flow: flow * k }); };
     for (const g of this.giants) { const G = data.giants[g.kind]; add(g, g.v, G.amp, G.half, G.long, G.wide, G.curve, G.flow, g.fade); }
-    const H = this.hunter; if (H?.kind === 'rammfisch' && H.state === 'stoss') add(H, H.v || 1, 0.28, 1.6, 14, 3, 0.7, 0.3, clamp(H.t * 2, 0, 1)); if (H?.kind === 'seeschlange') add(H, H.v || 1, 0.4, 1, 26, 4.5, 0.6, 0.5, clamp(1 - H.dive, 0, 1)); return o.slice(0, 6);
+    const H = this.hunter; if (H?.kind === 'rammfisch' && H.state === 'stoss') add(H, H.v || 1, data.rammfisch.amp, 1.6, 14, 3, 0.7, 0.3, clamp(H.t * 2, 0, 1)); if (H?.kind === 'seeschlange') add(H, H.v || 1, data.seeschlange.amp, 1, 26, 4.5, 0.6, 0.5, clamp(1 - H.dive, 0, 1)); return o.slice(0, 6);
   }
 
   // ---------- Multiplayer: der Gastgeber rechnet und schickt snapshot(), Gäste übernehmen mit apply() und rechnen nur kurz weiter ----------

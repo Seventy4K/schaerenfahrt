@@ -42,7 +42,7 @@ export class SeaBeasts extends SeaMonsters {
     const S = this.sh = { g: G() }; M(S.g, sharkGeo()); S.tail = G(S.g); S.tail.position.z = 2.2; M(S.tail, sharkTail()); eyes(S.g, 0.46, 0.16, -1.55, 0.075);
     const n = this.segN = Math.floor((D.seeschlange.length - 2) / 1.05), Q = this.se = { head: G(), seg: new THREE.InstancedMesh(segGeo(), mat, n) }; Q.seg.castShadow = true; Q.seg.frustumCulled = false; root.add(Q.seg); M(Q.head, serpentHead()); Q.jaw = G(Q.head); Q.jaw.position.set(0, -0.24, -0.25); M(Q.jaw, serpentJaw()); eyes(Q.head, 0.5, 0.24, -0.62, 0.11);
     this.arm = new THREE.InstancedMesh(armGeo(), mat, SEGS * ARMS); this.arm.castShadow = true; this.arm.frustumCulled = false; root.add(this.arm); const bt = boil(); this.boils = Array.from({ length: ARMS }, () => new Patch(root, bt, 16, 3)); this.lairPatch = new Patch(root, swirl(), 36, 9);
-    this.jm = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.9, emissive: 0xff5a2a, emissiveIntensity: 0.35 }); this.jelly = new THREE.InstancedMesh(jellyGeo(), this.jm, 60); this.jelly.frustumCulled = false; root.add(this.jelly);
+    this.jm = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.9, emissive: 0xff5a2a, emissiveIntensity: 0.35 }); this.jelly = new THREE.InstancedMesh(jellyGeo(), this.jm, 90); this.jelly.frustumCulled = false; root.add(this.jelly);
     const W = this.wh = { g: G() }; M(W.g, whaleGeo()); W.fl = G(W.g); W.fl.position.z = 5.2; M(W.fl, flukeGeo()); W.g.scale.setScalar(1.2); const R = this.ro = { g: G(), w: [] }; M(R.g, rayBody()); for (const s of [1, -1]) { const a = G(R.g), b = G(a); a.position.x = s * 0.55; b.position.x = s * 1.7; M(a, rayWing(s)); M(b, rayTip(s)); R.w.push({ a, b, s }); } R.g.scale.setScalar(1.45);
     for (const o of [S.g, Q.head, Q.seg, this.arm, this.jelly, W.g, R.g]) o.visible = false;
   }
@@ -78,7 +78,7 @@ export class SeaBeasts extends SeaMonsters {
     const S = this.sh; S.g.visible = H?.kind === 'rammfisch'; if (S.g.visible) { const run = H.state === 'stoss', y = this.y(H.x, H.z); S.g.position.set(H.x, y + H.y + (run ? 0.12 * Math.sin(t * 9) : 0), H.z); S.g.rotation.set(run ? 0.06 : 0, H.h, H.state === 'kreis' ? -H.dir * 0.15 || 0 : 0); S.tail.rotation.y = Math.sin(t * (run ? 16 : 6)) * (run ? 0.55 : 0.35); if (run) { spray(H.x - Math.sin(H.h) * 2, H.z - Math.cos(H.h) * 2, 40, 1); } else if (H.state !== 'ab') spray(H.x, H.z, H.state === 'zielen' ? 16 : 4, 0.5); }
     const hot = H && (H.state === 'zielen' || H.state === 'stoss' || H.state === 'queren'); this.eye.color.setRGB(1, hot ? 0.16 + 0.1 * Math.sin(t * 20) : 0.55, hot ? 0.05 : 0.12);
     this.drawSerpent(H?.kind === 'seeschlange' ? H : null, t, spray); this.drawArms(t, spray); this.drawJelly(t, cam); this.drawGiants(dt, t, spray);
-    let l = null, bd = 190; for (const o of this.lairs) { const d = Math.hypot(o.x - cam.x, o.z - cam.z); if (d < bd) { bd = d; l = o; } } this.lairPatch.set(c.ocean, t, l?.x || 0, l?.z || 0, 24, -t * 0.12, l ? (l.rest > 0 ? 0.2 : 0.6) * smooth(190, 120, bd) : 0);
+    let l = null, bd = 300; for (const o of this.lairs) { const d = Math.hypot(o.x - cam.x, o.z - cam.z); if (d < bd) { bd = d; l = o; } } this.lairPatch.set(c.ocean, t, l?.x || 0, l?.z || 0, 24, -t * 0.12, l ? (l.rest > 0 ? 0.2 : 0.6) * smooth(300, 220, bd) : 0);
   }
   drawSerpent(H, t, spray) {
     const Q = this.se; Q.head.visible = Q.seg.visible = !!H; if (!H) return; const P = H.path, at = s => { const f = clamp(s / 0.5, 0, P.length / 2 - 2), i = f | 0, u = f - i, x = lerp(P[i * 2], P[i * 2 + 2], u), z = lerp(P[i * 2 + 1], P[i * 2 + 3], u); return [x, z]; }, Y = s => this.hump(H, s) + 1.9 * smooth(5, 0, s) * (1 - Math.min(1, H.dive));
@@ -92,7 +92,7 @@ export class SeaBeasts extends SeaMonsters {
     _s.set(1, 1, 1); this.arm.count = k; this.arm.instanceMatrix.needsUpdate = true;
   }
   drawJelly(t, cam) {
-    let k = 0; for (const f of this.fields) { if (Math.hypot(f.x - cam.x, f.z - cam.z) > 210) continue; for (const j of f.jelly) { if (j.gone > 0 || k >= 60) continue; const pl = Math.sin(t * 2.2 + j.ph * 3), s = j.s * 1.12; this.jelly.setMatrixAt(k++, _m.compose(_v.set(j.x, this.y(j.x, j.z) - 0.1 + pl * 0.05, j.z), _q.setFromEuler(_e.set(Math.sin(t * 0.8 + j.ph) * 0.12, j.ph, Math.cos(t * 0.7 + j.ph) * 0.12)), _s.set(s * (1 - pl * 0.08), s * (1 + pl * 0.1), s * (1 - pl * 0.08)))); } }
+    let k = 0; for (const f of this.fields) { if (Math.hypot(f.x - cam.x, f.z - cam.z) > 320) continue; for (const j of f.jelly) { if (j.gone > 0 || k >= 90) continue; const pl = Math.sin(t * 2.2 + j.ph * 3), s = j.s * 1.12; this.jelly.setMatrixAt(k++, _m.compose(_v.set(j.x, this.y(j.x, j.z) - 0.1 + pl * 0.05, j.z), _q.setFromEuler(_e.set(Math.sin(t * 0.8 + j.ph) * 0.12, j.ph, Math.cos(t * 0.7 + j.ph) * 0.12)), _s.set(s * (1 - pl * 0.08), s * (1 + pl * 0.1), s * (1 - pl * 0.08)))); } }
     _s.set(1, 1, 1); this.jelly.count = k; this.jelly.visible = k > 0; if (!k) return; this.jelly.instanceMatrix.needsUpdate = true; const day = this.ctx.day, night = day < 0.22 || day > 0.8 ? 1 : 0; this.jm.emissiveIntensity = lerp(0.35, 1.25, night) * (0.85 + 0.15 * Math.sin(t * 2));
   }
   drawGiants(dt, t, spray) {

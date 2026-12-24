@@ -96,6 +96,18 @@ Meer: 18 Wellen (`WAVE_N`), aktive zuerst im Uniform. `ocean.sample` liefert zus
 Örtliche Wellen: `ocean.setPackets([{x,z,dx,dz,v,amp,len,long,wide,curve,flow}])`, höchstens 6, je Bild vor der Bootsphysik setzen; wirken in Physik und Bild gleich (`uPacket`).
 Boot: `water` (kg im Rumpf, schwappt nach Lee), `bail` (schöpfen), `hike` 0..1 (hinauslehnen), `events` [{type:'brecher'|'halse'|'kentern', power, side}] (main.js leert sie), `env.rain`. Werte in boat.json unter `breaker`, `flood`, `capsize.hold`, `sail.hikeOut/gybe/byLee`, `drag.plane`.
 
+## Gegnerarten – core/foes.js, game/foes.js, data/foes.json
+`assignFoes(world)` legt aus dem Seed fest, welche Art wo steht (Gelände, Entfernung vom Start; unter 260 m nur Stufe 1). Neue Art: Werte in foes.json, Klasse mit `Beast` oder `Wurzling` als Basis, in `TYPES` eintragen, am Ende der `TYPES`-Liste in coop.js anhängen. Beute genau einmal in `Wurzling.die()`, Stufe = `tier`. Geschosse: `SHOT` in enemies.js, alle parierbar.
+Prüfen: `node test/foes.shoot.mjs <ordner> [arten]` (Bilder), `... <ordner> kampf,fahlwolf` (Kampfprobe).
+
+## Wasserkreaturen – core/seamonsters.js, game/seaMonsters.js, data/seamonsters.json
+`ctx.seaMonsters = new SeaBeasts(ctx, seaMap)`, je Bild `step(dt)` nach seaLife.update. Jäger (höchstens einer): rammfisch, seeschlange. Ortsfest: fangarme (`lairs`), quallen (`fields`). Großtiere: zugwal, riesenrochen; sie setzen über `packets()` die Wellen für `ocean.setPackets`, Schub und Bremsen kommen allein aus der Bootsphysik. `call(art, boot)` ruft eine Art herbei.
+Koop: Der Gastgeber rechnet, `snapshot()` geht alle 150 ms an Gäste, `apply(s)` übernimmt. Treffer prüft jeder nur am eigenen Boot und meldet sie mit `coop.op('see', zahlen)`, beim Gastgeber `act(zahlen, mate)`. Leben sinkt durch Wasserkreaturen nie unter `minHp`.
+Orte für Fangarme, Quallen und Krabben kommen nur aus dem festen Kern (`world.core`), nicht aus dem Wandelring. Wellenhöhe je Art: `amp`; wer sie erhöht, muss `flow` mitziehen, sonst frisst das Wellental den Schub.
+Sichtweite: `near`/`far` in sight.json, im Boot mal `sea` (1,5), weich übergeblendet in haze.js.
+Der frühere langsame Wal in seaLife.js läuft nur noch, wenn es `ctx.seaMonsters` nicht gibt.
+Prüfen: `node test/seamonsters.test.mjs [Fahrten]`, `node tools/kreaturen.mjs <ordner> [namen]`, `node tools/koop-meer.mjs <ordner>` (Vermittler nötig).
+
 ## Wandelsturm und Wandelring – core/wandelsturm.js, game/wandelsturm.js, data/storm.json
 Außerhalb von `world.core` wird das Land von einem Sturm neu erzeugt, der in 3600 s einmal herumzieht. Alles ist eine reine Funktion von Seed und Zeit `t = ctx.time + ctx.wandel.skip`; gleiche Zeit heißt gleiche Welt, auch nach einem Sprung.
 Idee: Der Ring ist eine Schraube aus 12 Abschnitten je Umlauf, fortlaufend gezählt. Jeder Abschnitt hat eigenen Seed und geht weich in seine Nachbarn und den Kern über. Die einzige Naht liegt unter der Mittellinie des Sturms, umgebaut wird nur näher als 100 m daran (dort lebt niemand).

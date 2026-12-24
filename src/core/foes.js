@@ -15,9 +15,9 @@ export function assignFoes(world) {
   const old = list.filter(s => s.rank !== undefined && s.type !== 'felsling' && far(s) > S.elderDistance && world.forestAt(s.x, s.z) > 0.5 && !near(world.runes, s, S.elderRune)).sort((a, b) => a.rank - b.rank), elders = [];
   for (const s of old) if (elders.length < S.elders && !near(elders, s, 150)) { s.type = 'urwurz'; elders.push(s); }
   // Krabben: flacher Strand mit Meer in der Nähe
-  const crabs = [], w = world.half - 40; for (let k = 0; k < 9000 && crabs.length < S.crabs; k++) {
+  const crabs = [], w = (world.core || world.half) - 40; for (let k = 0; k < 9000 && crabs.length < S.crabs; k++) {
     const p = { x: (r() * 2 - 1) * w, z: (r() * 2 - 1) * w, type: 'klippenkrabbe' }, h = world.heightAt(p.x, p.z);
-    if (h < 0.5 || h > 2.4 || world.normalAt(p.x, p.z)[1] < 0.93 || world.riverAt(p.x, p.z) > 0.15 || far(p) < 140 || near(list, p, 45) || near(crabs, p, S.crabGap)) continue;
+    if (Math.hypot(p.x, p.z) > w || h < 0.5 || h > 2.4 || world.normalAt(p.x, p.z)[1] < 0.93 || world.riverAt(p.x, p.z) > 0.15 || far(p) < 140 || near(list, p, 45) || near(crabs, p, S.crabGap)) continue;
     let sea = 0; for (let i = 0; i < 12; i++) if (world.heightAt(p.x + Math.cos(i * 0.5236) * 20, p.z + Math.sin(i * 0.5236) * 20) < -1) sea++; if (sea < 3 || sea > 8) continue; crabs.push(p);
   }
   return list.concat(crabs);

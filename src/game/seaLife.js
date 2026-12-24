@@ -148,7 +148,7 @@ export class SeaLife {
   moveFlotsam(dt, t, cam) {
     const b = this.ctx.boat; for (const o of this.pieces) { const { f, m } = o;
       if (f.gone > 0 && !(o.sink > 0 && o.sink < 1)) { m.visible = false; o.sink = o.sink >= 1 ? 1 : 0; continue; } if (f.gone <= 0 && o.sink) { o.sink = 0; m.geometry = this.geo[f.kind]; }
-      const d = Math.hypot(f.x - cam.x, f.z - cam.z); m.visible = d < 320; if (!m.visible) continue;
+      const d = Math.hypot(f.x - cam.x, f.z - cam.z); m.visible = d < 340; if (!m.visible) continue;
       const dx = f.x - b.pos[0], dz = f.z - b.pos[2], db = Math.hypot(dx, dz); if (db < 2.3 && db > 0.01) { const k = (2.3 - db) * 3 * dt; f.vx += dx / db * k * 4; f.vz += dz / db * k * 4; f.x += dx / db * k; f.z += dz / db * k; }
       const s = this.ctx.ocean.sample(f.x, f.z, t, o.s); if (o.sink > 0) { o.sink += dt * 2; m.scale.setScalar(Math.max(0.01, 1 - o.sink)); } else m.scale.setScalar(1);
       m.position.set(f.x, s.y - 0.06 + Math.sin(t * 1.3 + f.ph) * 0.04, f.z); _q.setFromUnitVectors(UP, _v.set(s.nx, s.ny, s.nz)); m.quaternion.copy(_q).multiply(_q2.setFromEuler(_e.set(Math.sin(t * 0.9 + f.ph) * 0.09, f.rot + Math.sin(t * 0.06 + f.ph) * 0.8, Math.cos(t * 1.1 + f.ph) * 0.11)));
