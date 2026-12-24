@@ -163,7 +163,7 @@ export class Player {
     this.phase = 0; this.dip = 0; this.dipV = 0; this.capeA = 0.1; this.capeV = 0; this.sideA = 0; this.gy = [0, 0]; this.ws = { y: 0 }; this.cam = { p: V(), d: 3.9, fov: 60, init: false }; this.off = V();
     this._reset(); this.camera = ctx.camera;
   }
-  _reset() {
+  _reset() { this.deck = this.ride = null; this.leaning = this.bailing = false;
     this.vel.set(0, 0, 0); this.grounded = true; this.airT = 0; this.atk = null; this.roll = null; this.combo = 0; this.comboT = -9; this.buf = null; this.regenAt = 0; this.heal = 0; this.hurtT = -9; this.guardT = -9; this.parryT = -9; this.eatT = -9; this.deadT = -9; this.knock = 0; this.climb = null;
     this.jumpBuf = -9; this.stepSide = [false, false]; this.smoothY = 0; this.exhausted = false; this.def.guard.reset(); this.def.posture.value = 0; this.def.chain.clear(); this.def.brokenUntil = -99; this.sliding = false; this.wasHeld = false; this.gear(true);
   }
@@ -187,6 +187,8 @@ export class Player {
 
   respawn(x, z, heading = 0) { this._reset(); this._detach(); this.mode = 'land'; this.hp = this.maxHp; this.stamina = this.maxStamina; this._place(x, z, heading); }
   _place(x, z, heading) { this.inertia?.reset(); this.pos.set(x, this._ground(x, z), z); this.heading = this.yaw = heading; this.pitch = -0.18; this.cam.init = this.camReady = false; }
+  get hull() { return this.mode === 'gast' ? this.ride?.boat : this.ctx.boat; } // das Schiff, auf dem die Figur sitzt
+  _floor(x, z) { return this.ctx.aboard ? this.ctx.aboard.floor(this, x, z) : this._ground(x, z); } // wie _ground, dazu Schiffsdecks
   _ground(x, z) { return this.ctx.terrain?.groundAt?.(x, z) ?? this.ctx.world?.heightAt?.(x, z) ?? 0; }
   board() { this._reset(); this.mode = 'boot'; this.gear(false); this.boatYaw = this.ctx.boat?.heading?.() ?? 0; this.pitch = -0.3; const s = this.ctx.boatView?.seat; if (s) { s.add(this.m.root); this.m.root.position.set(0, 0, 0); this.m.root.quaternion.identity(); this._stow(s); } }
   _stow(s) { const { axe, shield } = this.m; s.add(shield, axe); shield.position.set(0.26, -0.1, -0.98); basisQuat([0, 1, -0.32], [-0.15, 0.3, 1], shield.quaternion); axe.position.set(-0.2, -0.25, -0.95); basisQuat([-0.55, 0.5, -0.5], [0.3, 0, 1], axe.quaternion); this.axeHand = false; this.stowed = true; } // Gerät lehnt an der Ducht
@@ -226,7 +228,7 @@ export class Player {
     if (I) { this.yaw = wrapAngle(this.yaw - (I.mdx || 0) * this.sensitivity); this.pitch = clamp(this.pitch - (I.mdy || 0) * this.sensitivity, -1.25, 0.55); if (I.wheel) this.dist = clamp(this.dist + Math.sign(I.wheel) * 0.45, 2.4, 7); }
     this.def.update(t, dt);
     if (this.heal > 0 && this.alive) { const h = Math.min(this.heal, C.berryHeal / C.berryTime * dt); this.heal -= h; this.hp = Math.min(this.maxHp, this.hp + h); }
-    if (this.mode === 'boot') this._boat(dt); else if (this.mode === 'tot') this._dead(dt); else this._control(dt, I);
+    if (this.mode === 'boot') this._boat(dt); else if (this.mode === 'gast') c.aboard.seat(this, dt); else if (this.mode === 'tot') this._dead(dt); else { c.aboard?.carry(this); this._control(dt, I); c.aboard?.settle(this); }
     this._animate(dt);
   }
   _boat() { const s = this.ctx.boatView?.seat, b = this.ctx.boat; if (s) { s.updateWorldMatrix(true, false); s.getWorldPosition(this.pos); } else if (b) this.pos.fromArray(b.pos); const h = b?.heading?.() ?? 0; this.yaw = wrapAngle(this.yaw + wrapAngle(h - this.boatYaw)); this.boatYaw = this.heading = h; this.stamina = Math.min(this.maxStamina, this.stamina + C.staminaRegen * 0.016); this.speed = 0; }
@@ -261,14 +263,14 @@ export class Player {
     }
     if (this.atk && wish && !this.buf && canAct && this.atk.t > this.wp.startup + this.wp.active + this.wp.recovery * R.moveFrom) this._endAttack(); // Loslaufen bricht das Ausklingen ab
     // Zieltempo
-    const depth = this.surf = this._water(P.x, P.z), blocking = G.up, moving = wish && !broken && !hurt; let sp = C.walk; const sprint = this.sprinting = moving && down('ShiftLeft') | down('ShiftRight') && !blocking && !this.atk && !this.exhausted && this.stamina > 0 && !swim;
+    const depth = this.surf = this.deck ? -99 : this._water(P.x, P.z), blocking = G.up, moving = wish && !broken && !hurt; let sp = C.walk; const sprint = this.sprinting = moving && down('ShiftLeft') | down('ShiftRight') && !blocking && !this.atk && !this.exhausted && this.stamina > 0 && !swim;
     if (sprint) { sp = C.sprint; this.stamina = Math.max(0, this.stamina - C.sprintCost * dt); this.regenAt = t + 0.35; if (this.stamina <= 0) this.exhausted = true; }
     if (blocking) sp *= C.blockSpeed; if (this.atk) sp *= C.attackSpeed; const wade = clamp((depth - P.y - 0.35) / 0.9, 0, 1); if (!swim) sp *= 1 - 0.5 * wade;
     if (swim) { sp = C.swim * (this.stamina > 0 ? 1 : 0.5); this.stamina = Math.max(0, this.stamina - C.swimCost * (moving ? 1 : 0.4) * dt); this.regenAt = t + C.regenDelay; if (this.stamina <= 0) { this.drown = (this.drown || 0) + dt; if (this.drown > 1) { this.drown = 0; this.damage(C.drownDamage, { silent: false }); if (this.mode === 'tot') return; } } }
     if (I?.stick) sp *= I.stick.m;
     if (t > this.regenAt) this.stamina = Math.min(this.maxStamina, this.stamina + C.staminaRegen * (blocking ? 0.45 : 1) * dt);
     // Hang
-    const w = c.world, nrm = !swim && this.grounded && w?.normalAt && this._ground(P.x, P.z) - w.heightAt(P.x, P.z) < 0.05 ? w.normalAt(P.x, P.z) : null; let slide = false, tx = moving ? wx * sp : 0, tz = moving ? wz * sp : 0;
+    const w = c.world, nrm = !swim && this.grounded && w?.normalAt && this._floor(P.x, P.z) - w.heightAt(P.x, P.z) < 0.05 ? w.normalAt(P.x, P.z) : null; let slide = false, tx = moving ? wx * sp : 0, tz = moving ? wz * sp : 0;
     const steep = nrm && nrm[1] < 0.643, sl = steep ? Math.hypot(nrm[0], nrm[2]) || 1 : 1, rise = steep ? -(tx * nrm[0] + tz * nrm[2]) / sl : 0; // rise: Tempo hangaufwärts
     if (steep && sprint && rise > -0.2 * sp) { const hx = nrm[0] / sl, hz = nrm[2] / sl, cut = rise - Math.min(rise, C.climbSpeed * nrm[1] / sl); tx += hx * cut; tz += hz * cut; } // Sprint trägt auch steile Hänge hinauf, ohne Ausdauer rutscht man ab
     else if (steep) { slide = true; const hx = nrm[0] / sl, hz = nrm[2] / sl, up = tx * hx + tz * hz; if (up < 0) { tx -= hx * up; tz -= hz * up; } tx = tx * 0.5 + hx * 6.5 * (1 - nrm[1]) * 1.6; tz = tz * 0.5 + hz * 6.5 * (1 - nrm[1]) * 1.6; }
@@ -282,13 +284,13 @@ export class Player {
     let goal = this.heading, rate = 13; if (this.roll) { goal = this.roll.step ? this.yaw : Math.atan2(-this.roll.x, -this.roll.z); rate = 26; } else if (this.atk) { goal = this.aim ?? this.yaw; rate = ph === 'recovery' ? 6 : 24; } else if (blocking) { goal = this.yaw; rate = 22; } else if (moving) { goal = Math.atan2(-wx, -wz); rate = swim ? 5 : sprint ? R.turnSprint : R.turn; }
     const dh = wrapAngle(goal - this.heading), nh = dh * (1 - Math.exp(-rate * dt)); this.heading = wrapAngle(this.heading + nh); this.turn = damp(this.turn || 0, dt ? nh / dt : 0, 12, dt);
     // Bewegen + Hindernisse
-    let nx = P.x + v.x * dt, nz = P.z + v.z * dt; { const e = w?.edge ?? 740, q = Math.hypot(nx, nz); if (q > e) { nx *= e / q; nz *= e / q; } } if (c.terrain?.collide) { const q = c.terrain.collide(nx, nz, 0.36); nx = q[0]; nz = q[1]; }
-    let g = this._ground(nx, nz); const land = w?.heightAt ? w.heightAt(nx, nz) : g; if (g - P.y > 0.95 && g - land > 0.4) g = land; // Steg über dem Kopf zählt nicht als Boden
-    if (this.grounded && !swim && g - P.y > 0.95) { nx = P.x; nz = P.z; v.x *= 0.2; v.z *= 0.2; g = Math.min(this._ground(nx, nz), P.y); }
+    let nx = P.x + v.x * dt, nz = P.z + v.z * dt; { const e = w?.edge ?? 740, q = Math.hypot(nx, nz); if (q > e) { nx *= e / q; nz *= e / q; } } if (c.terrain?.collide) { const q = c.terrain.collide(nx, nz, 0.36); nx = q[0]; nz = q[1]; } if (this.deck) [nx, nz] = c.aboard.fence(this, nx, nz);
+    let g = this._floor(nx, nz); const land = w?.heightAt ? w.heightAt(nx, nz) : g; if (g - P.y > 0.95 && g - land > 0.4) g = land; // Steg über dem Kopf zählt nicht als Boden
+    if (this.grounded && !swim && g - P.y > 0.95) { nx = P.x; nz = P.z; v.x *= 0.2; v.z *= 0.2; g = Math.min(this._floor(nx, nz), P.y); }
     P.x = nx; P.z = nz;
     if (swim) {
       const sy = depth; P.y = Math.max(g, damp(P.y, sy - 1.42, 7, dt)); v.y = 0; this.grounded = false; this.speed = Math.hypot(v.x, v.z);
-      if (hit('Space')) { const hx = -Math.sin(this.heading), hz = -Math.cos(this.heading); for (const d of [0.7, 1.2, 1.7]) { const x = P.x + hx * d, z = P.z + hz * d, top = this._ground(x, z); if (top > sy - 0.6 && top < sy + 1.9) { this.climb = { t: 0, a: P.clone(), b: V(x, top, z) }; this._sfx('platsch', { vol: 0.5 }); c.fx?.splash(_a.set(P.x, sy, P.z), 14); break; } } }
+      if (hit('Space')) { const hx = -Math.sin(this.heading), hz = -Math.cos(this.heading); for (const d of [0.7, 1.2, 1.7]) { const x = P.x + hx * d, z = P.z + hz * d, q = c.aboard?.grab(x, z, sy); if (q) { this.climb = { t: 0, a: P.clone(), b: V(x, sy, z), s: q.s, l: q.l }; this._sfx('platsch', { vol: 0.5 }); c.fx?.splash(_a.set(P.x, sy, P.z), 14); break; } const top = this._floor(x, z); if (top > sy - 0.6 && top < sy + 1.9) { this.climb = { t: 0, a: P.clone(), b: V(x, top, z) }; this._sfx('platsch', { vol: 0.5 }); c.fx?.splash(_a.set(P.x, sy, P.z), 14); break; } } }
       if (sy - g < 1.2) { this.mode = 'land'; this.grounded = true; P.y = Math.max(g, P.y); this.gear(true); }
       this.strokeS = (this.strokeS || 0) + dt * (0.55 + this.speed * 0.3); if (this.strokeS > 1) { this.strokeS -= 1; if (this.speed > 0.6) { this._sfx('schritt', { surface: 'wasser', vol: 0.8 }); c.fx?.splash(_a.set(P.x - Math.sin(this.heading) * 0.7, sy, P.z - Math.cos(this.heading) * 0.7), 5, 0.6); } } return;
     }
@@ -329,7 +331,7 @@ export class Player {
 
   // -------------------------------------------------------------- Animation
   _animate(dt) {
-    const m = this.m, o = this.o, W = this.w, t = this.t, T = this.tmp, sp = this.speed || 0, swim = this.mode === 'schwimmen', boot = this.mode === 'boot', dead = this.mode === 'tot', air = !this.grounded && !swim && !boot && !dead;
+    const m = this.m, o = this.o, W = this.w, t = this.t, T = this.tmp, sp = this.speed || 0, swim = this.mode === 'schwimmen', boot = this.mode === 'boot' || this.mode === 'gast', dead = this.mode === 'tot', air = !this.grounded && !swim && !boot && !dead;
     const to = (k, v, r) => W[k] = damp(W[k], v, r, dt); to('move', clamp(sp / 1.2, 0, 1), 14); to('run', smooth(1, 4.4, sp), 12); to('sprint', smooth(5, 7.4, sp) * (this.sprinting ? 1 : 0.5), 9); W.air = air ? 1 : 0; W.block = this.def.guard.up ? 1 : 0; W.swim = swim ? 1 : 0; W.atk = this.atk ? 1 : 0; const step = this.roll?.step, ru = this.roll ? clamp(this.roll.t / evadeSpec(this.roll).time, 0, 1) : 1; W.roll = this.roll && !step ? 1 : 0; W.step = step ? 1 : 0; W.broken = this.def.broken(t) ? 1 : 0; to('dead', dead ? 1 : 0, 5); to('eat', t - this.eatT < 0.75 ? 1 : 0, 12); to('leg', 0, 1);
     W.tuck = damp(W.tuck || 0, W.roll, 22, dt); W.sail = damp(W.sail || 0, W.air, 12, dt); this._transition(dead, boot, step);
     const axeH = this.inHand && t - this.eatT > 0.72; if (axeH !== this.axeHand) this._axe(axeH);
@@ -338,7 +340,7 @@ export class Player {
     const br = Math.sin(t * 1.7); o[1] += br * 0.004; o[6] += br * 0.015; o[12] += br * 0.006; o[19] += br * 0.006;
     // Gangzyklus: Standfuß bewegt sich exakt gegen die Laufgeschwindigkeit, dadurch kein Rutschen
     const vf = -(vx * sn + vz * cs), onG = this.grounded && !this.roll && !boot && !dead; this.acc = damp(this.acc || 0, dt > 0 && onG ? clamp((vf - (this.vf ?? vf)) / dt, -40, 40) : 0, 11, dt); this.vf = vf;
-    this.grade = damp(this.grade || 0, onG && sp > 0.5 ? clamp((this._ground(this.pos.x + vx / sp * 0.4, this.pos.z + vz / sp * 0.4) - this._ground(this.pos.x - vx / sp * 0.4, this.pos.z - vz / sp * 0.4)) / 0.8, -1.3, 1.3) : 0, 10, dt);
+    this.grade = damp(this.grade || 0, onG && sp > 0.5 ? clamp((this._floor(this.pos.x + vx / sp * 0.4, this.pos.z + vz / sp * 0.4) - this._floor(this.pos.x - vx / sp * 0.4, this.pos.z - vz / sp * 0.4)) / 0.8, -1.3, 1.3) : 0, 10, dt);
     const { L, duty } = stride(sp, W.sprint, this.grade), turnStep = !this.atk && sp < 0.4 ? clamp(Math.abs(this.turn || 0) / 4, 0, 1) : 0; if (onG) this.phase = (this.phase + (sp / L + turnStep * 1.6) * dt) % 1;
     if (air) { if (!this.wasAir) this.lead = Math.cos((this.phase - duty / 2) * TAU) < 0 ? 1 : 0; } else if (this.wasAir && sp > 2) this.phase = this.lead * 0.5; this.wasAir = air;
     const mv = W.move * (1 - W.air), run = W.run; bodyGait(o, { phase: this.phase, duty, mv, run, sprint: W.sprint, lz, acc: this.acc * (1 - W.air) * (1 - W.atk), g: this.grade, idle: (1 - W.move) * (1 - W.block) * (1 - W.atk) * (1 - W.air), t });
@@ -358,7 +360,7 @@ export class Player {
       const f = smooth(0.4, 1.8, sp), s = this.strokeS || 0, pull = smooth(0.12, 0.5, s) * (1 - smooth(0.62, 0.92, s)), kick = smooth(0.5, 0.75, s) * (1 - smooth(0.78, 0.95, s)); T.set(TREAD); const a = t * 3.2; T[11] += Math.cos(a) * 0.1; T[13] += Math.sin(a) * 0.12; T[18] -= Math.cos(a) * 0.1; T[20] += Math.sin(a) * 0.12; T[27] += Math.sin(a * 1.1) * 0.2; T[30] -= Math.sin(a * 1.1) * 0.2; T[1] += Math.sin(a * 0.5) * 0.02;
       blend(T, SWIM, f); T[11] += pull * 0.4 * f; T[18] -= pull * 0.4 * f; T[12] -= (pull * 0.35 + kick * 0.4) * f; T[19] -= (pull * 0.35 + kick * 0.4) * f; T[13] -= (pull * 0.16 + kick * 0.14) * f; T[20] -= (pull * 0.16 + kick * 0.14) * f; T[26] += kick * 0.36 * f; T[29] += kick * 0.36 * f; T[25] -= kick * 0.16 * f; T[28] += kick * 0.16 * f; T[27] -= kick * 0.12 * f; T[30] -= kick * 0.12 * f; T[1] += pull * 0.05 * f; T[3] += pull * 0.1 * f; blend(o, T, W.swim);
     }
-    if (boot) { const b = this.ctx.boat, row = b?.pull ?? b?.row ?? 0; to('leg', 1, 40); W.rowing = damp(W.rowing || 0, row ? 1 : 0, 8, dt); T.set(SIT); const r = b?.rudder || 0; T[11] += clamp(-r * 0.3, -0.18, 0.18); T[7] += r * 0.12; const heel = clamp((b?.tel?.heel || 0) * Math.PI / 180, -0.5, 0.5); T[8] += heel * 0.55; T[5] += heel * 0.15; T[10] += clamp(wrapAngle(this.yaw - this.heading), -0.8, 0.8) * 0.6; T[9] += 0.02 * br;
+    if (boot) { const b = this.hull, gast = this.mode === 'gast', row = gast ? 0 : b?.pull ?? b?.row ?? 0; to('leg', 1, 40); W.rowing = damp(W.rowing || 0, row ? 1 : 0, 8, dt); T.set(SIT); const r = gast ? 0 : b?.rudder || 0; if (gast) { T[11] -= 0.12; T[13] -= 0.2; if (this.bailing) { const q = Math.sin(t * 8); T[11] = 0.12; T[12] = 0.05 + q * 0.2; T[13] = -0.42; T[6] -= 0.45 - q * 0.12; } } T[11] += clamp(-r * 0.3, -0.18, 0.18); T[7] += r * 0.12; const heel = clamp((b?.tel?.heel || 0) * Math.PI / 180, -0.5, 0.5); T[8] += heel * 0.55; T[5] += heel * 0.15; T[10] += clamp(wrapAngle(this.yaw - this.heading), -0.8, 0.8) * 0.6; T[9] += 0.02 * br;
       if (W.rowing > 0.01) { const q = this.tmp2 ||= new Float32Array(NP); q.set(ROW); const a = (this.ctx.time ?? t) * 4 * (row < 0 ? -1 : 1), s = Math.sin(a), k = Math.cos(a); q[6] += 0.06 + s * 0.28; q[3] += s * 0.1; q[13] += 0.13 + s * 0.16; q[20] += 0.13 + s * 0.16; q[12] += k * 0.05; q[19] += k * 0.05; blend(T, q, W.rowing); } o.set(T); { const k = 1 - W.rowing; o[4] -= 0.4 * k; o[7] -= 0.35 * k; o[10] += 0.6 * k; for (const i of [25, 28]) { const x = o[i], z = o[i + 2], a = 0.4 * k; o[i] = x * Math.cos(a) + z * Math.sin(a); o[i + 2] = z * Math.cos(a) - x * Math.sin(a); } } o[0] -= 0.27 * (1 - W.rowing); o[2] -= 0.24 * (1 - W.rowing) + 1.3 * W.rowing; o[1] += 0.12 * Math.sin(Math.PI * clamp(W.rowing, 0, 1)); }
     if (W.dead > 0.001) { const g = clamp((t - this.deadT) / 0.75, 0, 1); T.set(BROKEN); T[1] = 0.55; blend(T, DEAD, g * g); blend(o, T, clamp((t - this.deadT) / 0.18, 0, 1)); }
     this.dipV += (-this.dip * 190 - this.dipV * 19) * dt; this.dip += this.dipV * dt; if (onG) o[1] += clamp(this.dip, -0.3, 0.05);
@@ -375,12 +377,12 @@ export class Player {
       q.x = s * wide + lx * off * amp; q.z = 0.02 + lz * off * amp + (i ? tz : -tz); q.r = q.r * amp * (lz < 0.2 ? 1 : 0.4) + Math.atan(this.grade) * -lz * 0.8 * (f < duty ? 1 : 0.5) * amp; q.up = up * Math.min(1, amp + turnStep) * (1 - 0.85 * brk); q.r *= 1 - 0.7 * brk;
       if (W.atk) { const front = (this.akI !== 1) === !!i, u = smooth(0.35, 1.4, this.akT), k = 1 - amp; q.z += (front ? lerp(0.16, -0.27, u) : lerp(-0.14, 0.2, u)) * k; if (front) q.up += 0.09 * Math.sin(Math.PI * u) * k; } // Ausfallschritt, je Schlag wechselt das Bein
       if (W.step > 0.01) { const a = this.sq ||= {}; stepFoot(i, this.su, this.sdx || 0, this.sdz || 0, wide + 0.06, a); q.x = lerp(q.x, a.x, W.step); q.z = lerp(q.z, a.z, W.step); q.up = lerp(q.up, a.up, W.step); q.r = lerp(q.r, a.r, W.step); }
-      let gy = 0; if (legW < 0.99) { const wx = this.pos.x + q.x * cs + q.z * sn, wz = this.pos.z - q.x * sn + q.z * cs; gy = clamp(this._ground(wx, wz) - this.pos.y - this.smoothY, -0.38, 0.38); } this.gy[i] = damp(this.gy[i], gy, 30, dt); low = Math.min(low, this.gy[i]); q.y = this.gy[i] + ANKLE + q.up;
+      let gy = 0; if (legW < 0.99) { const wx = this.pos.x + q.x * cs + q.z * sn, wz = this.pos.z - q.x * sn + q.z * cs; gy = clamp(this._floor(wx, wz) - this.pos.y - this.smoothY, -0.38, 0.38); } this.gy[i] = damp(this.gy[i], gy, 30, dt); low = Math.min(low, this.gy[i]); q.y = this.gy[i] + ANKLE + q.up;
     }
     o[1] += low * (0.9 - 0.4 * run) * (1 - legW);
     const yHip = o[1], rw = this.roll && !step ? 1 : W.roll; if (rw > 0.01) { m.spin.rotation.x = spin; m.spin.position.set(0, yHip + 0.1 * W.roll, -0.2 * W.roll); m.pelvis.position.set(o[0], -0.1 * W.roll, o[2] + 0.2 * W.roll); } else m.pelvis.position.set(o[0], yHip, o[2]);
     m.pelvis.quaternion.setFromEuler(_eu.set(o[3], o[4], o[5])); m.chest.quaternion.setFromEuler(_eu.set(o[6], o[7], o[8])); m.head.quaternion.setFromEuler(_eu.set(o[9], o[10], 0));
-    if (boot) this._boatHands(o, W.rowing || 0);
+    if (boot && this.mode === 'boot') this._boatHands(o, W.rowing || 0);
     { const k = Math.max(run, W.sprint) * (1 - Math.max(W.atk, W.block, W.air, legW)) * 0.75; setHand(m.aR, o, 11, _pr.copy(POLE_R).lerp(BACK_R, k)); setHand(m.aL, o, 18, _pr.copy(POLE_L).lerp(BACK_L, k)); }
     const qp = _q1.copy(m.pelvis.quaternion).invert(); let back = 0, a0 = 0, a1 = 0;
     for (let i = 0; i < 2; i++) {
@@ -426,10 +428,10 @@ export class Player {
 
   // -------------------------------------------------------------- Kamera
   updateCamera(dt) {
-    const cam = this.ctx.camera, K = this.cam; if (!cam) return; const boot = this.mode === 'boot', swim = this.mode === 'schwimmen', P = this.pos;
-    const bp = boot && this.ctx.boat?.pos, py = boot ? (bp ? bp[1] : P.y) + 1.5 : P.y + (swim ? 1.75 : 1.55); _a.set(bp ? bp[0] : P.x, py, bp ? bp[2] : P.z);
+    const cam = this.ctx.camera, K = this.cam; if (!cam) return; const boot = this.mode === 'boot' || this.mode === 'gast', swim = this.mode === 'schwimmen', P = this.pos;
+    const bp = boot && this.hull?.pos, py = boot ? (bp ? bp[1] : P.y) + 1.5 : P.y + (swim ? 1.75 : 1.55); _a.set(bp ? bp[0] : P.x, py, bp ? bp[2] : P.z);
     if (!K.init || K.p.distanceToSquared(_a) > 400) { K.p.copy(_a); K.d = this.dist; K.init = true; K.m = boot ? 1 : 0; } const kh = boot ? 14 : 22; K.p.x = damp(K.p.x, _a.x, kh, dt); K.p.z = damp(K.p.z, _a.z, kh, dt); K.p.y = damp(K.p.y, _a.y, boot ? 4 : 11, dt); K.m = damp(K.m, boot ? 1 : 0, 3, dt);
-    const hx = -Math.sin(this.yaw), hz = -Math.cos(this.yaw), rx = -hz, rz = hx, sh = 0.7 * (1 - K.m) * clamp(this.dist / 4, 0.7, 1.1), sx = K.p.x + rx * sh, sz = K.p.z + rz * sh, sy = K.p.y, want = lerp(this.dist, (this.ctx.boat?.d?.look.view ?? 11) + (this.dist - 3.9) * 1.6, K.m), N = 12;
+    const hx = -Math.sin(this.yaw), hz = -Math.cos(this.yaw), rx = -hz, rz = hx, sh = 0.7 * (1 - K.m) * clamp(this.dist / 4, 0.7, 1.1), sx = K.p.x + rx * sh, sz = K.p.z + rz * sh, sy = K.p.y, want = lerp(this.dist, (this.hull?.d?.look.view ?? 11) + (this.dist - 3.9) * 1.6, K.m), N = 12;
     // Hang hinter der Figur: die Kamera steigt darüber (bis 50°), erst wenn das nicht reicht, rückt sie heran
     let el = -this.pitch; for (let i = 1; i <= N; i++) { const d = want * i / N; el = Math.max(el, Math.atan((this._ground(sx - hx * d, sz - hz * d) + 0.35 - sy) / d)); }
     el = Math.min(el, Math.max(0.87, -this.pitch));

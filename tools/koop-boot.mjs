@@ -1,0 +1,65 @@
+// Zu zweit auf einem Boot prüfen: Vermittler starten (node tools/koop-vermittler.mjs), dann node tools/koop-boot.mjs <ordner> [schiff ...]
+import { createRequire } from 'node:module'; import path from 'node:path'; import fs from 'node:fs'; import assert from 'node:assert';
+const { chromium } = createRequire('/opt/node22/lib/node_modules/')('playwright'), out = process.argv[2]; fs.mkdirSync(out, { recursive: true });
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-features=WebRtcHideLocalIpsWithMdns', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
+let errors = 0; const wait = ms => new Promise(r => setTimeout(r, ms));
+const open = async (n, hash = '') => {
+  const c = await b.newContext({ viewport: { width: 960, height: 540 } }), p = await c.newPage(); p.on('pageerror', e => { errors++; console.log(n, 'FEHLER', e.stack.slice(0, 600)); }); p.on('console', m => m.type() === 'error' && console.log(n, 'Konsole', m.text().slice(0, 400)));
+  await p.addInitScript(() => { window.__hold = true; window.__koopBroker = { host: '127.0.0.1', port: 9123, path: '/', secure: false, config: { iceServers: [] } }; });
+  await p.goto('file://' + path.resolve('dist/index.html') + hash); await p.waitForFunction(() => window.__t?.ctx && document.getElementById('load').hidden, null, { timeout: 90000 });
+  // Echtzeit ohne Zeichnen: Takt alle 33 ms
+  await p.evaluate(() => { const r = __t.renderer, real = r.render.bind(r); window.keys = new Set(); window.quiet = true; r.render = (...a) => { if (!window.quiet) real(...a); }; let last = performance.now(); setInterval(() => { const n = performance.now(); if (window.halted || !document.getElementById('load').hidden) { last = n; return; } for (const k of keys) { if (!__t.input.down.has(k)) __t.input.pressed.add(k); __t.input.down.add(k); } __t.tick(Math.min(0.05, (n - last) / 1000)); last = n; }, 33); window.press = k => { __t.input.pressed.add(k); __t.tick(1 / 60); }; }); return p;
+};
+const shot = async (p, n) => { await p.evaluate(() => { window.quiet = false; __t.tick(1 / 60); window.quiet = true; }); await p.screenshot({ path: `${out}/${n}.jpg`, type: 'jpeg', quality: 82, timeout: 120000 }); };
+const until = async (p, f, what, ms = 25000, a) => { const t = Date.now(); while (!(await p.evaluate(f, a))) { if (Date.now() - t > ms) { console.log('Stand:', await p.evaluate(() => ({ s: __t.coop.status, tr: __t.coop.room?.trouble, m: __t.coop.list.length }))); throw new Error('Zeit um: ' + what); } await wait(80); } console.log('ok:', what, Date.now() - t, 'ms'); };
+const A = await open('A'); await A.evaluate(() => { document.getElementById('seed').value = 'Koopholm-7'; return document.getElementById('seed').onchange(); });
+await A.click('#coop summary'); await A.fill('#coopName', 'Runa'); await A.click('#coopHost'); await A.click('#go'); const code = await A.evaluate(() => __t.coop.code); console.log('Code', code);
+await A.evaluate(() => { const c = __t.ctx, T = c.terrain, o = T.objs.find(o => o.type === 'fichte'); T.fell(o, 1, 0); window.treeId = o.id; T.runes[0].active = true; c.day = 0.45; }); const tree = await A.evaluate(() => treeId);
+const B = await open('B', '#koop-' + code); assert(await B.evaluate(() => document.getElementById('coop').open && document.getElementById('coopIn').value.length === 5), 'Link füllt den Code'); await shot(B, '0-menue');
+const own = await B.evaluate(() => { __t.begin(); __t.ctx.player.wood = 77; __t.saveGame(); return __t.store.save.seed; }); await B.evaluate(() => { document.getElementById('menu').hidden = false; });
+await B.fill('#coopName', 'Kalle'); await B.click('#coopJoin'); await until(B, () => __t.coop.ready, 'B ist beigetreten', 60000); await shot(B, '1-beigetreten'); await B.click('#go');
+await until(A, () => __t.coop.list[0]?.fig, 'A sieht B'); await until(B, () => __t.coop.list[0]?.fig, 'B sieht A');
+const names = process.argv.slice(3).length ? process.argv.slice(3) : ['jolle', 'schnigge', 'langschiff', 'knorr'];
+// freies tiefes Wasser für eine lange Fahrt
+const spot = await A.evaluate(() => { const c = __t.ctx, w = c.world; let best = null; for (let r = 250; r < 640; r += 30) for (let a = 0; a < 6.28; a += 0.2) { const x = Math.cos(a) * r, z = Math.sin(a) * r; let n = 0; for (let q = 0; q < 6.28; q += 0.5) for (let d = 0; d <= 160; d += 20) if (w.heightAt(x + Math.cos(q) * d, z + Math.sin(q) * d) > -2.5) n++; if (!best || n < best.n) best = { x, z, n }; } return best; }); console.log('Platz', spot);
+const local = p => p.evaluate(() => { const c = __t.ctx, P = c.player, k = P.deck; return k ? [k.l.x, k.l.y, k.l.z, P.vel.length()] : null; });
+// Lage der Figur von B im Schiff von A, aus Sicht von A
+const seen = () => A.evaluate(() => { const f = __t.coop.list[0].fig, b = __t.ctx.boat, V = f.pos.clone(), Q = __t.camera.quaternion.clone().set(...b.q).invert(); V.x -= b.pos[0]; V.y -= b.pos[1]; V.z -= b.pos[2]; V.applyQuaternion(Q); const r = f.m.root.position; return [V.x, V.y, V.z, f.mode, f.ride?.idx ?? -1, r.distanceTo(f.pos)]; });
+const near = (a, b, e) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < e;
+const helm = (ship, gear = 0) => A.evaluate(([S, id, gear]) => { const c = __t.ctx, b = c.boat; if (c.player.mode === 'boot') __t.leaveBoat(); __t.yard.host; b.setShip(id); c.boatView.dispose(); c.boatView = new c.boatView.constructor(c); c.wind.mode = 'brise'; b.place(S.x, S.z, 1); __t.board(); __t.setGear(gear); }, [spot, ship, gear]);
+const swim = () => B.evaluate(() => { const c = __t.ctx, o = __t.coop.list[0].own.boat, h = o.heading(), s = o.d.beam / 2 + 0.9; c.player.respawn(o.pos[0] + Math.cos(h) * s, o.pos[2] - Math.sin(h) * s, 0); c.player.pos.y = 0; c.player.grounded = false; });
+for (const ship of names) {
+  console.log('=== ' + ship); await helm(ship); await until(B, id => __t.coop.list[0].own.boat.d.id === id && Math.abs(__t.coop.list[0].own.boat.tel.speed) < 1, 'B sieht das Schiff', 6000, ship); await wait(700);
+  // aus dem Wasser an Bord ziehen
+  await swim(); await until(B, () => __t.ctx.player.mode === 'schwimmen', 'B schwimmt neben dem Boot', 6000);
+  await until(B, () => { const c = __t.ctx, p = c.player, o = __t.coop.list[0].own.boat; if (p.deck) return true; if (!p.climb) { p.heading = p.yaw = Math.atan2(-(o.pos[0] - p.pos.x), -(o.pos[2] - p.pos.z)); press('Space'); } return false; }, 'B zieht sich an Deck', 8000); await wait(400);
+  let l = await local(B), s = await seen(); console.log('an Deck', l, s); assert(l && near(l, s, 0.06) && s[3] === 'land', 'A sieht B an derselben Stelle');
+  // volle Fahrt: B bleibt ohne Tasten stehen
+  await A.evaluate(() => { __t.setGear(3); }); await wait(9000); const v = await A.evaluate(() => __t.ctx.boat.tel.speed), l2 = await local(B); s = await seen(); console.log('Fahrt', v.toFixed(1), 'm/s', l2, s); assert(l2 && Math.hypot(l2[0] - l[0], l2[2] - l[2]) < 0.05 && near(l2, s, 0.06), 'B steht fest, auch bei Fahrt'); if (v < 2) console.log('ACHTUNG langsam');
+  await B.evaluate(() => { __t.ctx.player.yaw += 0.7; }); await shot(B, ship + '-1-deck-B'); await shot(A, ship + '-2-deck-A');
+  // Sprung auf der Stelle, während das Schiff fährt
+  await B.evaluate(() => press('Space')); await wait(250); const up = await local(B); await wait(1100); const dn = await local(B); console.log('Sprung', up, dn); assert(up && dn && up[1] > l2[1] + 0.3 && Math.hypot(dn[0] - l2[0], dn[2] - l2[2]) < 0.25, 'landet wieder an Deck');
+  // von oben aufs fahrende Schiff springen, etwa von einem anderen Boot oder vom Steg
+  await B.evaluate(() => { const c = __t.ctx, p = c.player, o = __t.coop.list[0].own.boat, h = o.heading(), v = o.tel.speed, Q = p.pos.clone().set(0.4, 1.6, 0.4).applyQuaternion(__t.camera.quaternion.clone().set(...o.q)); p.respawn(0, 0, h); p.pos.set(o.pos[0] + Q.x, o.pos[1] + Q.y, o.pos[2] + Q.z); p.grounded = false; p.vel.set(-Math.sin(h) * v, 0, -Math.cos(h) * v); }); await until(B, () => __t.ctx.player.deck && __t.ctx.player.grounded, 'B landet auf dem fahrenden Schiff', 3000); await wait(600); l = await local(B); await wait(1500); const l3 = await local(B); console.log('gelandet', l, l3); assert(l3 && Math.hypot(l3[0] - l[0], l3[2] - l[2]) < 0.05, 'steht nach der Landung fest');
+  // an Deck laufen: Bordwand hält
+  let mx = 0; for (const k of ['KeyW', 'KeyD', 'KeyS', 'KeyA', 'KeyW']) { await B.evaluate(k => { window.keys.clear(); __t.input.down.clear(); keys.add(k); }, k); for (let i = 0; i < 8; i++) { await wait(150); const q = await local(B); assert(q, 'beim Laufen nicht über Bord'); mx = Math.max(mx, Math.hypot(q[0] - l2[0], q[2] - l2[2])); } } await B.evaluate(() => { keys.clear(); __t.input.down.clear(); }); console.log('gelaufen bis', mx.toFixed(2), 'm'); assert(mx > 0.8);
+  // hinsetzen
+  await until(B, () => /Hinsetzen/.test(document.getElementById('prompt').textContent), 'Angebot: Hinsetzen', 3000); await B.evaluate(() => press('KeyF')); await until(B, () => __t.ctx.player.mode === 'gast', 'B sitzt', 2000); await wait(1200); s = await seen(); const sit = await B.evaluate(() => { const r = __t.ctx.player.ride; return [r.nr, r.idx]; }); console.log('sitzt', s, sit); assert(s[3] === 'gast' && s[4] === sit[1] && s[5] < 1e-6);
+  await shot(B, ship + '-3-bank-B'); await A.evaluate(() => { const P = __t.ctx.player; P.dist = 2.6; }); await shot(A, ship + '-4-bank-A');
+  await B.evaluate(() => { keys.add('ShiftLeft'); keys.add('KeyC'); }); await until(A, () => __t.ctx.boat.help.bail === 1, 'B schöpft bei A', 2000); await B.evaluate(() => { keys.delete('KeyC'); __t.input.down.delete('KeyC'); }); await until(A, () => __t.ctx.boat.help.hike === 1 && !__t.ctx.boat.help.bail, 'B lehnt sich hinaus', 2000); await B.evaluate(() => { keys.clear(); __t.input.down.clear(); });
+  await A.evaluate(() => { __t.ctx.onCrew = (a, m) => { window.got = [a, m.name]; }; }); await B.evaluate(() => __t.coop.crew([5, 6])); await until(A, () => window.got?.[0][1] === 6 && got[1] === 'Kalle', 'Nachricht an die Mannschaft', 2000); await A.evaluate(() => { window.got = null; });
+  // aufstehen und über Bord springen
+  await B.evaluate(() => press('KeyF')); await until(B, () => __t.ctx.player.mode === 'land' && __t.ctx.player.deck, 'B steht auf', 2000); await wait(300);
+  await B.evaluate(() => { const c = __t.ctx, h = __t.coop.list[0].own.boat.heading(); c.player.yaw = h - Math.PI / 2; keys.add('KeyW'); }); await wait(700); await B.evaluate(() => press('Space')); await until(B, () => __t.ctx.player.mode === 'schwimmen' && !__t.ctx.player.deck, 'B springt über Bord', 5000); await B.evaluate(() => { keys.clear(); __t.input.down.clear(); }); await until(A, () => __t.coop.list[0].fig.mode === 'schwimmen', 'A sieht B schwimmen', 2000);
+}
+// Aufspringen mit F vom Wasser aus, dritter Spieler auf eigenem Platz
+await helm('schnigge'); await wait(900); await swim(); await until(B, () => /mitfahren/.test(document.getElementById('prompt').textContent), 'Angebot: mitfahren', 6000); await B.evaluate(() => press('KeyF')); await until(B, () => __t.ctx.player.mode === 'gast', 'B fährt mit', 2000);
+const C = await open('C'); await C.click('#coop summary'); await C.fill('#coopName', 'Mia'); await C.fill('#coopIn', code); await C.click('#coopJoin'); await until(C, () => __t.coop.ready && __t.coop.list.length === 2 && __t.coop.list.every(m => m.fig), 'C ist dabei', 60000); await C.evaluate(() => { __t.begin(); }); await wait(800);
+await C.evaluate(() => { const m = __t.coop.list.find(m => m.seat === 0); __t.ctx.aboard.sit(__t.ctx.player, __t.ctx.aboard.ship(0), 0); }); await wait(1500); const idx = [await B.evaluate(() => __t.ctx.player.ride?.idx), await C.evaluate(() => __t.ctx.player.ride?.idx)]; console.log('Plätze', idx); assert(idx[0] === 0 && idx[1] === 1);
+await A.evaluate(() => { __t.setGear(3); }); await wait(2500); await shot(A, '5-drei-an-bord'); await shot(C, '6-drei-aus-Sicht-C'); const gap = await C.evaluate(() => { const l = __t.coop.list, b = l.find(m => m.seat === 0), f = l.find(m => m.seat === 1).fig; return [f.mode, f.pos.distanceTo(b.view.group.position)]; }); console.log('C sieht B im Boot von A', gap); assert(gap[0] === 'gast' && gap[1] < 3.5);
+await C.close(); await until(A, () => __t.coop.list.length === 1, 'C ist weg', 20000);
+// Kentern wirft alle ins Wasser, danach geht es wieder an Bord
+await A.evaluate(() => { const b = __t.ctx.boat; b.q = [0, 0, Math.sin(1.4), Math.cos(1.4)]; }); await until(B, () => __t.ctx.player.mode === 'schwimmen', 'Kentern: B schwimmt', 8000);
+// Gastgeber geht: B landet im Wasser und kann sein Boot rufen
+await helm('schnigge'); await wait(900); await B.evaluate(() => { __t.ctx.aboard.sit(__t.ctx.player, __t.ctx.aboard.ship(0)); }); await wait(400); await A.evaluate(() => document.getElementById('coopLeave').onclick()); await until(B, () => __t.ctx.player.mode === 'schwimmen', 'Boot weg: B schwimmt', 20000);
+assert.equal(errors, 0); console.log('alles gut'); await b.close(); process.exit(0);

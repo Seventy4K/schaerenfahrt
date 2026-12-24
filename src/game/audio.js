@@ -44,7 +44,7 @@ export class Audio {
     const roll = 0.55 + 0.45 * Math.sin(t * 0.72 + Math.sin(t * 0.31) * 1.4), sea = clamp((c.ocean?.height ?? 0.5) / 2, 0.15, 1);
     set(L.meer.g, this.near * (0.12 + 0.3 * sea) * (0.5 + 0.5 * roll) * quiet, 0.4); set(L.meer.f, 380 + 500 * roll);
     set(L.schaum.g, (this.near * (0.012 + 0.03 * sea) * roll * roll + (this.river || 0) * 0.022) * quiet, 0.3);
-    const v = c.player?.mode === 'boot' ? Math.abs(c.boat?.tel?.speed ?? 0) / (c.boat?.d?.pace || 1) : 0; set(L.rumpf.g, clamp(v / 7, 0, 1) * 0.085 * (0.8 + 0.2 * Math.sin(t * 2.3)) * quiet, 0.2); set(L.rumpf.f, 420 + v * 105);
+    const v = c.player?.mode === 'boot' || c.player?.ride || c.player?.deck ? Math.abs((c.player.ride || c.player.deck || c).boat?.tel?.speed ?? 0) / (c.boat?.d?.pace || 1) : 0; set(L.rumpf.g, clamp(v / 7, 0, 1) * 0.085 * (0.8 + 0.2 * Math.sin(t * 2.3)) * quiet, 0.2); set(L.rumpf.f, 420 + v * 105);
     set(L.wald.g, (this.forest || 0) * 0.016 * (0.4 + s) * gust * quiet * (1 - this.near * 0.5), 0.5);
     const day = c.day ?? 0.5; if (!c.paused && w < 12 && c.player?.mode !== 'boot' && (this.moor > 0.5 || this.dry > 0.6) && (this.croakAt = (this.croakAt ?? 1) - dt) <= 0) { if (this.moor > 0.5) { this.croakAt = rnd(1.5, 5); this._frog(); } else { this.croakAt = rnd(1.2, 3.5); this._cricket(); } }
     if (!c.paused && (this.birdAt -= dt) <= 0) { this.birdAt = rnd(5, 14); if (day > 0.25 && day < 0.75 && w < 11 && this.near < 0.9 && c.player?.mode !== 'boot') this._bird(); }

@@ -23,7 +23,7 @@ export class Boat {
     this.pos = [0, 0, 0]; this.vel = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.w = [0, 0, 0]; // w lokal
     this.stage = 0; this.row = 0; this.sheet = 45; this.autoTrim = true; this.boom = 0; this.rudder = 0; this.steer = 0;
     this.schub = new Schub(); this.crew = true; this.moored = null; this.righting = 0; this.capsized = false; this.time = 0;
-    this.water = 0; this.slosh = [0, 0]; this.hike = 0; this.bail = false; this.swing = 0; this.events = []; // Wasser im Boot (kg), Hinauslehnen 0..1, Ösfass; events: brecher, halse, kentern
+    this.water = 0; this.slosh = [0, 0]; this.hike = 0; this.bail = false; this.help = { bail: 0, hike: 0 }; this.swing = 0; this.events = []; // Wasser im Boot (kg), Hinauslehnen 0..1, Ösfass; events: brecher, halse, kentern
     this.hitWait = 0; this.capSide = 1; this.ease = 0; this.turn = 0; this.risk = 0; // ease: Anteil Widerstand, den Takt und Trimm abnehmen (core/takt.js), turn: geglättete Drehrate, risk: Kurve in Kipprichtung 0..1
     this.tel = { speed: 0, leeway: 0, heel: 0, pitch: 0, tw: 0, twa: 0, aw: 0, awa: 0, alpha: 0, luff: 0, drive: 0, side: 0, best: 45, grounded: false, water: 0, forces: [] };
     this._s = {}; this._w = {}; this.F = [0, 0, 0]; this.T = [0, 0, 0]; this.setShip(ship);
@@ -116,7 +116,7 @@ export class Boat {
     // --- Wasser im Boot: schwappt mit Verzögerung nach unten und zieht das Boot weiter in die Krängung ---
     this.hitWait -= dt; if (hit > d.breaker.report && this.hitWait <= 0) { this.hitWait = 1.6; this.emit('brecher', clamp(hit / (d.breaker.report * 3), 0.3, 1), Math.sign(hitX)); }
     if (this.moored || !this.crew) this.water = Math.max(0, this.water - fl.moored * dt);
-    else if (!this.capsized) this.water = clamp(this.water + (ship + (env.rain || 0) * fl.rain - (this.bail ? fl.bail : fl.drain)) * dt, 0, fl.max);
+    else if (!this.capsized) this.water = clamp(this.water + (ship + (env.rain || 0) * fl.rain - (this.bail ? fl.bail : fl.drain) - this.help.bail * fl.bail) * dt, 0, fl.max);
     if (this.water > 1) {
       const rt = this.rot([1, 0, 0]), bk = this.rot([0, 0, 1]), sl = this.slosh, k = 1 - Math.exp(-dt / fl.lag); sl[0] += (clamp(-rt[1] * 2.2, -1, 1) * fl.reach - sl[0]) * k; sl[1] += (clamp(-bk[1] * 2, -1, 1) * 1.1 * this.len6 - sl[1]) * k;
       this.addWorld(0, -this.water * G, 0, sl[0], -0.15, sl[1]);
@@ -196,7 +196,7 @@ export class Boat {
 
     // --- Crew lehnt sich nach Luv (nur bei Fahrt mit Segel) ---
     const heel = Math.asin(clamp(-this.rot([1, 0, 0])[1], -1, 1));
-    if (this.crew && !this.capsized) this.T[2] += clamp(heel * 2.2, -1, 1) * d.crewMass * G * (sl.hike + (this.bail ? 0 : this.hike * sl.hikeOut)) * upright;
+    if (this.crew && !this.capsized) this.T[2] += clamp(heel * 2.2, -1, 1) * d.crewMass * G * (sl.hike + ((this.bail ? 0 : this.hike) + this.help.hike) * sl.hikeOut) * upright;
 
     // --- Drehdämpfung ---
     const w = this.w, dw = 0.15 + 0.85 * inWater;

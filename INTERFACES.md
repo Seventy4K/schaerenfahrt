@@ -77,11 +77,17 @@ Proviant: `boat.schub` (core/proviant.js: `start(d)/stop()/tick(dt)`, `on`, `lef
 
 ## Koop – net/room.js, net/wire.js, game/coop.js, data/coop.json
 Stern: Gast verbindet sich mit dem Gastgeber (Name = Code), der reicht Nachrichten weiter. Jeder rechnet eigene Figur, eigenes Boot und die Gegner, die er geweckt hat (`e.far` = Gegner gehört einem Mitspieler, `e.nid` = gemeinsame Nummer).
-Alle 50 ms `s`: `p` Figur (26 Zahlen, `sendState`), `b` Boot (25), `e` eigene Gegner. Der Gastgeber schickt jede Sekunde zusätzlich `w` (Zeit, Tag, Wind, Seegang; `worldRow`/`world`). Neue gemeinsame Zustände (Sturm, Wetter): dort Felder anhängen und `WORLD` erhöhen.
+Alle 50 ms `s`: `p` Figur (32 Zahlen, `sendState`; die letzten 6 sind der Platz an Bord), `b` Boot (26), `e` eigene Gegner. Der Gastgeber schickt jede Sekunde zusätzlich `w` (Zeit, Tag, Wind, Seegang; `worldRow`/`world`). Neue gemeinsame Zustände (Sturm, Wetter): dort Felder anhängen und `WORLD` erhöhen.
 Welt entsteht bei allen aus dem Seed. Einmalige Änderungen (Baum, Rune, Feuer, Haus, Tageszeit) gehen als `tat` über `coop.op(k, zahlen)` und werden in `act` angewendet; was Nachzügler brauchen, zusätzlich in die Nachricht `welt` aufnehmen (`heard`, `welcome`).
 Mitspieler = `Figure extends Player` mit `ctx`-Ableitung ohne Eingabe: `show()` setzt die übertragenen Felder, danach läuft das normale `_animate`. Neue Animationen wirken also von selbst, wenn sie nur diese Felder lesen. Gestalt: `new Player(ctx, look)` → `buildWanderer(look)`, `look = data.looks[platz]` mit `design` 0/1; Platz 0 = Gastgeber, vom Gastgeber vergeben, bei allen gleich.
 Boote der anderen: `ctx.otherBoats` (BoatView), Wasser schneidet bis zu `maxPlayers` Rümpfe aus. Treffer auf die eigene Figur prüft nur der eigene Rechner, Treffer auf fremde Gegner gehen als `schlag` an den Besitzer.
-Bewusst einfach: Beeren, Wracks und erkundete Karte hat jeder für sich, niemand kann im Boot des anderen mitfahren.
+Bewusst einfach: Beeren, Wracks und erkundete Karte hat jeder für sich.
+
+### An Bord – game/aboard.js, data/aboard.json
+`ctx.aboard`: Decks aller Schiffe (eigenes und Mitspieler, `ships` = [{nr, boat, mate}], nr = Platz des Besitzers). Stehen und Laufen: `player.mode` bleibt 'land', `player.deck = {nr, boat, l}` mit dem Ort im Schiff; `carry` nimmt die Figur vor der Bewegung mit, `fence` ist die Bordwand (nur ein Sprung trägt darüber), `settle` erkennt An- und Vonbordgehen. `player.vel` ist an Deck relativ zum Schiff. Boden für Figuren ist `player._floor` (Gelände oder Deck), `_ground` bleibt reines Gelände.
+Mitfahren: `player.mode === 'gast'`, `player.ride = {nr, idx, boat}`, Sitze aus `layout(ship).seats` (Bänke vor dem Mast). `player.hull` = das Schiff, auf dem man sitzt. Hilfe der Mitfahrer steht in `boat.help {hike, bail}`.
+Gesendet wird der Ort im Schiff, nicht in der Welt, damit niemand auf dem Deck zittert. `ctx.coop.crew(zahlen)` erreicht alle auf demselben Schiff, Empfang über `ctx.onCrew(zahlen, mitspieler)`.
+Prüfung: `node tools/koop-boot.mjs <ordner> [schiff ...]`.
 
 ## Ausrüstung – core/gear.js, game/weapons.js, data/weapons.json
 `ctx.loot = new Loot(ctx)` (nach Player und Enemies). Gegner rufen beim Tod einmal `ctx.loot?.drop(typ, stufe 1..4, x, z, {sure?})`; Vorlieben je Gegner in weapons.json unter `loot.likes`. `place(art, stufe, x, z)` legt etwas Bestimmtes hin (z. B. Truhen). Art: axt, schwert, speer, keule, messer, schild.

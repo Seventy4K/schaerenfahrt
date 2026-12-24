@@ -9,8 +9,8 @@ import { FIELDS, packStyle, styleKey, unpackStyle } from '../core/shipstyle.js';
 import { shipOf } from '../core/ships.js';
 import { Player } from './player.js'; import { BoatView } from './boatView.js';
 /* global __BUILD__ */
-const MODES = ['land', 'schwimmen', 'boot', 'tot'], STATES = ['wandern', 'heimkehr', 'bemerkt', 'taumeln', 'verfolgen', 'umkreisen', 'anlauf', 'angriff', 'tot'], TYPES = ['wurzling', 'dornspucker', 'klippenkrabbe', 'fahlwolf', 'felsling', 'urwurz', 'ankertoter'], WEATHER = ['auto', 'flaute', 'brise', 'regen', 'sturm', 'unwetter'];
-const MINE = 26, BOAT = 26, /* zuletzt: Schiffstyp */ FOE = 16, WORLD = 11, now = () => performance.now(), ago = (t, x) => round(Math.min(99, t - x));
+const MODES = ['land', 'schwimmen', 'boot', 'tot', 'gast'], STATES = ['wandern', 'heimkehr', 'bemerkt', 'taumeln', 'verfolgen', 'umkreisen', 'anlauf', 'angriff', 'tot'], TYPES = ['wurzling', 'dornspucker', 'klippenkrabbe', 'fahlwolf', 'felsling', 'urwurz', 'ankertoter'], WEATHER = ['auto', 'flaute', 'brise', 'regen', 'sturm', 'unwetter'];
+const MINE = 32, /* ab 26: Platz an Bord, siehe aboard.js row() */ BOAT = 26, /* zuletzt: Schiffstyp */ FOE = 16, WORLD = 11, now = () => performance.now(), ago = (t, x) => round(Math.min(99, t - x));
 
 const byId = (list, id, key) => { const a = list[id]; return a && a[key] === id ? a : list.find(o => o[key] === id); }; // Kennung ist meist der Listenplatz, im Außenring nicht
 
@@ -28,8 +28,8 @@ class Figure extends Player {
   show(dt, A, B, k) {
     this.t += dt; const t = this.t, L = i => lerp(A[i], B[i], k), mode = MODES[A[0]] || 'land', jump = Math.hypot(B[1] - A[1], B[3] - A[3]) > 12, f = A[11];
     if (mode !== this.mode) { if (mode === 'boot') this.board(); else { if (this.mode === 'boot') this._detach(); this.mode = mode; if (mode !== 'tot') this.gear(mode === 'land'); } if (mode === 'land') this.deadT = -9; }
-    if (mode === 'boot') this._boat(); else { if (jump) { this.pos.set(B[1], B[2], B[3]); this.inertia?.reset(); } else this.pos.set(L(1), L(2), L(3)); this.heading = angleTo(A[4], B[4], k); this.vel.set(L(6), L(7), L(8)); }
-    this.yaw = angleTo(A[5], B[5], k); this.speed = mode === 'boot' ? 0 : L(9); this.turn = L(10); this.grounded = !!(f & 1); this.sprinting = !!(f & 2); this.def.guard.up = !!(f & 4); this.def.brokenUntil = f & 8 ? t + 0.1 : -99;
+    if (mode === 'boot') { this._boat(); this.ride = this.deck = null; } else if (this.ctx.aboard?.show(this, mode, A.slice(26), B.slice(26), k)) this.vel.set(L(6), L(7), L(8)); else { if (jump) { this.pos.set(B[1], B[2], B[3]); this.inertia?.reset(); } else this.pos.set(L(1), L(2), L(3)); if (mode === 'gast') this.m.root.position.copy(this.pos); this.heading = angleTo(A[4], B[4], k); this.vel.set(L(6), L(7), L(8)); }
+    this.yaw = angleTo(A[5], B[5], k); this.speed = mode === 'boot' || mode === 'gast' ? 0 : L(9); this.leaning = !!(f & 32); this.bailing = !!(f & 64); this.turn = L(10); this.grounded = !!(f & 1); this.sprinting = !!(f & 2); this.def.guard.up = !!(f & 4); this.def.brokenUntil = f & 8 ? t + 0.1 : -99;
     this.roll = A[12] >= 0 ? { t: B[12] >= A[12] ? L(12) : A[12], x: A[13], z: A[14], step: !!(f & 16) } : null;
     if (A[15] >= 0) { const i = clamp(A[16] | 0, 0, 2); if (!this.atk || this.atk.i !== i || A[15] < this.atk.t - 0.2) { this.atk = { i, t: 0 }; this._sfx('schwung'); } this.atk.t = B[15] >= A[15] && B[16] === A[16] ? L(15) : A[15]; } else this.atk = null;
     ['guardT', 'parryT', 'hurtT', 'eatT', 'deadT'].forEach((n, j) => { const a = A[17 + j], old = this.ages[j] ?? 99; this[n] = t - a; if (a < old - 0.15 && a < 0.4) { if (n === 'parryT') { this._sfx('parry'); this.ctx.fx?.sparks({ x: this.pos.x - Math.sin(this.heading) * 0.5, y: this.pos.y + 1.25, z: this.pos.z - Math.cos(this.heading) * 0.5 }, { n: 14 }); } else this._sfx({ guardT: 'block', hurtT: 'verletzt', eatT: 'beere', deadT: 'tot' }[n], { vol: 0.7 }); } this.ages[j] = a; });
@@ -55,8 +55,11 @@ class Mate {
     const s = this.track.sample(now()); if (!s) return; if (this.ctx !== ctx) { this.drop(); this.build(ctx); } const [a, b, k] = s, A = a.b, B = b.b; this.setShip(shipOf(B[25]).nr); const o = this.own.boat, L = i => lerp(A[i], B[i], k);
     const far = Math.hypot(B[0] - A[0], B[2] - A[2]) > 12, kk = far ? 1 : k; for (let i = 0; i < 3; i++) o.pos[i] = lerp(A[i], B[i], kk); const sg = A[3] * B[3] + A[4] * B[4] + A[5] * B[5] + A[6] * B[6] < 0 ? -1 : 1; let l = 0; for (let i = 0; i < 4; i++) { o.q[i] = lerp(A[3 + i], B[3 + i] * sg, kk); l += o.q[i] ** 2; } l = Math.sqrt(l) || 1; for (let i = 0; i < 4; i++) o.q[i] /= l;
     o.boom = Math.abs(B[7] - A[7]) > 2 ? B[7] : L(7); o.rudder = L(8); o.stage = clamp(A[9] | 0, 0, 2); o.row = clamp(A[10] | 0, -1, 1); o.steer = A[11]; o.crew = !!A[12]; o.capsized = !!A[13]; const p = ctx.world.pier; o.moored = A[14] && p && Math.hypot(o.pos[0] - p.x1, o.pos[2] - p.z1) < 14 ? {} : null; const t = o.tel; t.speed = L(15); t.side = L(16); t.drive = L(17); t.alpha = A[18]; t.aw = L(19); t.awa = A[20]; t.wind = [A[21], A[22]]; t.grounded = !!A[23]; t.heel = L(24);
-    this.view.update(dt); this.fig.show(dt, a.p, b.p, k);
-    const c = ctx.camera.position, P = this.fig.pos, d = Math.hypot(P.x - c.x, P.y - c.y, P.z - c.z), z = clamp(d * 0.12, 1.7, 34), me = ctx.player.pos; this.tag.position.set(P.x, P.y + (this.fig.mode === 'boot' ? 1.75 : 2.1) + z * 0.1, P.z); this.tag.scale.set(z, z * 96 / 512, 1); this.tag.material.opacity = this.away ? 0.4 : 1; this.dist = Math.hypot(P.x - me.x, P.z - me.z);
+    this.view.update(dt); this.now = [a.p, b.p, k];
+  }
+  updateFigure(dt, ctx) { // erst wenn alle Boote stehen, denn die Figur kann auf einem fremden sein
+    if (!this.now || !this.fig) return; this.fig.show(dt, ...this.now);
+    const c = ctx.camera.position, P = this.fig.pos, d = Math.hypot(P.x - c.x, P.y - c.y, P.z - c.z), z = clamp(d * 0.12, 1.7, 34), me = ctx.player.pos; this.tag.position.set(P.x, P.y + (this.fig.mode === 'boot' || this.fig.mode === 'gast' ? 1.75 : 2.1) + z * 0.1, P.z); this.tag.scale.set(z, z * 96 / 512, 1); this.tag.material.opacity = this.away ? 0.4 : 1; this.dist = Math.hypot(P.x - me.x, P.z - me.z);
   }
 }
 
@@ -89,7 +92,7 @@ export class Coop {
     if (m.t === 'voll' && !host) { this.leave(); this.note = 'Dieses Spiel ist schon voll.'; return this.host.changed(); }
     if (host && m.t === 'hallo') {
       if (m.v !== __BUILD__) return this.send({ t: 'version', v: __BUILD__ }, { to: from }); const seat = this.mates.get(from)?.seat ?? this.freeSeat(); const c = this.host.ctx(), p = c.player, T = c.terrain, gone = T.objs.filter(o => o.gone).map(o => o.id);
-      this.send({ t: 'welt', seed: c.world.seed, seat, w: this.worldRow(c), x: this.extras(c), at: [p.pos.x, p.pos.z, p.mode === 'boot' ? 1 : 0], runes: T.runes.map(r => r.active ? 1 : 0), home: c.home.home ? [c.home.home.x, c.home.home.z, c.home.home.heading, c.home.home.site] : null, fires: this.fires, dead: c.enemies.spawns.filter(s => s.dead).map(s => s.i), mates: [[this.room.id, this.name, 0], ...this.list.filter(x => x.id !== from).map(x => [x.id, x.name, x.seat])] }, { to: from });
+      this.send({ t: 'welt', seed: c.world.seed, seat, w: this.worldRow(c), x: this.extras(c), at: [p.pos.x, p.pos.z, p.mode === 'boot' || p.mode === 'gast' || p.deck ? 1 : 0], runes: T.runes.map(r => r.active ? 1 : 0), home: c.home.home ? [c.home.home.x, c.home.home.z, c.home.home.heading, c.home.home.site] : null, fires: this.fires, dead: c.enemies.spawns.filter(s => s.dead).map(s => s.i), mates: [[this.room.id, this.name, 0], ...this.list.filter(x => x.id !== from).map(x => [x.id, x.name, x.seat])] }, { to: from });
       for (let i = 0; i < gone.length; i += 1500) this.send({ t: 'kahl', a: gone.slice(i, i + 1500) }, { to: from }); this.add(from, m.name, seat); return this.send({ t: 'neu', id: from, name: cleanName(m.name), seat }, { except: from });
     }
     if (host) { if (!this.mates.has(from) || !['s', 'tat', 'fern'].includes(m.t)) return; m.f = from; this.send(m, { except: from, loose: m.t === 's' }); }
@@ -129,6 +132,7 @@ export class Coop {
     else if (k === 'feuer') this.fire(a); else if (k === 'haus') { this.house(a); this.host.toast(`${mate.name} hat das Haus gesetzt. Es gehört euch allen.`); } else if (k === 'tag' && nums(a, 1)) { if (!this.guest) c.day = clamp(a[0], 0, 0.999); }
     else if (k === 'aus' && nums(a, 1)) this.kill(a[0]);
     else if (k === 'see') { if (!this.guest) c.seaMonsters?.act?.(a, mate); } // Treffer eines Gasts auf ein Wasserwesen
+    else if (k === 'crew') { if (Array.isArray(a) && a.length < 12 && a.every(Number.isFinite) && this.aboardOf(c.player, this.seat) === a[0]) c.onCrew?.(a.slice(1), mate); }
     else if (k === 'boss' && nums(a, 2)) c.boss?.act(a, mate.name);
     else if (k === 'volk' && nums(a, 2)) c.folk?.act(a, mate.name);
     else if (k === 'takt' && nums(a, 5)) c.shanty?.heard(mate, a);
@@ -136,6 +140,9 @@ export class Coop {
     else if (k === 'parade' && nums(a, 3)) { const e = by(a[0]); if (e && !e.far) e.parried({ foeStagger: !!a[1], foePosture: clamp(a[2], 0, 200) }); }
     else if (k === 'schuss' && nums(a, 8)) { const e = by(a[0]), A = e?.d.attacks[a[7]], s = E.shots.find(s => !s.on); if (A && s) { s.m.position.set(a[1], a[2], a[3]); s.dir.set(a[4], a[5], a[6]).normalize(); E.launch(s, e, A); } }
   }
+  // Nachricht an alle auf demselben Boot, kommt dort bei ctx.onCrew(zahlen, mitspieler) an
+  crew(a) { const n = this.aboardOf(this.host.ctx().player, this.seat); if (n !== null) this.op('crew', [n, ...a]); }
+  aboardOf(p, seat) { return p.mode === 'boot' ? seat : p.mode === 'gast' ? p.ride?.nr ?? null : p.mode === 'land' ? p.deck?.nr ?? null : null; }
   // Rückrufe aus enemies.js
   hit(e, h) { this.op('schlag', [e.nid, h.damage, h.posture || 0, h.ambush || 1, h.bonus || 1, h.dir?.x || 0, h.dir?.z || 0].map(v => round(v, 1000))); }
   parried(e, r) { this.op('parade', [e.nid, r.foeStagger ? 1 : 0, r.foePosture || 0]); }
@@ -171,14 +178,14 @@ export class Coop {
   // Einmal je Bild, vor Figur und Gegnern
   update(real, dt) {
     if (!this.linked) return; const c = this.host.ctx(), t = now(); this.bind(c); if (this.skew) { const s = this.skew * Math.min(1, dt * 2); c.time += s; this.skew -= s; }
-    for (const m of this.list) { if (!m.away && t - m.heard > data.awayAfter) { m.away = true; this.release(m); this.host.changed(); } m.update(dt, c); }
+    for (const m of this.list) { if (!m.away && t - m.heard > data.awayAfter) { m.away = true; this.release(m); this.host.changed(); } m.update(dt, c); } for (const m of this.list) m.updateFigure(dt, c); c.aboard?.crew();
     c.otherBoats = this.list.filter(m => m.view).map(m => m.view); const b = c.boat; // Boote schieben sich auseinander
     for (const m of this.list) if (m.view) { const o = m.own.boat.pos, x = b.pos[0] - o[0], z = b.pos[2] - o[2], d = Math.hypot(x, z), D = (b.d.length + m.own.boat.d.length) * 0.35; if (d < D && d > 0.01) { const k = (D - d) * 2.2 * dt / d; b.vel[0] += x * k; b.vel[2] += z * k; } }
     if (t - this.sentAt >= data.sendEvery) { this.sentAt = t; this.sendState(c, t); }
   }
   sendState(c, t) {
-    const p = c.player, v = p.vel, b = c.boat, l = b.tel, G = p.def, k = p.t, flags = (p.grounded ? 1 : 0) | (p.sprinting ? 2 : 0) | (G.guard.up ? 4 : 0) | (G.broken(k) ? 8 : 0) | (p.roll?.step ? 16 : 0);
-    const row = [MODES.indexOf(p.mode), p.pos.x, p.pos.y + (p.smoothY || 0), p.pos.z, p.heading, p.yaw, v.x, v.y, v.z, p.speed || 0, p.turn || 0, flags, p.roll ? p.roll.t : -1, p.roll?.x || 0, p.roll?.z || 0, p.atk ? p.atk.t : -1, p.atk?.i || 0, ago(k, p.guardT), ago(k, p.parryT), ago(k, p.hurtT), ago(k, p.eatT), ago(k, p.deadT), p.hp, p.maxHp, p.stamina, this.gearCode(c)].map(x => round(x, 1000));
+    const p = c.player, v = p.vel, b = c.boat, l = b.tel, G = p.def, k = p.t, flags = (p.grounded ? 1 : 0) | (p.sprinting ? 2 : 0) | (G.guard.up ? 4 : 0) | (G.broken(k) ? 8 : 0) | (p.roll?.step ? 16 : 0) | (p.leaning ? 32 : 0) | (p.bailing ? 64 : 0);
+    const row = [MODES.indexOf(p.mode), p.pos.x, p.pos.y + (p.smoothY || 0), p.pos.z, p.heading, p.yaw, v.x, v.y, v.z, p.speed || 0, p.turn || 0, flags, p.roll ? p.roll.t : -1, p.roll?.x || 0, p.roll?.z || 0, p.atk ? p.atk.t : -1, p.atk?.i || 0, ago(k, p.guardT), ago(k, p.parryT), ago(k, p.hurtT), ago(k, p.eatT), ago(k, p.deadT), p.hp, p.maxHp, p.stamina, this.gearCode(c), ...(c.aboard ? c.aboard.row(p) : [-1, 0, 0, 0, 0, 0])].map(x => round(x, 1000));
     const boat = [...b.pos, ...b.q.map(x => round(x, 1e4)), b.boom, b.rudder, b.stage, b.pull, b.steer, b.crew && p.mode === 'boot' ? 1 : 0, b.capsized ? 1 : 0, b.moored ? 1 : 0, l.speed, l.side, l.drive, l.alpha, l.aw, l.awa, l.wind?.[0] || 0, l.wind?.[1] || 0, l.grounded ? 1 : 0, l.heel || 0, b.ship].map((x, i) => i > 2 && i < 7 ? x : round(x, 1000));
     const foes = c.enemies.list.filter(e => !e.far).map(e => { const a = e.state === 'angriff' ? e.attack : null; if (a && !a.n) a.n = ++this.atkN; e.nid ??= e.src ? e.src.i : 2e9 + Math.floor(Math.random() * 1e9); return [e.nid, Math.max(0, TYPES.indexOf(e.type ?? (e.ranged ? 'dornspucker' : 'wurzling'))), e.pos.x, e.pos.z, e.heading, STATES.indexOf(e.state), e.foe.hp, e.foe.posture.value, a ? e.d.attacks.indexOf(a.a) : -1, a ? a.t : 0, a ? a.n : 0, e.vel.x, e.vel.z, e.home.x, e.home.z, e.extra || 0].map(x => round(x)); });
     const m = { t: 's', c: Math.round(t), p: row, b: boat, e: foes }; if (t - (this.styleAt || 0) > data.worldEvery || b.style !== this.styleSent) { this.styleAt = t; this.styleSent = b.style; m.o = packStyle(b.style); } if (!this.guest && t - this.worldAt > data.worldEvery) { this.worldAt = t; m.w = this.worldRow(c); m.x = this.extras(c); } else if (!this.guest && c.seaMonsters?.snapshot && ++this.tick % 3 === 0) m.x = { see: c.seaMonsters.snapshot() }; this.send(m, { loose: true });
