@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import W from '../data/weapons.json';
 import { Gear, KINDS, TIERS, weaponStats, itemName, tierColor, packGear, unpackGear, shieldBlock } from '../core/gear.js';
-import { bake, ball, cyl, pose } from './player.js';
+import { bake, ball, cyl } from './player.js'; import { pose } from './rigmath.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, box = (x, y, z) => new THREE.BoxGeometry(x, y, z);
 
 // ---------------------------------------------------------------- Modelle
