@@ -12,7 +12,7 @@
 #st{background:var(--gold)!important}#po{background:#d9d4c8!important}#bag{font-size:15px;margin-bottom:4px}
 #cross{position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2px;border-radius:50%;background:#fffa}
 #prompt{position:absolute;left:50%;top:63%;translate:-50%;background:#0b1a1fc8;padding:7px 14px;border-radius:4px;font-size:17px}
-kbd{font:600 14px "Segoe UI",system-ui,sans-serif;background:var(--ink);color:#1b2a2e;border-radius:3px;padding:1px 7px;margin-right:6px;text-shadow:none}
+kbd{white-space:nowrap;font:600 14px "Segoe UI",system-ui,sans-serif;background:var(--ink);color:#1b2a2e;border-radius:3px;padding:1px 7px;margin-right:6px;text-shadow:none}
 #sail{position:absolute;right:20px;bottom:20px;width:180px;text-align:center;font-size:14px}#rose{width:180px;height:180px;display:block}
 #sailTxt b{font-size:22px;font-weight:600}#sailTxt b.zug{font-size:inherit;color:#ffe39a}
 #takt{position:absolute;left:50%;translate:-50%;bottom:74px;width:min(520px,calc(100vw - 480px));min-width:270px}#takt canvas{width:100%;display:block}.spying #takt{visibility:hidden}
