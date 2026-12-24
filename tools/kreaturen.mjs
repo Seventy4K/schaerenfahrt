@@ -1,0 +1,27 @@
+// Sichtprüfung der Wasserkreaturen: node tools/kreaturen.mjs <ordner> [namen,…]   (nach npm run build). Messwerte liefert test/seamonsters.test.mjs
+import { createRequire } from 'node:module'; import path from 'node:path'; import fs from 'node:fs';
+const { chromium } = createRequire('/opt/node22/lib/node_modules/')('playwright'); const out = process.argv[2], only = process.argv[3]?.split(','); fs.mkdirSync(out, { recursive: true });
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const p = await b.newPage({ viewport: { width: 1120, height: 630 } }); p.on('console', m => m.type() === 'error' && console.log(m.text().slice(0, 400))); p.on('pageerror', e => console.log('FEHLER', e.stack.slice(0, 500)));
+await p.addInitScript(() => { window.__hold = true; }); await p.goto('file://' + path.resolve('dist/index.html')); await p.waitForFunction(() => window.__t?.ctx && document.getElementById('load').hidden, null, { timeout: 120000 });
+await p.evaluate(() => {
+  __t.begin(); const r = __t.renderer, real = r.render.bind(r), c = __t.ctx, S = c.seaMonsters; c.fx.now = () => c.time * 1000; // Hitstop läuft in Spielzeit
+  window.sim = (s, keys = [], stop) => { r.render = () => {}; for (let i = 0; i < s * 60; i++) { keys.forEach(k => __t.input.down.add(k)); __t.tick(1 / 60); if (stop?.()) break; } r.render = real; keys.forEach(k => __t.input.down.delete(k)); };
+  window.sea = (gear = 2, rel = 100, mode = 'brise') => { const w = c.world; let best = null; for (let x = -560; x <= 560; x += 70) for (let z = -560; z <= 560; z += 70) { let m = 0; for (let k = 0; k < 12; k++) for (const d of [0, 40, 90, 140]) m = Math.max(m, w.heightAt(x + Math.cos(k) * d, z + Math.sin(k) * d) + 20); for (const o of [...S.lairs, ...S.fields]) if (Math.hypot(o.x - x, o.z - z) < 160) m += 50; if (!best || m < best.m) best = { x, z, m }; }
+    if (c.player.mode !== 'boot') __t.board(); c.player.hp = c.player.maxHp; S.hunter = null; S.wait = S.giantWait = 1e9; S.giants.length = 0; S.arms.length = 0; c.day = 0.45; c.wind.mode = mode; c.wind.update(c.time, 0); c.wind.settle(); const h = c.hold = Math.atan2(Math.cos(c.wind.dir), Math.sin(c.wind.dir)) + rel * Math.PI / 180; c.boat.place(best.x, best.z, h); c.boat.capsized = false; c.boat.water = 0; __t.setGear(gear); c.player.yaw = h; c.player.pitch = -0.2; };
+  window.steer = (s, stop, more = []) => { const q = c.boat; for (let i = 0; i < s * 10; i++) { const e = Math.atan2(Math.sin(q.heading() - c.hold), Math.cos(q.heading() - c.hold)) * 3 + q.w[1] * 2; sim(0.1, [...more, ...(e > 0.25 ? ['KeyD'] : e < -0.25 ? ['KeyA'] : [])], stop); if (stop?.()) return true; } return false; };
+  window.look = (x, z, pitch = -0.2) => { document.getElementById('toasts')?.replaceChildren(); c.player.yaw = Math.atan2(-(x - c.boat.pos[0]), -(z - c.boat.pos[2])) + 0.42; c.player.pitch = pitch; };
+  window.giant = (kind, rel, dist, side = 0) => { S.giants.length = 0; S.call(kind, c.boat); const g = S.giants[0]; if (!g) return null; const h = c.boat.heading() + rel; g.h = h; g.t = 4; g.x = c.boat.pos[0] + Math.sin(h) * dist + Math.cos(h) * side; g.z = c.boat.pos[2] + Math.cos(h) * dist - Math.sin(h) * side; return g; };
+});
+const T = {
+  rammfisch: () => { const S = __t.ctx.seaMonsters; sea(); steer(4); S.call('rammfisch', __t.ctx.boat); steer(40, () => S.hunter?.state === 'stoss'); sim(0.45); if (S.hunter) look(S.hunter.x, S.hunter.z); },
+  seeschlange: () => { const S = __t.ctx.seaMonsters; sea(); steer(4); S.call('seeschlange', __t.ctx.boat); steer(40, () => S.hunter?.state === 'queren'); steer(2.5); if (S.hunter) look(S.hunter.x, S.hunter.z, -0.15); },
+  fangarme: () => { const S = __t.ctx.seaMonsters, c = __t.ctx; sea(1); steer(2); const L = S.lairs[0], q = c.boat; const x = L.x, z = L.z; q.place(x + 6, z + 4, q.heading()); steer(25, () => S.arms.filter(a => a.up).length > 0); sim(0.5); const a = S.arms.find(a => a.up); if (a) look(a.x, a.z, -0.1); },
+  quallen: () => { const S = __t.ctx.seaMonsters, c = __t.ctx, f = S.fields[0]; sea(1); c.boat.place(f.x + 26, f.z, Math.PI / 2); sim(1); look(f.x, f.z, -0.35); },
+  zugwal: () => { sea(1); steer(3); const g = giant('zugwal', 0, 34, 8); steer(12, () => Math.hypot(g.x - __t.ctx.boat.pos[0], g.z - __t.ctx.boat.pos[2]) < 12); look(g.x, g.z, -0.35); },
+  welle: () => { sea(1); steer(3); const g = giant('zugwal', 0, 34, 9), c = __t.ctx; steer(12, () => (g.x - c.boat.pos[0]) * -Math.sin(g.h) + (g.z - c.boat.pos[2]) * -Math.cos(g.h) > 9); look(g.x, g.z, -0.5); },
+  riesenrochen: () => { sea(1); steer(3); const g = giant('riesenrochen', 0, 34, -8); steer(12, () => Math.hypot(g.x - __t.ctx.boat.pos[0], g.z - __t.ctx.boat.pos[2]) < 12); look(g.x, g.z, -0.35); },
+};
+for (const [n, f] of Object.entries(T)) { if (only && !only.includes(n)) continue; await p.evaluate(`(${f})()`); await p.evaluate(() => { const S = __t.ctx.seaMonsters, g = S.giants[0] || S.hunter; for (let i = 0; i < 12; i++) { if (g) look(g.x, g.z, __t.ctx.player.pitch); sim(1 / 60); } if (g) look(g.x, g.z, __t.ctx.player.pitch); __t.tick(1 / 60); }); await p.screenshot({ path: `${out}/${n}.jpg`, type: 'jpeg', quality: 82, timeout: 120000 });
+  console.log(n, await p.evaluate(() => { const c = __t.ctx, S = c.seaMonsters; return JSON.stringify({ v: +c.boat.tel.speed.toFixed(1), hp: c.player.hp | 0, jaeger: S.hunter?.state, arme: S.arms.length, riesen: S.giants.map(g => g.kind), kentern: c.boat.capsized }); })); }
+await b.close();

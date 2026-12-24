@@ -14,13 +14,13 @@
   "chain": { "max": 3, "time": 3, "counterBonus": 0.25, "stamina": 6 },
   "ai": { "maxAttackers": 2, "maxShooters": 2, "activeRange": 90, "drawRange": 105, "spawnRange": 95, "despawnRange": 135, "alarmRange": 5, "attackPause": [0.7, 1.7], "circle": 3.6 },
   "enemies": {
-    "wurzling": { "name": "Wurzling", "hp": 60, "speed": 4.3, "sight": 17, "leash": 45, "postureMax": 26, "stagger": 2.0,
+    "wurzling": { "name": "Wurzling", "tier": 1, "hp": 60, "speed": 4.3, "sight": 17, "leash": 45, "postureMax": 26, "stagger": 2.0,
       "attacks": [
         { "id": "leicht", "class": "leicht", "damage": 14, "startup": 0.6, "active": 0.14, "recovery": 0.7, "range": 2.4, "weight": 5, "arc": [-80, 70] },
         { "id": "schwer", "class": "schwer", "damage": 27, "startup": 0.95, "active": 0.16, "recovery": 1.0, "range": 2.7, "weight": 3, "arc": [-24, 24] },
         { "id": "wurzelstoss", "class": "unblockbar", "damage": 24, "startup": 0.85, "active": 0.16, "recovery": 1.1, "range": 3.1, "weight": 2, "arc": [-20, 20] }
       ] },
-    "dornspucker": { "name": "Dornspucker", "hp": 42, "speed": 3.9, "sight": 25, "leash": 48, "postureMax": 20, "stagger": 2.4, "distance": 11, "tooClose": 6.5, "meleeRange": 2.6,
+    "dornspucker": { "name": "Dornspucker", "tier": 1, "hp": 42, "speed": 3.9, "sight": 25, "leash": 48, "postureMax": 20, "stagger": 2.4, "distance": 11, "tooClose": 6.5, "meleeRange": 2.6,
       "attacks": [
         { "id": "leicht", "class": "leicht", "damage": 11, "startup": 0.6, "active": 0.14, "recovery": 0.8, "range": 2.3, "weight": 1, "arc": [-80, 70] },
         { "id": "schuss", "class": "projektil", "damage": 15, "startup": 0.95, "active": 0.12, "recovery": 0.7, "range": 24, "weight": 3, "shots": 1 },

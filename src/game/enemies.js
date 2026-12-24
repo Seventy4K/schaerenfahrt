@@ -4,12 +4,13 @@ import data from '../data/combat.json';
 import { Foe, attackPhase, sweepHit, wrapAngle } from '../core/combat.js';
 import { clamp, lerp, smooth } from '../core/noise.js';
 import { bake, ball, cyl, ik2 } from './player.js';
+import { assignFoes } from '../core/foes.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, AI = data.ai, W0 = data.enemies.wurzling;
 const damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt), rnd = (a, b) => a + Math.random() * (b - a);
 const UP = 0.42, FO = 0.44, TH = 0.38, SN = 0.38, ANK = 0.07, HIP = 0.74;
 
 // Wurzelstrang mit wechselnder Dicke
-function root(pts, radii, sides = 6, bump = 0.16, seed = 1) {
+export function root(pts, radii, sides = 6, bump = 0.16, seed = 1) {
   const cv = new THREE.CatmullRomCurve3(pts.map(p => V(...p))), seg = Math.max(4, pts.length * 3), g = new THREE.TubeGeometry(cv, seg, 1, sides, false), p = g.attributes.position, c = V(), v = V();
   for (let i = 0; i <= seg; i++) { const u = i / seg, f = u * (radii.length - 1), k = Math.min(radii.length - 2, f | 0), r = lerp(radii[k], radii[k + 1], f - k); cv.getPointAt(u, c); for (let j = 0; j <= sides; j++) { const n = i * (sides + 1) + j; v.fromBufferAttribute(p, n).sub(c).multiplyScalar(r * (1 + bump * Math.sin((j % sides) * 2.4 + i * 1.7 + seed * 3))).add(c); p.setXYZ(n, v.x, v.y, v.z); } }
   return g;
@@ -56,7 +57,7 @@ const ALERT = pose([0, 0.72, 0.03, 0.05, 0, 0], [0.12, 0, 0], [-0.1, 0], [0.7, 0
 const FLINCH = pose([0, 0.62, 0.1, 0.1, 0.2, 0], [0.2, 0.3, 0.1], [0.2, -0.3], [0.6, 0, 0.05], [-0.55, 0.1, -0.1], 0.1);
 const LIMP = pose([0, 0.52, 0.04, -0.12, 0, 0], [-0.55, 0.1, 0.12], [-0.45, 0.2], [0.42, -0.36, -0.12], [-0.44, -0.36, -0.08], 0);
 const RECOIL = pose([0, 0.66, 0.14, 0.2, -0.3, 0], [0.34, -0.45, -0.1], [-0.25, 0.2], [0.72, 0.62, 0.2], [-0.62, 0.1, 0.1], -0.4);
-const KEYS = {
+export const KEYS = {
   leicht: [[0, STALK], [0.55, pose([0, 0.6, 0.08, -0.05, -0.45, 0.05], [-0.05, -0.75, -0.12], [0.25, 0.95], [0.86, 0.72, 0.3], [-0.42, 0.16, -0.5], -0.45)], [0.92, pose([0, 0.58, 0.12, -0.04, -0.5, 0.05], [-0.02, -0.88, -0.14], [0.22, 1.05], [0.88, 0.8, 0.42], [-0.42, 0.18, -0.52], -0.6)], [1.5, pose([0, 0.6, -0.12, -0.2, 0, 0], [-0.3, 0, 0], [0.42, 0], [0.42, 0.3, -0.72], [-0.56, 0.04, -0.1], 0.35), 1], [2.05, pose([0, 0.58, -0.14, -0.2, 0.45, 0], [-0.32, 0.75, 0.1], [0.4, -0.85], [-0.3, 0.12, -0.66], [-0.62, -0.02, 0.2], 0.8), 1], [2.45, pose([0, 0.58, -0.12, -0.2, 0.45, 0], [-0.36, 0.8, 0.1], [0.4, -0.8], [-0.34, 0.02, -0.56], [-0.62, -0.05, 0.2], 0.8)], [3, STALK]],
   wurf: [[0, STALK], [0.45, pose([0, 0.68, 0.1, 0.06, -0.4, 0.03], [0.1, -0.55, -0.1], [0.05, 0.75], [0.42, 1.0, 0.34], [-0.4, 0.42, -0.6], -0.3)], [0.94, pose([0, 0.69, 0.13, 0.12, -0.5, 0.03], [0.18, -0.7, -0.12], [0, 0.95], [0.42, 1.08, 0.42], [-0.38, 0.46, -0.64], -0.5)], [1.4, pose([0, 0.62, -0.1, -0.2, 0.25, 0], [-0.35, 0.4, 0.05], [0.4, -0.4], [0.16, 0.42, -0.8], [-0.55, 0.0, 0.05], 0.5), 1], [2.3, pose([0, 0.6, -0.1, -0.22, 0.35, 0], [-0.4, 0.5, 0.05], [0.42, -0.5], [0.0, 0.1, -0.72], [-0.58, -0.05, 0.12], 0.5)], [3, STALK]],
   schwer: [[0, STALK], [0.5, pose([0, 0.73, 0.06, 0.14, 0, 0], [0.22, 0, 0], [-0.2, 0], [0.42, 1.02, 0.1], [-0.42, 1.02, 0.1], -0.2)], [0.93, pose([0, 0.75, 0.1, 0.2, 0, 0], [0.34, 0, 0], [-0.35, 0], [0.24, 1.2, 0.26], [-0.24, 1.2, 0.26], -0.35)], [1.55, pose([0, 0.6, -0.12, -0.24, 0, 0], [-0.55, 0, 0], [0.55, 0], [0.2, 0.62, -0.76], [-0.2, 0.62, -0.76], 0.2), 1], [2, pose([0, 0.44, -0.14, -0.4, 0, 0], [-0.75, 0, 0], [0.75, 0], [0.2, 0.18, -0.8], [-0.2, 0.18, -0.8], 0.3), 1], [2.5, pose([0, 0.44, -0.14, -0.4, 0, 0], [-0.78, 0, 0], [0.7, 0], [0.22, 0.15, -0.76], [-0.22, 0.15, -0.76], 0.3)], [3, STALK]],
@@ -65,10 +66,10 @@ const KEYS = {
 function sample(o, keys, t) { let i = 0; while (i < keys.length - 2 && t >= keys[i + 1][0]) i++; const [a, A] = keys[i], [b, B, lin] = keys[i + 1]; let u = clamp((t - a) / (b - a), 0, 1); if (!lin) u = u * u * (3 - 2 * u); o.set(A); return mix(o, B, u); }
 
 const _a = V(), _b = V(), _t = V(), _p = V(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YXZ');
-class Wurzling {
+export class Wurzling {
   constructor(mgr, x, z, i, D = W0) {
     this.mgr = mgr; this.ctx = mgr.ctx; this.d = D; this.name = D.name; this.id = i; this.home = { x, z }; this.pos = V(x, mgr.ground(x, z), z); this.vel = V(); this.heading = Math.random() * TAU; this.foe = new Foe(D); this.scale = 0.94 + (i * 7 % 5) * 0.035;
-    this.state = 'wandern'; this.st = 0; this.wait = Math.random() * 3; this.goal = { x, z }; this.dead = false; this.notice = 0; this.phase = Math.random(); this.orbit = i % 2 ? 1 : -1; this.attack = null; this.pause = 1; this.combatT = -99; this.hitT = -9; this.flinchT = -9; this.recoilT = -9; this.speed = 0; this.o = new Float32Array(IDLE); this.tmp = new Float32Array(NP); this.w = { run: 0, stalk: 0, atk: 0, limp: 0, alert: 0 }; this.gy = [0, 0]; this.ps = 0; this.barKey = ''; this.seed = i * 1.37; this.model = null; this.vis = false;
+    this.state = 'wandern'; this.st = 0; this.wait = Math.random() * 3; this.goal = { x, z }; this.dead = false; this.notice = 0; this.phase = Math.random(); this.orbit = i % 2 ? 1 : -1; this.attack = null; this.pause = 1; this.combatT = -99; this.hitT = -9; this.flinchT = -9; this.recoilT = -9; this.speed = 0; this.o = new Float32Array(IDLE); this.tmp = new Float32Array(NP); this.w = { run: 0, stalk: 0, atk: 0, limp: 0, alert: 0 }; this.gy = [0, 0]; this.ps = 0; this.barKey = ''; this.seed = i * 1.37; this.model = null; this.vis = false; this.debris = [R.rinde2, R.holz, R.rinde]; this.barY = 2.0;
   }
   get hp() { return this.foe.hp; } get maxHp() { return this.d.hp; } get aware() { return !['wandern', 'heimkehr', 'tot'].includes(this.state) && this.state !== 'bemerkt'; }
   get attacking() { return this.state === 'anlauf' || this.state === 'angriff'; }
@@ -80,7 +81,10 @@ class Wurzling {
     m.halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.mgr.halo, color: 0xff9a2a, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.4 })); m.halo.position.set(0, 0.075, -0.18); m.halo.scale.set(0.42, 0.24, 1); m.head.add(m.halo);
     m.arms = [1, -1].map((s, i) => { const up = grp(m.chest, s * 0.27, 0.4, 0), low = grp(up, 0, -UP, 0), hand = grp(low, 0, -FO, 0); mesh(up, G.upper[i]); mesh(low, G.fore[i]); mesh(hand, G.hand[i]); return { up, low, hand }; });
     m.legs = [1, -1].map((s, i) => { const up = grp(m.pelvis, s * 0.12, -0.02, 0), low = grp(up, 0, -TH, 0), foot = grp(low, 0, -SN, 0); mesh(up, G.thigh[i]); mesh(low, G.shin[i]); mesh(foot, G.foot); return { up, low, foot }; });
-    const c = document.createElement('canvas'); c.width = 160; c.height = 34; m.cv = c; m.tex = new THREE.CanvasTexture(c); m.tex.colorSpace = THREE.SRGBColorSpace; m.bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: m.tex, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false })); m.bar.renderOrder = 18; m.bar.visible = false; this.ctx.scene.add(m.bar); this.ctx.scene.add(m.root);
+    this.makeBar();
+  }
+  makeBar() {
+    const m = this.model, c = document.createElement('canvas'); c.width = 160; c.height = 34; m.cv = c; m.tex = new THREE.CanvasTexture(c); m.tex.colorSpace = THREE.SRGBColorSpace; m.bar = new THREE.Sprite(new THREE.SpriteMaterial({ map: m.tex, transparent: true, depthTest: false, depthWrite: false, fog: false, toneMapped: false })); m.bar.renderOrder = 18; m.bar.visible = false; this.ctx.scene.add(m.bar); this.ctx.scene.add(m.root);
   }
   show(v) { if (v && !this.model) this.build(); if (this.model && this.vis !== v) { this.vis = v; this.model.root.visible = v; if (!v) this.model.bar.visible = false; } }
   free() { const m = this.model; if (!m) return; this.ctx.scene.remove(m.root, m.bar); m.root.traverse(o => { if (o.material) o.material.dispose(); }); m.bar.material.dispose(); m.tex.dispose(); this.model = null; this.vis = false; }
@@ -91,7 +95,7 @@ class Wurzling {
   takeHit(hit) {
     if (this.dead) return null; const t = this.mgr.t, fx = this.ctx.fx, unaware = !this.aware && this.state !== 'heimkehr', r = this.foe.receive(hit, t, unaware); this.combatT = t; this.hitT = t; const dir = hit.dir || { x: 0, z: 0 };
     const p = _p.set(this.pos.x - dir.x * 0.25, this.pos.y + 1.05, this.pos.z - dir.z * 0.25), big = r.kind !== 'treffer', top = _b.set(this.pos.x, this.pos.y + 2.05, this.pos.z);
-    fx?.splinters(p, { n: big ? 15 : 8, color: R.rinde2, color2: R.holz, dir }); fx?.leaves(p, big ? 7 : 3); if (!hit.by) { fx?.hitstop(r.killed ? 120 : big ? 95 : 62); fx?.shake(r.killed ? 0.55 : big ? 0.45 : 0.25); } this.sfx('treffer', { pitch: big ? 0.8 : 1, big: big || r.killed || r.broke, weapon: hit.weapon, tier: hit.tier });
+    fx?.splinters(p, { n: big ? 15 : 8, color: this.debris[0], color2: this.debris[1], dir }); if (!this.dry) fx?.leaves(p, big ? 7 : 3); if (!hit.by) { fx?.hitstop(r.killed ? 120 : big ? 95 : 62); fx?.shake(r.killed ? 0.55 : big ? 0.45 : 0.25); } this.sfx('treffer', { pitch: big ? 0.8 : 1, big: big || r.killed || r.broke, weapon: hit.weapon, tier: hit.tier });
     if (r.kind === 'hinterhalt') fx?.text('Hinterhalt!', top, { color: '#c9e08a', size: 1.1 }); else if (r.kind === 'konter' && (hit.bonus || 1) > 1) fx?.text('Konter!', top, { color: '#ffd873' });
     if (this.far) { this.mgr.net.hit(this, hit); return r; } // der Besitzer entscheidet, was daraus wird
     if (hit.by) { this.T = hit.by; this.lockT = t + 4; }
@@ -101,7 +105,7 @@ class Wurzling {
     if (!this.aware) this.set('verfolgen'); this.mgr.alarm(this); return r;
   }
   stagger() { this.attack = null; this.foe.stagger(this.mgr.t); this.set('taumeln'); this.sfx('taumeln'); this.combatT = this.mgr.t; }
-  die(dir) { const fx = this.ctx.fx, P = this.pos; this.ctx.loot?.drop(this.type ?? (this.ranged ? 'dornspucker' : 'wurzling'), this.d.stufe ?? 1, P.x, P.z); this.dead = true; this.attack = null; this.set('tot'); this.sfx('zerfall'); for (let i = 0; i < 4; i++) { fx?.splinters(_a.set(P.x, P.y + 0.4 + i * 0.35, P.z), { n: 11, color: R.rinde, color2: i % 2 ? R.holz : R.rinde2, size: 1.7, speed: 3.1, dir }); fx?.leaves(_a, 6); } fx?.dust(_a.set(P.x, P.y + 0.3, P.z), 12, { size: 0.4, color: [0.42, 0.36, 0.26] }); if (this.model) this.model.bar.visible = false; }
+  die(dir) { const fx = this.ctx.fx, P = this.pos; this.dead = true; this.ctx.loot?.drop(this.type, this.d.tier || 1, P.x, P.z, { sure: this.d.tier === 4 }); this.attack = null; this.set('tot'); this.sfx('zerfall'); for (let i = 0; i < 4; i++) { fx?.splinters(_a.set(P.x, P.y + 0.4 + i * 0.35, P.z), { n: 11, color: this.debris[2], color2: this.debris[i % 2], size: 1.7, speed: 3.1, dir }); if (!this.dry) fx?.leaves(_a, 6); } fx?.dust(_a.set(P.x, P.y + 0.3, P.z), 12, { size: 0.4, color: [0.42, 0.36, 0.26] }); if (this.model) this.model.bar.visible = false; }
 
   walkable(x, z) { const w = this.ctx.world; if (!w?.heightAt) return true; if (w.heightAt(x, z) < -0.5) return false; const n = w.normalAt?.(x, z); return !n || n[1] > 0.62; }
   // gewünschte Geschwindigkeit; weicht Wasser und Steilhang seitlich aus
@@ -192,8 +196,10 @@ class Wurzling {
     // Augen und Glut: bernstein, bei unblockbar rot, beim Taumeln matt
     const A = this.state === 'angriff' ? this.attack?.a : null, red = A?.class === 'unblockbar' && this.ak < 2 ? smooth(0, 0.3, this.ak) * (0.75 + 0.25 * Math.sin(mt * 26)) : 0, fl = clamp(1 - (mt - this.hitT) / 0.13, 0, 1), hot = A && this.ak < 1 ? smooth(0, 0.6, this.ak) : 0, dim = stag ? 0.35 : this.aware ? 1 : 0.7;
     m.eye.color.setRGB(lerp(1, 1.3, hot) * dim, lerp(0.48, 0.06, red) * dim * (1 + hot * 0.25), lerp(0.06, 0.03, red) * dim); m.mat.emissive.setRGB(red * 0.13 + fl * 0.17, red * 0.008 + fl * 0.13, red * 0.004 + fl * 0.09); m.halo.material.color.setRGB(1, lerp(0.5, 0.08, red), lerp(0.12, 0.03, red)); m.halo.material.opacity = (0.3 + hot * 0.35 + red * 0.35) * dim; const hs = 1 + hot * 0.6 + red * 1.6; m.halo.scale.set(0.42 * hs, 0.24 * hs, 1);
-    // Balken
-    const bar = m.bar, on = mt - this.combatT < 5 && this.cd < 32; bar.visible = on; if (on) { const a = Math.round(this.foe.hp / this.d.hp * 100), b = stag ? 100 : Math.round(this.foe.posture.share * 50) * 2, key = a + '|' + b + stag; if (key !== this.barKey) { this.barKey = key; const g = m.cv.getContext('2d'); g.clearRect(0, 0, 160, 34); g.fillStyle = 'rgba(18,15,12,.78)'; g.beginPath(); g.roundRect(2, 3, 156, 17, 5); g.fill(); g.fillStyle = '#b8402f'; g.fillRect(6, 7, 148 * a / 100, 9); g.fillStyle = 'rgba(255,220,190,.28)'; g.fillRect(6, 7, 148 * a / 100, 3); if (b) { g.fillStyle = 'rgba(18,15,12,.7)'; g.beginPath(); g.roundRect(20, 22, 120, 9, 4); g.fill(); g.fillStyle = stag ? '#ffd873' : '#e0a03c'; const q = 114 * b / 100; g.fillRect(80 - q / 2, 24, q, 5); } m.tex.needsUpdate = true; } const s = 0.058 * clamp(this.cd, 4, 14) ** 0.8; bar.position.set(P.x, P.y + 2.0 * sc + 0.1, P.z); bar.scale.set(s * 4.7, s, 1); }
+    this.drawBar();
+  }
+  drawBar() {
+    const m = this.model, mt = this.mgr.t, P = this.pos, sc = this.scale, stag = this.foe.staggered(mt), bar = m.bar, on = mt - this.combatT < 5 && this.cd < 32; bar.visible = on; if (on) { const a = Math.round(this.foe.hp / this.d.hp * 100), b = stag ? 100 : Math.round(this.foe.posture.share * 50) * 2, key = a + '|' + b + stag; if (key !== this.barKey) { this.barKey = key; const g = m.cv.getContext('2d'); g.clearRect(0, 0, 160, 34); g.fillStyle = 'rgba(18,15,12,.78)'; g.beginPath(); g.roundRect(2, 3, 156, 17, 5); g.fill(); g.fillStyle = '#b8402f'; g.fillRect(6, 7, 148 * a / 100, 9); g.fillStyle = 'rgba(255,220,190,.28)'; g.fillRect(6, 7, 148 * a / 100, 3); if (b) { g.fillStyle = 'rgba(18,15,12,.7)'; g.beginPath(); g.roundRect(20, 22, 120, 9, 4); g.fill(); g.fillStyle = stag ? '#ffd873' : '#e0a03c'; const q = 114 * b / 100; g.fillRect(80 - q / 2, 24, q, 5); } m.tex.needsUpdate = true; } const s = 0.058 * clamp(this.cd, 4, 14) ** 0.8; bar.position.set(P.x, P.y + this.barY * sc + 0.1, P.z); bar.scale.set(s * 4.7, s, 1); }
   }
 }
 
@@ -235,13 +241,14 @@ class Dornspucker extends Wurzling {
     m.eye.color.setRGB(0.55 * g * (1 + u), 1.0 * g * (1 + u), 0.25 * g); m.halo.material.color.setRGB(0.55, 1, 0.25); m.seed.visible = !!on; if (on) m.seed.scale.setScalar(0.25 + u * 0.75 + Math.sin(this.mgr.t * 40) * 0.05 * u);
   }
 }
-const TYPES = { wurzling: Wurzling, dornspucker: Dornspucker };
+const SHOT = { dorn: { geo: 'dorn', core: 0xf2ffc0, halo: 0xb8ff4a, trail: [0.6, 1, 0.2], bits: [0x8fae3c, 0xd9f08a] }, fels: { geo: 'fels', core: 0x6b6a62, halo: 0xff8a3a, trail: [1, 0.45, 0.12], bits: [0x6b6a62, 0x8d8b80] } };
+export const TYPES = { wurzling: Wurzling, dornspucker: Dornspucker };
 
 export class Enemies {
   constructor(ctx) {
-    this.ctx = ctx; this.t = 0; this.halo = haloTexture(); this.list = []; this.spawns = (ctx.world?.enemySpawns || []).map((s, i) => ({ ...s, i, live: false, dead: false })); this.scan = 0;
+    this.ctx = ctx; this.t = 0; this.halo = haloTexture(); this.list = []; this.spawns = assignFoes(ctx.world).map((s, i) => ({ ...s, i, live: false, dead: false })); this.scan = 0;
     const G = geos(), ct = crackTexture(), pg = new THREE.PlaneGeometry(0.9, 1); pg.rotateX(-Math.PI / 2); pg.translate(0, 0, -0.5); this.fxs = Array.from({ length: 3 }, () => { const g = new THREE.Group(), crack = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: ct, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, toneMapped: false })), sp = new THREE.Mesh(G.spikes, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 })); sp.castShadow = true; g.add(crack, sp); g.visible = false; ctx.scene.add(g); return { g, crack, sp, t: 0, on: false, up: false, owner: null }; });
-    const tg = new THREE.ConeGeometry(0.075, 0.62, 5); tg.rotateX(-Math.PI / 2); // Spitze zeigt nach -z
+    const tg = new THREE.ConeGeometry(0.075, 0.62, 5); tg.rotateX(-Math.PI / 2); this.shotGeo = { dorn: tg, fels: new THREE.DodecahedronGeometry(0.34) }; // Spitze zeigt nach -z
     this.shots = Array.from({ length: 14 }, () => { const m = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0xf2ffc0, toneMapped: false })), h = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.halo, color: 0xb8ff4a, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false })); h.scale.setScalar(1.5); m.add(h); m.visible = false; ctx.scene.add(m); return { m, h, on: false, dir: V(), t: 0, speed: 0, back: null, owner: null, a: null }; });
   }
   reshape(d) { // Wandelring: überstrichene Gegner verschwinden, neue warten im frischen Land
@@ -250,12 +257,13 @@ export class Enemies {
   }
   get alive() { let n = 0; for (const e of this.list) if (!e.dead) n++; return n; }
   ground(x, z) { return this.ctx.terrain?.groundAt?.(x, z) ?? this.ctx.world?.heightAt?.(x, z) ?? 0; }
-  spawn(x, z, type) { const e = new (TYPES[type] || Wurzling)(this, x, z, this.list.length); this.list.push(e); return e; }
+  make(x, z, i, type) { const T = TYPES[type] ? type : 'wurzling', e = new TYPES[T](this, x, z, i); e.type = T; return e; }
+  spawn(x, z, type) { const e = this.make(x, z, this.list.length, type); this.list.push(e); return e; }
   // Gegner entstehen erst, wenn die Figur näher kommt, und verschwinden weit weg wieder. Besiegte bleiben besiegt.
   populate(dt, P) {
     if ((this.scan -= dt) > 0) return; this.scan = 0.1; let near = null, nd = AI.spawnRange;
     for (const s of this.spawns) if (!s.live && !s.dead && !this.net?.claimed(s.i)) { const d = Math.hypot(s.x - P.x, s.z - P.z); if (d < nd) { nd = d; near = s; } }
-    if (near) { const e = new (TYPES[near.type] || Wurzling)(this, near.x, near.z, near.i); e.src = near; e.nid = near.i; near.live = true; this.list.push(e); }
+    if (near) { const e = this.make(near.x, near.z, near.i, near.type); e.src = near; e.nid = near.i; near.live = true; this.list.push(e); }
     for (let i = this.list.length - 1; i >= 0; i--) { const e = this.list[i], d = Math.hypot(e.pos.x - P.x, e.pos.z - P.z); if (e.dead && e.src) e.src.dead = true; if ((e.dead && e.st > 4) || d > AI.despawnRange) { e.free(); if (e.src) e.src.live = false; this.list.splice(i, 1); } }
   }
   target(e) { // nächster Spieler; wer zuschlägt, zieht den Gegner kurz auf sich
@@ -268,19 +276,19 @@ export class Enemies {
   alarm(src) { for (const e of this.list) if (e !== src && !e.far && !e.dead && !e.aware && e.state !== 'bemerkt' && Math.hypot(e.pos.x - src.pos.x, e.pos.z - src.pos.z) < AI.alarmRange) { e.set('bemerkt'); e.st = -rnd(0, 0.4); } }
   shoot(e, A) {
     const s = this.shots.find(s => !s.on), T = e.T || this.ctx.player; if (!s) return; const hx = -Math.sin(e.heading), hz = -Math.cos(e.heading), rx = -hz, rz = hx;
-    s.m.position.set(e.pos.x + hx * 0.8 + rx * 0.2, e.pos.y + 1.35, e.pos.z + hz * 0.8 + rz * 0.2); const d = s.m.position.distanceTo(T.pos), k = d / PJ.speed * PJ.lead;
+    s.m.position.set(e.pos.x + hx * 0.8 + rx * 0.2, e.pos.y + 1.35, e.pos.z + hz * 0.8 + rz * 0.2); const d = s.m.position.distanceTo(T.pos), k = d / (A.speed || PJ.speed) * PJ.lead;
     s.dir.set(T.pos.x + (T.vel?.x || 0) * k, T.pos.y + 1.15, T.pos.z + (T.vel?.z || 0) * k).sub(s.m.position).normalize(); this.launch(s, e, A); this.net?.shot(e, s, e.d.attacks.indexOf(A));
   }
   launch(s, e, A) {
-    Object.assign(s, { on: true, t: 0, speed: PJ.speed, back: null, owner: e, a: A }); s.m.material.color.set(0xf2ffc0); s.h.material.color.set(0xb8ff4a); s.m.visible = true; s.m.lookAt(_a.copy(s.m.position).sub(s.dir)); e.sfx('schuss'); this.ctx.fx?.leaves(s.m.position, 2);
+    const L = SHOT[A.look] || SHOT.dorn; Object.assign(s, { on: true, t: 0, speed: A.speed || PJ.speed, back: null, owner: e, a: A, look: L }); s.m.geometry = this.shotGeo[L.geo]; s.m.material.color.set(L.core); s.h.material.color.set(L.halo); s.m.visible = true; s.m.lookAt(_a.copy(s.m.position).sub(s.dir)); e.sfx('schuss'); this.ctx.fx?.leaves(s.m.position, 2);
   }
-  endShot(s, n = 5) { s.on = s.m.visible = false; if (n) this.ctx.fx?.splinters(s.m.position, { n, color: 0x8fae3c, color2: 0xd9f08a, size: 0.7 }); }
+  endShot(s, n = 5) { s.on = s.m.visible = false; if (n) this.ctx.fx?.splinters(s.m.position, { n, color: s.look.bits[0], color2: s.look.bits[1], size: s.look.geo === 'fels' ? 1.5 : 0.7 }); }
   updateShots(dt) {
     const T = this.ctx.player, fx = this.ctx.fx;
     for (const s of this.shots) {
       if (!s.on) continue; s.t += dt; if (s.t > PJ.life) { this.endShot(s, 0); continue; } const p = s.m.position, before = _p.copy(p);
       if (s.back && !s.owner.dead) { s.dir.set(s.owner.pos.x, s.owner.pos.y + 1.15, s.owner.pos.z).sub(p).normalize(); } // zurückgeschickte Dornen finden den Schützen
-      p.addScaledVector(s.dir, s.speed * dt); s.m.lookAt(_a.copy(p).sub(s.dir)); s.trail = (s.trail || 0) + dt; if (s.trail > 0.045) { s.trail = 0; fx?.glow?.(before, s.back ? [1, 0.75, 0.25] : [0.6, 1, 0.2], 0.16); }
+      p.addScaledVector(s.dir, s.speed * dt); s.m.lookAt(_a.copy(p).sub(s.dir)); s.trail = (s.trail || 0) + dt; if (s.trail > 0.045) { s.trail = 0; fx?.glow?.(before, s.back ? [1, 0.75, 0.25] : s.look.trail, 0.16); }
       const g = this.ground(p.x, p.z); if (p.y < g + 0.05) { this.endShot(s); fx?.dust(p, 3); continue; }
       const c = p.y - g < 3 ? this.ctx.terrain?.collide?.(p.x, p.z, 0.05) : null; if (c && Math.hypot(c[0] - p.x, c[1] - p.z) > 0.01) { this.endShot(s, 8); this.ctx.audio?.play('hack', { pos: p, vol: 0.5 }); continue; }
       if (s.back) { for (const e of this.list) if (!e.dead && e.vis && Math.hypot(e.pos.x - p.x, e.pos.z - p.z) < 0.6 && p.y > e.pos.y - 0.2 && p.y < e.pos.y + 2.2) { e.takeHit({ damage: s.a.damage * s.back.damage, posture: s.back.posture, ambush: 1, dir: { x: s.dir.x, z: s.dir.z } }); this.endShot(s, 10); break; } continue; }
@@ -290,7 +298,7 @@ export class Enemies {
       s.back = b; s.t = 0; s.speed = b.speed; p.y = T.pos.y + 1.3; s.dir.multiplyScalar(-1); p.addScaledVector(s.dir, 0.5); s.m.material.color.set(0xfff0c0); s.h.material.color.set(r.result === 'perfekt' ? 0xffc030 : 0xffe0a0); this.ctx.audio?.play('schuss', { pitch: 1.3 });
     }
   }
-  crack(e) { const f = this.fxs.find(f => !f.on); if (!f) return null; f.on = true; f.up = false; f.t = 0; f.owner = e; f.g.position.copy(e.pos); f.g.rotation.y = e.heading; const s = 2.6, gy = this.ground(e.pos.x - Math.sin(e.heading) * s, e.pos.z - Math.cos(e.heading) * s) - e.pos.y; f.g.rotation.order = 'YXZ'; f.g.rotation.x = Math.atan2(gy, s); f.g.visible = true; f.sp.visible = false; f.crack.visible = true; f.crack.position.set(0, 0.03, -0.45); return f; }
+  crack(e) { const f = this.fxs.find(f => !f.on); if (!f) return null; f.on = true; f.up = false; f.t = 0; f.owner = e; f.g.position.copy(e.pos); f.g.rotation.y = e.heading; f.g.scale.setScalar(e.d.scale ? 1.4 : 1); const s = 2.6, gy = this.ground(e.pos.x - Math.sin(e.heading) * s, e.pos.z - Math.cos(e.heading) * s) - e.pos.y; f.g.rotation.order = 'YXZ'; f.g.rotation.x = Math.atan2(gy, s); f.g.visible = true; f.sp.visible = false; f.crack.visible = true; f.crack.position.set(0, 0.03, -0.45); return f; }
   burst(e, f) { if (!f) f = this.crack(e); if (!f) return; f.up = true; f.t = 0; f.sp.visible = true; const x = -Math.sin(e.heading), z = -Math.cos(e.heading); for (let i = 1; i < 5; i++) { _a.set(e.pos.x + x * i * 0.75, e.pos.y + 0.1, e.pos.z + z * i * 0.75); this.ctx.fx?.dust(_a, 3, { size: 0.24 }); this.ctx.fx?.splinters(_a, { n: 3, color: 0x4b3a28, color2: 0x5d4a33, speed: 3 }); } }
   update(dt) {
     dt = Math.min(dt, 0.05); this.t += dt; const P = this.ctx.player?.pos, C = this.ctx.camera?.position; if (!P) return; this.populate(dt, P);
