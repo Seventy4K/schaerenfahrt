@@ -76,7 +76,7 @@ export class SeaBeasts extends SeaMonsters {
   tell1(k, text) { if (!this.told[k]) { this.told[k] = true; this.ctx.toast(text, 5); } }
   reward() { // unversehrt geblieben: ein Stück Treibgut taucht voraus auf
     const b = this.ctx.boat, f = this.L.flotsam.filter(o => !(o.gone > 0)).sort((a, q) => Math.hypot(q.x - b.pos[0], q.z - b.pos[2]) - Math.hypot(a.x - b.pos[0], a.z - b.pos[2]))[0]; if (!f || Math.hypot(f.x - b.pos[0], f.z - b.pos[2]) < 150) return false;
-    for (let k = 0; k < 20; k++) { const a = b.heading() + rnd(-0.7, 0.7), r = rnd(22, 34), x = b.pos[0] - Math.sin(a) * r, z = b.pos[2] - Math.cos(a) * r; if (!this.deep(x, z, 2) || this.L.solidNear(x, z, 4)) continue; Object.assign(f, { x, z, hx: x, hz: z, vx: 0, vz: 0 }); this.ctx.fx?.splash(_v.set(x, this.y(x, z), z), 20, 1.2); return true; } return false;
+    for (let k = 0; k < 20; k++) { const a = b.heading() + rnd(-0.7, 0.7), r = rnd(22, 34), x = b.pos[0] - Math.sin(a) * r, z = b.pos[2] - Math.cos(a) * r; if (!this.deep(x, z, 2) || this.L.solidNear(x, z, 4)) continue; Object.assign(f, { kind: 'kiste', x, z, hx: x, hz: z, vx: 0, vz: 0 }); this.ctx.fx?.splash(_v.set(x, this.y(x, z), z), 20, 1.2); return true; } return false;
   }
 
   draw(dt) {

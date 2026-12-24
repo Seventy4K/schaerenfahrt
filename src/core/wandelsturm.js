@@ -1,12 +1,12 @@
 // Wandelsturm: umrundet den Außenring in einer festen Zeit und erzeugt das Land hinter sich neu. Reine Logik ohne Grafik.
 // Alles hängt nur von Seed und Zeit ab. Der Ring ist eine Schraube: "u" zählt Abschnitte fortlaufend über alle Umläufe,
 // Abschnitt s hat seinen eigenen Seed und geht weich in s-1 und s+1 über. Die einzige Naht liegt daher immer unter dem Sturm.
-import data from '../data/storm.json';
+import data from '../data/storm.json'; import sea from '../data/sealife.json';
 import world_ from '../data/world.json';
 import { hashString, rng, perlin, fbm, clamp, lerp, smooth, hash2 } from './noise.js';
 import { digPools, poolObject, biomes } from './biomes.js';
 import { landField, landHeight, seaFloor, rimMask, shoreMin, scatter, RING_FROM, distanceTo, components, erode, talus } from './worldgen.js';
-const TAU = Math.PI * 2, S = data.sectors, Q = data.slices, TURN = S * Q, mod = (a, n) => ((a % n) + n) % n, KINDS = ['planken', 'fass', 'kiste'];
+const TAU = Math.PI * 2, S = data.sectors, Q = data.slices, TURN = S * Q, mod = (a, n) => ((a % n) + n) % n, KINDS = sea.flotsam.kinds;
 export const ID0 = 1000000; // Kennungen im Ring: ID0 + Abschnitt * 4096 + Nummer
 const near = (r, x) => x + Math.round((r - x) / S) * S; // Winkel x (in Abschnitten) auf den Umlauf legen, der r am nächsten ist
 
@@ -95,7 +95,7 @@ export class Wandelsturm {
     const wrecks = D.wrecks = [], reefs = D.reefs = [], flotsam = D.flotsam = [], open = (x, z, d, y) => { let c = 0; for (let k = 0; k < 16; k++) if (heightAt(x + Math.cos(k * 0.3927) * d, z + Math.sin(k * 0.3927) * d) < y) c++; return c; };
     if (r() < data.wrecks) { const q = pick(1500, (x, z, h) => h < -1 && h > -2.8 && open(x, z, 14, -2.6) >= 4); if (q) { const [x, z] = q; let a = 0, best = 0; for (let k = 0; k < 16; k++) { const b = k / 16 * TAU, y = heightAt(x + Math.cos(b) * 14, z + Math.sin(b) * 14); if (y < best) { best = y; a = b; } } wrecks.push({ id: `w${s}`, x, z, y: heightAt(x, z), rot: -a + (r() - 0.5) * 0.9, roll: (r() < 0.5 ? -1 : 1) * (0.2 + r() * 0.22), pitch: (r() - 0.5) * 0.16, looted: false, slice: slice(x, z) }); } }
     if (r() < data.reefs) { const q = pick(900, (x, z, h) => h < -2.5 && h > -9 && open(x, z, 32, -2) >= 11 && far(wrecks, x, z, 45)); if (q) { const [x, z] = q, m = 6 + (r() * 5 | 0), dir = r() * TAU, rocks = []; for (let i = 0; i < m; i++) { const a = (i / (m - 1) - 0.5) * 24 + (r() - 0.5) * 4, b = (r() - 0.5) * 9, o = { x: x + Math.cos(dir) * a - Math.sin(dir) * b, z: z + Math.sin(dir) * a + Math.cos(dir) * b, r: 1.2 + r() * 1.7, top: i % 3 === 0 ? -0.15 - r() * 0.35 : 0.5 + r() * 1.9, seed: r() }; o.base = heightAt(o.x, o.z); if (o.base <= -1) rocks.push(o); } if (rocks.length) reefs.push({ x, z, rocks, slice: slice(x, z) }); } }
-    for (let i = 0; i < data.flotsam; i++) { const q = pick(300, (x, z, h) => h < -3 && open(x, z, 7, -2.5) === 16 && far(flotsam, x, z, 30)); if (q) flotsam.push({ kind: KINDS[r() * 3 | 0], x: q[0], z: q[1], hx: q[0], hz: q[1], rot: r() * TAU, ph: r() * TAU, vx: 0, vz: 0, gone: 0, slice: slice(...q) }); }
+    for (let i = 0; i < data.flotsam; i++) { const q = pick(300, (x, z, h) => h < -3 && open(x, z, 7, -2.5) === 16 && far(flotsam, x, z, 30)); if (q) flotsam.push({ kind: KINDS[r() * KINDS.length | 0], x: q[0], z: q[1], hx: q[0], hz: q[1], rot: r() * TAU, ph: r() * TAU, vx: 0, vz: 0, gone: 0, slice: slice(...q) }); }
   }
 
   // ---------- Ablauf ----------

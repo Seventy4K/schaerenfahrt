@@ -19,7 +19,7 @@ export const tri = (pts, hex) => { const g = new THREE.BufferGeometry(); g.setAt
 const flotsamGeo = {
   planken: () => mergeGeometries([[-0.42, 0.05, 2.3, 0.06], [0, 0.02, 2.0, -0.05], [0.44, 0.07, 1.7, 0.12]].map(([x, y, l, a]) => box(0.36, 0.09, l, '#8d6b47', x, y, a * 2, 0, a, 0)).concat(box(1.5, 0.08, 0.2, '#6b4d31', 0, 0.13, 0.55, 0, 0.1, 0), cyl(0.045, 0.045, 1.5, 5, '#c9b687', 0, 0.14, -0.5, 0, 0.1, Math.PI / 2))),
   fass: () => mergeGeometries([cyl(0.44, 0.35, 0.5, 10, '#8a5a34', 0, 0.02, -0.25, Math.PI / 2, 0, 0), cyl(0.35, 0.44, 0.5, 10, '#8a5a34', 0, 0.02, 0.25, Math.PI / 2, 0, 0), ...[-0.33, 0.33].map(z => cyl(0.42, 0.42, 0.07, 10, '#43474a', 0, 0.02, z, Math.PI / 2, 0, 0))]),
-  kiste: () => mergeGeometries([box(0.95, 0.72, 0.8, '#9a7446', 0, 0.06, 0), ...[-0.3, 0.42].map(y => box(1.03, 0.11, 0.88, '#6b4d31', 0, y, 0)), ...[-1, 1].map(s => box(0.12, 0.82, 0.88, '#6b4d31', s * 0.46, 0.06, 0)), box(0.2, 0.2, 0.04, '#c79a45', 0, 0.2, 0.45)]),
+  kiste: () => mergeGeometries([box(0.95, 0.72, 0.8, '#9a7446', 0, 0.06, 0), ...[-0.3, 0.42].map(y => box(1.03, 0.11, 0.88, '#6b4d31', 0, y, 0)), ...[-1, 1].map(s => box(0.12, 0.82, 0.88, '#6b4d31', s * 0.46, 0.06, 0)), box(0.2, 0.2, 0.04, '#c79a45', 0, 0.2, 0.45), cyl(0.04, 0.055, 2.7, 5, '#d9c9a0', 0.3, 1.7, -0.25), tri([[0.32, 3.05, -0.25], [0.32, 2.1, -0.25], [1.9, 2.5, -0.1]], '#d2402c')]),
 };
 function wreckGeo() { // Rumpf entlang x, Kiel bei y = 0, aufgerissene Seite, gebrochener Mast mit Segelfetzen
   const r = rng(41), p = [], L = 5, sec = u => { const w = 1.75 * Math.sqrt(Math.max(0.03, 1 - u * u * 0.96)), lift = 0.75 * u * u * u * u; return [w, lift]; };
@@ -130,7 +130,7 @@ export class SeaLife {
   }
   scan() { const { player: p, boat: b } = this.ctx, boat = p.mode === 'boot'; this.near = p.mode === 'tot' || (boat && (b.capsized || Math.abs(b.tel.speed) > this.data.flotsam.maxSpeed)) ? null : this.target(p.pos.x, p.pos.z, boat); return this.near; }
   take(it = this.near) {
-    if (!it) return false; const c = this.ctx, p = c.player, l = this.data.loot[it.wreck ? 'wrack' : it.piece.f.kind]; p.wood += l.wood; p.food += l.food; const got = [l.wood && `${l.wood} Holz`, l.food && `${l.food} Beeren`].filter(Boolean).join(' und ');
+    if (!it) return false; const c = this.ctx, p = c.player, l = this.data.loot[it.wreck ? 'wrack' : it.piece.f.kind]; p.wood += l.wood; p.food += l.food; const pv = l.proviant ? c.vorrat?.add(l.proviant) ?? 0 : 0, got = [pv && `${pv} Proviant`, l.wood && `${l.wood} Holz`, l.food && `${l.food} Beeren`].filter(Boolean).join(', ') + (l.proviant && !pv ? ' (Proviant ist voll)' : '');
     if (it.piece) { it.piece.sink = 0.001; it.piece.f.gone = this.data.flotsam.respawn; c.audio?.play?.('platsch', { vol: 0.5 }); c.audio?.play?.('beere'); c.fx?.splash?.(it.piece.m.position, 12, 0.8); c.toast(`${l.name} geborgen: ${got}.`, 2.5); }
     else { const w = it.wreck; w.looted = true; w.chest.visible = false; c.audio?.play?.('rune'); c.toast(`Truhe geborgen: ${got}. ${this.chart(w)}`, 7); }
     this.near = null; return true;
@@ -148,7 +148,7 @@ export class SeaLife {
   moveFlotsam(dt, t, cam) {
     const b = this.ctx.boat; for (const o of this.pieces) { const { f, m } = o;
       if (f.gone > 0 && !(o.sink > 0 && o.sink < 1)) { m.visible = false; o.sink = o.sink >= 1 ? 1 : 0; continue; } if (f.gone <= 0 && o.sink) { o.sink = 0; m.geometry = this.geo[f.kind]; }
-      const d = Math.hypot(f.x - cam.x, f.z - cam.z); m.visible = d < 340; if (!m.visible) continue;
+      const d = Math.hypot(f.x - cam.x, f.z - cam.z); m.visible = d < 340; if (!m.visible) continue; if (!o.sink && m.geometry !== this.geo[f.kind]) m.geometry = this.geo[f.kind];
       const dx = f.x - b.pos[0], dz = f.z - b.pos[2], db = Math.hypot(dx, dz); if (db < 2.3 && db > 0.01) { const k = (2.3 - db) * 3 * dt; f.vx += dx / db * k * 4; f.vz += dz / db * k * 4; f.x += dx / db * k; f.z += dz / db * k; }
       const s = this.ctx.ocean.sample(f.x, f.z, t, o.s); if (o.sink > 0) { o.sink += dt * 2; m.scale.setScalar(Math.max(0.01, 1 - o.sink)); } else m.scale.setScalar(1);
       m.position.set(f.x, s.y - 0.06 + Math.sin(t * 1.3 + f.ph) * 0.04, f.z); _q.setFromUnitVectors(UP, _v.set(s.nx, s.ny, s.nz)); m.quaternion.copy(_q).multiply(_q2.setFromEuler(_e.set(Math.sin(t * 0.9 + f.ph) * 0.09, f.rot + Math.sin(t * 0.06 + f.ph) * 0.8, Math.cos(t * 1.1 + f.ph) * 0.11)));

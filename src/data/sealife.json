@@ -1,11 +1,11 @@
 {
   "_hinweis": "Belebtes Meer. Entfernungen in m, Zeiten in s, Geschwindigkeiten in m/s.",
-  "flotsam": { "count": 26, "nearStart": 3, "range": 5.2, "maxSpeed": 10, "respawn": 240, "drift": 5 },
+  "flotsam": { "kinds": ["planken", "fass", "kiste"], "count": 26, "nearStart": 3, "range": 5.2, "maxSpeed": 10, "respawn": 240, "drift": 5 },
   "loot": {
     "planken": { "name": "Treibholz", "wood": 3, "food": 0 },
     "fass": { "name": "Fass", "wood": 0, "food": 3 },
-    "kiste": { "name": "Kiste", "wood": 2, "food": 2 },
-    "wrack": { "name": "Wrack", "wood": 6, "food": 4 }
+    "kiste": { "name": "Kiste", "wood": 1, "food": 1, "proviant": 1 },
+    "wrack": { "name": "Wrack", "wood": 6, "food": 4, "proviant": 2 }
   },
   "wrecks": { "count": 5, "depth": [1.0, 2.8], "distance": 190, "startDistance": 110, "range": 8.5, "chartRadius": 130 },
   "reefs": { "count": 9, "depth": [2.5, 9], "distance": 95, "startDistance": 120, "rocks": [6, 10], "hitSpeed": 2.6 },

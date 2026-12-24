@@ -81,6 +81,8 @@ export class Audio {
       case 'zerfall': for (let i = 0; i < 9; i++) N(d, t + rnd(0, 0.4), 0.07, 'bandpass', rnd(500, 1700), 400, 2, 0.24); N(d, t, 0.6, 'lowpass', 900, 150, 0.4, 0.3); O(d, t, 0.7, 'sine', 190, 55, 0.22, 0.03); break;
       case 'taumeln': O(d, t, 0.45, 'triangle', 130 * k, 72, 0.25, 0.03); N(d, t + 0.02, 0.2, 'bandpass', 650, 380, 3, 0.2); break;
       case 'rune': [293.7, 440, 587.3, 880].forEach((f, i) => O(d, t + i * 0.16, 2.6 - i * 0.3, 'sine', f, f, 0.14 - i * 0.02, 0.09)); break;
+      case 'proviant': O(d, t, 0.1, 'triangle', 190 * k, 120, 0.3); N(d, t, 0.08, 'bandpass', 900, 500, 1, 0.25); [523, 784].forEach((f, i) => O(d, t + 0.08 + i * 0.09, 0.4, 'sine', f, f, 0.12, 0.02)); break;
+      case 'schub': O(d, t, 0.9, 'triangle', 147, 220, 0.24, 0.12); O(d, t + 0.05, 0.9, 'triangle', 220, 330, 0.16, 0.15); N(d, t, 1.4, 'bandpass', 380, 1500, 0.6, 0.4, 0.3); for (let i = 0; i < 3; i++) O(d, t + i * 0.16, 0.16, 'sine', 105, 52, 0.45); break;
       case 'beere': for (let i = 0; i < 2; i++) N(d, t + i * 0.13, 0.07, 'bandpass', 1300 * k, 650, 1.5, 0.16, 0.01); O(d, t + 0.1, 0.35, 'sine', 392, 523, 0.07, 0.05); break;
       case 'knurren': O(d, t, 0.5, 'triangle', 82 * k, 58, 0.24, 0.12); N(d, t, 0.5, 'bandpass', 260, 170, 2.5, 0.34, 0.15, this.brown); break;
       case 'schlag': N(d, t, 0.2, 'bandpass', 330 * k, 950 * k, 1.1, 0.24, 0.08); break;

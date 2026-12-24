@@ -2,7 +2,7 @@
 // Kennt von der Welt nur seed, half, heightAt, start, boatSpot und runes, ändert sie nicht.
 import data from '../data/sealife.json';
 import { clamp, hashString, rng, smooth } from './noise.js';
-const S = 12, CELL = 16, KINDS = ['planken', 'fass', 'kiste'];
+const S = 12, CELL = 16, KINDS = data.flotsam.kinds;
 
 export class SeaLayout {
   constructor(world) {
@@ -36,12 +36,12 @@ export class SeaLayout {
     pick(C.count, this.shoals, (x, z, u) => far(this.shoals, x, z, C.distance * (1 - u * 0.5)) && clear(x, z, 8), (x, z) => ({ x, z, ph: r() * 6.283 }));
     // Treibgut: etwas nahe am Start, je zwei Teile bei Schwärmen und im Nebel, der Rest verstreut
     const G = data.flotsam, put = (ok, n) => pick(this.flotsam.length + n, this.flotsam, (x, z, u) => far(this.flotsam, x, z, 28 * (1 - u * 0.6)) && clear(x, z, 7) && ok(x, z), (x, z) => this.piece(x, z), 9000);
-    put((x, z) => { const d = toStart(x, z); return d > 28 && d < 130; }, G.nearStart);
+    put((x, z) => { const d = toStart(x, z); return d > 28 && d < 130; }, G.nearStart); if (this.flotsam[0]) this.flotsam[0].kind = 'kiste'; // Proviant gleich auf der ersten Fahrt
     for (const o of this.shoals) put((x, z) => Math.hypot(x - o.x, z - o.z) < 32, 1);
     for (const o of this.banks) put((x, z) => Math.hypot(x - o.x, z - o.z) < 62, 2);
     put(() => true, Math.max(0, G.count - this.flotsam.length));
   }
-  piece(x, z) { const r = this.r; return { kind: KINDS[r() * 3 | 0], x, z, hx: x, hz: z, rot: r() * 6.283, ph: r() * 6.283, vx: 0, vz: 0, gone: 0 }; }
+  piece(x, z) { const r = this.r; return { kind: KINDS[r() * KINDS.length | 0], x, z, hx: x, hz: z, rot: r() * 6.283, ph: r() * 6.283, vx: 0, vz: 0, gone: 0 }; }
   // Offenes Meer = alles, was vom Startsteg aus mit dem Boot erreichbar ist (keine Bergseen)
   findSea() {
     const w = this.world, n = this.n = Math.floor(2 * w.half / S), m = this.mask = new Uint8Array(n * n), q = []; this.sea = [];

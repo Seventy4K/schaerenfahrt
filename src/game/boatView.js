@@ -169,7 +169,7 @@ export class BoatView {
     const s = this.spr, r = this.rnd, v = b.tel.speed || 0, oc = this.ctx.ocean, t = this.ctx.time ?? 0;
     if (dt && oc && !b.capsized) {
       const bow = this._v.set(0, 0.05, -2.75 * this.kl).applyQuaternion(this.group.quaternion).add(this.group.position), o = oc.sample(bow.x, bow.z, t, this._o), dig = o.y - bow.y, rel = clamp(dig - (this.dig ?? dig), -1, 1) / dt; this.dig = dig;
-      this.acc += dt * (dig > -0.25 ? smooth(2.2, 6, v / this.ship.pace) * 26 : 0) + (rel > 1.2 && dig > -0.1 ? dt * rel * 45 * smooth(0.8, 3, v / this.ship.pace) : 0); const big = clamp(rel * 0.35, 0, 1.3);
+      this.acc += dt * (dig > -0.25 ? smooth(2.2, 6, v / this.ship.pace) * (b.schub?.on ? 60 : 26) : 0) + (rel > 1.2 && dig > -0.1 ? dt * rel * 45 * smooth(0.8, 3, v / this.ship.pace) : 0); const big = clamp(rel * 0.35, 0, 1.3);
       for (; this.acc > 1; this.acc--) { const sd = r() < 0.5 ? -1 : 1, q = this._w.set(sd * (0.25 + r() * 0.5) * this.kb, 0, -2.75 * this.kl + r() * 1.1 * this.kl).applyQuaternion(this.group.quaternion).add(this.group.position), sx = -dir.z * sd, sz = dir.x * sd, k = 0.6 + r() * 1.1 + big; this.emit(q.x, o.y + 0.03, q.z, dir.x * v * 0.55 + sx * k, 0.7 + r() * 1.2 + big * 1.8, dir.z * v * 0.55 + sz * k, 0.09 + r() * 0.17 + big * 0.12, 0.75); }
     }
     const wx = b.tel.wind?.[0] || 0, wz = b.tel.wind?.[1] || 0;
@@ -201,7 +201,7 @@ export class BoatView {
     // Festmacher zum Steg
     const pier = ctx.world?.pier; this.moor.visible = !!(b.moored && pier); if (this.moor.visible) { const dx = pier.x1 - pier.x0, dz = pier.z1 - pier.z0, l2 = dx * dx + dz * dz || 1, st = this.parts.stem[3], w = this._v.set(0, 0.9, -this.shape.hl).applyQuaternion(g.quaternion).add(g.position), f = clamp(((w.x - pier.x0) * dx + (w.z - pier.z0) * dz) / l2, 0, 1), px = pier.x0 + dx * f, pz = pier.z0 + dz * f, e = Math.hypot(w.x - px, w.z - pz) || 1, k = Math.min(1, (pier.width || 2) * 0.45 / e), q = g.worldToLocal(this._w.set(px + (w.x - px) * k, (pier.y ?? 1) + 0.05, pz + (w.z - pz) * k)); this.drawLine(this.moor, 0, st[1] - 0.07, st[2] + 0.03, q.x, q.y, q.z, 0.22); }
     // Riemen: Schlag passend zum Kraftpuls der Physik (sin 4t), sonst längs im Boot verstaut
-    const row = b.row && b.crew && !b.capsized ? b.row : 0; this.rowT += clamp((row ? 1 : 0) - this.rowT, -dt * 2.5, dt * 2.5); const ph = (ctx.time ?? 0) * 4, m = smooth(0, 1, this.rowT);
+    const pull = b.pull ?? b.row, row = b.crew && !b.capsized ? pull : 0; this.rowT += clamp((row ? 1 : 0) - this.rowT, -dt * 2.5, dt * 2.5); const ph = (ctx.time ?? 0) * 4, m = smooth(0, 1, this.rowT);
     for (const { o, s, base } of this.oars) { const turn = row && b.steer ? s * b.steer < 0 ? 1.15 : 0.55 : 1, sweep = -Math.cos(ph) * 0.5 * (row || 1) * turn, dip = Math.sin(ph) > 0 ? -0.36 : -0.02; this.dip = this.dip ?? dip; const dd = lerp(0.34 - this.oarDip, -this.oarDip, smooth(-0.45, 0.35, Math.sin(ph)));
       o.rotation.y = lerp(s * Math.PI / 2, -s * sweep, m); o.rotation.z = lerp(0, s * dd, m); o.position.set(lerp(s * 0.4, base.x, m), lerp(this.oarRest[0], base.y, m), lerp(this.oarRest[1], base.z, m)); o.rotation.x = Math.PI / 2 * m * (0.5 - 0.5 * Math.sin(ph)); }
     // Wimpel

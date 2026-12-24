@@ -1,5 +1,6 @@
 // Segelboot als Starrkörper mit 6 Freiheitsgraden. Lokal: -z = Bug, +x = Steuerbord, +y = oben.
 // Auftrieb aus Rumpf-Samples, Segel / Kiel / Ruder als Flügel. Keine Three.js-Abhängigkeit, läuft auch headless.
+import { Schub } from './proviant.js';
 import { shipOf } from './ships.js';
 import { clamp, smooth } from './noise.js';
 const RHO_W = 1000, RHO_A = 1.225, G = 9.81, D = Math.PI / 180;
@@ -21,7 +22,7 @@ export class Boat {
     this.env = env; this.style = null; // style: Gestaltung, gehört game/shipStyle.js
     this.pos = [0, 0, 0]; this.vel = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.w = [0, 0, 0]; // w lokal
     this.stage = 0; this.row = 0; this.sheet = 45; this.autoTrim = true; this.boom = 0; this.rudder = 0; this.steer = 0;
-    this.paddle = false; this.paddleLeft = 0; this.paddleWait = 0; this.crew = true; this.moored = null; this.righting = 0; this.capsized = false; this.time = 0;
+    this.schub = new Schub(); this.crew = true; this.moored = null; this.righting = 0; this.capsized = false; this.time = 0;
     this.water = 0; this.slosh = [0, 0]; this.hike = 0; this.bail = false; this.swing = 0; this.events = []; // Wasser im Boot (kg), Hinauslehnen 0..1, Ösfass; events: brecher, halse, kentern
     this.hitWait = 0; this.capSide = 1;
     this.tel = { speed: 0, leeway: 0, heel: 0, pitch: 0, tw: 0, twa: 0, aw: 0, awa: 0, alpha: 0, luff: 0, drive: 0, side: 0, best: 45, grounded: false, water: 0, forces: [] };
@@ -29,7 +30,7 @@ export class Boat {
   }
   // Schiffstyp wechseln; Lage und Fahrt bleiben
   setShip(ship) {
-    const data = this.d = shipOf(ship), b = data.buoyancy, s = []; this.ship = data.nr; this.samples = s; this.water = 0; this.sheet = 45; this.stopPaddle();
+    const data = this.d = shipOf(ship), b = data.buoyancy, s = []; this.ship = data.nr; this.samples = s; this.water = 0; this.sheet = 45; this.schub.stop();
     const dz = data.length / b.rows, dx = data.beam / b.cols;
     for (let i = 0; i < b.rows; i++) for (let j = 0; j < b.cols; j++) {
       const u = (i + 0.5) / b.rows * 2 - 1, v = (j + 0.5) / b.cols * 2 - 1;
@@ -40,7 +41,7 @@ export class Boat {
     this.area = A; this.n15 = s.length / 15; this.len6 = data.length / 6; this.heft = data.inertia.roll / 620; // Verhältnis zur Jolle
   }
   place(x, z, heading) {
-    this.pos = [x, 0.05, z]; this.vel = [0, 0, 0]; this.w = [0, 0, 0]; this.capsized = false; this.righting = 0; this.water = 0; this.slosh = [0, 0]; this.hike = 0; this.bail = false; this.swing = 0; this.events.length = 0;
+    this.schub.stop(); this.pos = [x, 0.05, z]; this.vel = [0, 0, 0]; this.w = [0, 0, 0]; this.capsized = false; this.righting = 0; this.water = 0; this.slosh = [0, 0]; this.hike = 0; this.bail = false; this.swing = 0; this.events.length = 0;
     this.q = [0, Math.sin(heading / 2), 0, Math.cos(heading / 2)];
   }
   rot(v, o = [0, 0, 0]) {
@@ -63,11 +64,7 @@ export class Boat {
   addWorld(fx, fy, fz, x, y, z) { const f = this.unrot([fx, fy, fz]); this.addLocal(f[0], f[1], f[2], x, y, z); }
   pointVelLocal(vl, x, y, z) { const w = this.w; y -= this.d.cgHeight; return [vl[0] + w[1] * z - w[2] * y, vl[1] + w[2] * x - w[0] * z, vl[2] + w[0] * y - w[1] * x]; }
 
-  // Mitpaddeln über vollem Segel: kurze Zusatzstufe, danach Pause
-  startPaddle() { if (this.paddleWait > 0 || this.capsized) return false; this.paddle = true; this.paddleLeft = this.d.oars.sprint.time; return true; }
-  stopPaddle() { if (!this.paddle) return; this.paddle = false; this.paddleLeft = 0; this.paddleWait = this.d.oars.sprint.cooldown; }
-  tickPaddle(dt) { this.paddleWait = Math.max(0, this.paddleWait - dt); if (!this.paddle || (this.paddleLeft -= dt) > 0) return false; this.stopPaddle(); return true; }
-
+  get pull() { return this.row || (this.schub.on && !this.stage ? 1 : 0); } // sichtbarer Riemenschlag
   emit(type, power, side) { if (this.events.length < 8) this.events.push({ type, power, side }); }
 
   step(dt, t) {
@@ -130,7 +127,7 @@ export class Boat {
     const cl0 = this.unrot(cur), vw = [vs[0] - cl0[0] / P, vs[1], vs[2] - cl0[2] / P]; // Fahrt durchs Wasser
     const u = -vw[2], v = vw[0], dr = d.drag;
     let R = (u > 0 ? dr.forward : dr.reverse) * u * Math.abs(u); // quadratisch
-    const over = Math.abs(u) - dr.hullSpeed - (this.paddle ? d.oars.sprint.hullBonus : 0); if (over > 0) R += Math.sign(u) * dr.hullSpeedDrag * over * over / (1 + (over / dr.plane) ** 2); // Rumpfgeschwindigkeit; mit genug Druck oder auf einer Welle kommt das Boot ins Gleiten
+    const over = Math.abs(u) - dr.hullSpeed; if (over > 0) R += Math.sign(u) * dr.hullSpeedDrag * over * over / (1 + (over / dr.plane) ** 2); // Rumpfgeschwindigkeit; mit genug Druck oder auf einer Welle kommt das Boot ins Gleiten
     const wild = over - dr.hullSpeed * (dr.glideMax - 1); if (wild > 0) R += Math.sign(u) * dr.hullSpeedDrag * dr.glideDrag * wild * wild; // Gleiten hat eine Grenze: im Unwetter schießt das Boot sonst von der Welle
     R += 6 * u + this.water * fl.drag * u;
     this.addLocal(0, 0, R * inWater, 0, -0.1, 0);
@@ -146,10 +143,15 @@ export class Boat {
     const rf = -rd.coef * V2 * 1.5 * Math.sin(2 * gam) * inWater;
     this.addLocal(rf, 0, Math.abs(rf * Math.sin(this.rudder)) * 0.35 * Math.sign(u), 0, -0.2, rd.z, 'Ruder');
 
+    // --- Schub aus Proviant (core/proviant.js) ---
+    const boost = this.schub.force(u, R, mass, dt) * inWater; if (this.schub.on && this.crew && !tel.grounded) {
+      this.addLocal(0, 0, -boost, 0, -0.1, 0); const st = this.schub.steady; this.T[2] -= d.inertia.roll * (this.w[2] * st[0] + this.rot([1, 0, 0])[1] * st[1]); // die Crew hält das schnelle Boot aufrecht, auch im Sprung über eine Welle
+    }
+
     // --- Rudern ---
     if (this.row && (inWater > 0.4 || (tel.grounded && (push || this.steer))) && this.crew) {
-      const o = d.oars, sp = this.paddle && this.row > 0, lim = clamp(1 - (this.row * u) / (sp ? o.sprint.maxSpeed : o.maxSpeed), 0, 1), pulse = 0.65 + 0.35 * Math.sin(t * 4);
-      this.addLocal(0, 0, -this.row * (sp ? o.sprint.force : this.row > 0 ? o.force : o.reverseForce) * (tel.grounded ? (push ? o.push : inWater > 0.4 ? 1 : 0) : 1) * lim * pulse, 0, -0.05, 0);
+      const o = d.oars, lim = clamp(1 - (this.row * u) / o.maxSpeed, 0, 1), pulse = 0.65 + 0.35 * Math.sin(t * 4);
+      this.addLocal(0, 0, -this.row * (this.row > 0 ? o.force : o.reverseForce) * (tel.grounded ? (push ? o.push : inWater > 0.4 ? 1 : 0) : 1) * lim * pulse, 0, -0.05, 0);
       this.T[1] += -this.steer * o.turn;
     }
 
@@ -195,7 +197,7 @@ export class Boat {
       const m = this.moored; this.F[0] += (m.x - this.pos[0]) * d.mooring.k - this.vel[0] * d.mooring.c; this.F[2] += (m.z - this.pos[2]) * d.mooring.k - this.vel[2] * d.mooring.c;
       if (m.heading != null) this.T[1] += wrap(m.heading - this.heading()) * d.mooring.yaw;
     }
-    if (up[1] < Math.cos(d.capsize.angle * D)) { if (!this.capsized) { this.capsized = true; this.capSide = Math.sign(heel) || 1; this.stage = 0; this.row = 0; this.bail = false; this.water = Math.max(this.water, fl.capsize); this.emit('kentern', 1, Math.sign(heel)); } }
+    if (up[1] < Math.cos(d.capsize.angle * D)) { if (!this.capsized) { this.capsized = true; this.schub.stop(); this.capSide = Math.sign(heel) || 1; this.stage = 0; this.row = 0; this.bail = false; this.water = Math.max(this.water, fl.capsize); this.emit('kentern', 1, Math.sign(heel)); } }
     if (this.capsized) {
       this.vel[0] *= 1 - 0.6 * dt; this.vel[2] *= 1 - 0.6 * dt;
       // Das vollgesogene Segel hält das Boot auf der Seite, wer am Schwert zieht (F), hebt es langsam an

@@ -68,7 +68,7 @@ Nur die eigenen Dateien schreiben. Kopfloser Chrome: playwright liegt global (`N
 ## Belebtes Meer – core/sealife.js, game/seaLife.js, data/sealife.json
 `new SeaLayout(world)` verteilt Treibgut, Wracks, Riffe, Schwärme und Nebelbänke deterministisch aus dem Seed; ändert die Welt nicht. `heightAt(x,z)` = Gelände plus Felsen/Wrackteile (nur Boot), `collide`, `solidNear(x,z,d)`, `isSea(x,z)`, `fogAt(x,z)`.
 `ctx.seaLife = new SeaLife(ctx, layout, gespeicherteWracks)`: `update(dt)` direkt NACH sky.update (hebt die Nebeldichte), `scan()`/`take()` Interaktion mit F, `drawMap(canvas)` nach drawMap, `save()` = geborgene Wracks (Spielstand-Feld `sea`).
-Boot: Gang 4 = Mitpaddeln, `boat.startPaddle/stopPaddle/tickPaddle`, Werte in boat.json unter oars.sprint.
+Proviant: `boat.schub` (core/proviant.js: `start(d)/stop()/tick(dt)`, `on`, `left`, `ready`), Kraft in `boat.step`, gemessen an der Fahrt davor. `ctx.vorrat` (game/proviant.js: `n`, `add(k)`, `use()`, `sweep()`), Spielstand-Feld `proviant`. `boat.pull` = sichtbarer Riemenschlag.
 
 ## Zuhause – core/homesites.js, game/homestead.js, data/home.json
 `findHomeSites(world) -> [{type:'ruine'|'bucht', x,z,y,heading,name, boat?}]`, `checkSpot(world,{x,z,heading}) -> {ok,reason,floor,low,uneven}`.
