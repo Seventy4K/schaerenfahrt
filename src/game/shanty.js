@@ -72,7 +72,7 @@ export class Shanty {
     for (; this.step * s < T.pos + 0.14; this.step++) {
       if (!this.ac) continue; const i = this.step, k = ((i % 8) + 8) % 8, at = this.now + Math.max(0, i * s - T.pos), A = this.ctx.audio, n = T.noteAt(i), fade = solo ? clamp(T.carry / 4, 0.15, 1) : 1;
       if (k % 2 === 0) { const d = A._out({ vol: 1 }, 0.1); if (d) A._o(d, at, 0.05, 'triangle', k ? 520 : 780, k ? 380 : 560, i < 0 ? 0.16 : 0.08 * fade, 0.003); } // Holz auf Holz, auch zum Einzählen
-      if (i < 0) continue; if (n && solo) this.beat(n.k, 0.6 * fade, k === 0, null, at); else if (!n && T.kn && k % 2 === 0) this.beat(k % 4 ? 1 : 0, 0.16 * fade, false, null, at);
+      if (i < 0) continue; if (T.S.wucht && k % 4 === 0) this.beat(0, T.S.wucht * fade, k === 0, null, at); if (n && solo) this.beat(n.k, 0.6 * fade, k === 0, null, at); else if (!n && T.kn && k % 2 === 0) this.beat(k % 4 ? 1 : 0, 0.16 * fade, false, null, at);
     }
   }
   dispose() { this.humOff?.(); }

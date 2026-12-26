@@ -1,5 +1,5 @@
 {
-  "_hinweis": "Trommeln im Takt, dazu das Gefühl beim Handtrimm. Zeiten in s, Winkel in Grad. Schritte im Lied sind Achtel, 8 je Takt: 1 tiefe, 2 mittlere, 3 helle Trommel. gewinn gilt je Takt und verteilt sich auf dessen Schläge, leer je Fehlschlag. trommeln: so viele verschiedene kommen im Lied vor. kn: fester Tempobonus des Lieds.",
+  "_hinweis": "Trommeln im Takt, dazu das Gefühl beim Handtrimm. Zeiten in s, Winkel in Grad. Schritte im Lied sind Achtel, 8 je Takt: 1 tiefe, 2 mittlere, 3 helle Trommel. gewinn gilt je Takt und verteilt sich auf dessen Schläge, leer je Fehlschlag. trommeln: so viele verschiedene kommen im Lied vor. wucht: tiefe Begleitung auf den Zählzeiten 1 und 3. Schwerer wird es durch mehr Trommeln, nicht durch schnellere Schläge. kn: fester Tempobonus des Lieds.",
   "fenster": { "perfekt": 0.07, "gut": 0.15, "touch": 0.03 },
   "gewinn": { "perfekt": 0.17, "gut": 0.12, "daneben": -0.16, "falsch": -0.18, "leer": -0.06 },
   "schub": { "an": 0.3, "aus": 0.1, "folgt": 1.2, "bremst": 0.25, "fahrt": [0.3, 1.2] },
@@ -14,9 +14,9 @@
       "1 . . . 1 . . . 1 . 1 . 1 . . . 1 . . . 1 . . . 1 . 1 . 1 . . ."] },
     { "kn": 8, "trommeln": 2, "bpm": 100, "strophen": [
       "1 . 2 . 1 . 2 . 1 . 1 . 2 . . . 1 . 2 . 1 . 2 . 2 . 2 . 1 . . .",
-      "1 . 1 . 2 . 1 . 1 . 1 . 2 . . . 1 . 2 . 1 . 2 . 1 . 2 2 1 . . ."] },
-    { "kn": 16, "trommeln": 3, "bpm": 120, "strophen": [
-      "1 . 1 2 . 2 3 . 1 . 1 2 3 . 2 . 1 . 1 2 . 2 3 . 1 2 3 . 1 . 3 .",
-      "1 . 2 3 1 . 2 3 1 . 1 . 2 . 3 . 1 . 2 3 1 . 2 3 1 1 2 2 3 . . ."] }
+      "1 . 1 . 2 . 1 . 1 . 1 . 2 . . . 1 . 2 . 1 . 2 . 1 . 2 . 1 . . ."] },
+    { "kn": 16, "trommeln": 3, "bpm": 92, "wucht": 0.34, "strophen": [
+      "1 . 2 . 3 . 2 . 1 . 3 . 2 . . . 3 . 1 . 2 . 3 . 1 . 2 . 3 . . .",
+      "1 . 3 . 1 . 2 . 3 . 2 . 1 . . . 2 . 3 . 1 . 3 . 2 . 1 . 3 . . ."] }
   ]
 }

@@ -1,7 +1,7 @@
 // Takt, Tragen des Lieds und fester Tempobonus: node test/takt.test.mjs (baut dist/core.mjs selbst nicht, vorher: node tools/build.mjs node)
 import { Boat, Takt, SONGS } from '../dist/core.mjs';
 let bad = 0; const ok = (n, v, i = '') => { if (!v) bad++; console.log(v ? 'ok    ' : 'FALSCH', n, i); }, dt = 1 / 60, KN = 1.944;
-SONGS.forEach((S, i) => ok(`Lied ${i + 1}: 4 Takte, ${i + 1} Trommeln`, S.trommeln === i + 1 && S.verses.every(v => v.length === 32) && new Set(S.verses.flat().filter(Boolean).map(n => n.k)).size === i + 1, S.dense)); ok('immer dichter', SONGS[0].dense < SONGS[1].dense && SONGS[1].dense < SONGS[2].dense); ok('4, 8, 16 kn', SONGS.map(s => s.kn).join() === '4,8,16');
+SONGS.forEach((S, i) => ok(`Lied ${i + 1}: 4 Takte, ${i + 1} Trommeln`, S.trommeln === i + 1 && S.verses.every(v => v.length === 32) && new Set(S.verses.flat().filter(Boolean).map(n => n.k)).size === i + 1, S.dense)); { const eng = SONGS.map(S => { const at = S.verses.flat().map((n, i) => n ? i * S.step : -1).filter(t => t >= 0); return Math.min(...at.slice(1).map((t, i) => t - at[i])); }); ok('Lied 3 trommelt nicht schneller als Lied 2', eng[2] >= eng[1] && eng[2] >= 0.6, eng.map(x => x.toFixed(2)).join(' / ')); } ok('4, 8, 16 kn', SONGS.map(s => s.kn).join() === '4,8,16');
 // Spieler mit Streuung sd (s) drückt jede Note
 const rnd = (s => () => (s = s * 16807 % 2147483647) / 2147483647)(7), gauss = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(6.283 * rnd());
 function play(song, sd, secs, mash = 0) {
