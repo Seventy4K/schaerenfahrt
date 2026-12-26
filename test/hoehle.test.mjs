@@ -1,7 +1,7 @@
 // node test/hoehle.test.mjs [Anzahl]: Wege durch die Höhle, Netz und Rechenzeit
 import { build } from 'esbuild'; import assert from 'node:assert'; import fs from 'node:fs';
 await build({ stdin: { contents: "export * from './src/core/hohlraum.js'", resolveDir: '.' }, bundle: true, format: 'esm', platform: 'node', outfile: 'dist/hoehle.mjs' });
-const { buildCavity, HEIGHTS, spots } = await import('../dist/hoehle.mjs'), D = JSON.parse(fs.readFileSync('src/data/hoehle.json'));
+const { buildCavity, HEIGHTS, hutSpot, spots } = await import('../dist/hoehle.mjs'), D = JSON.parse(fs.readFileSync('src/data/hoehle.json'));
 for (let q = 0; q < +(process.argv[2] || 5); q++) {
   const heights = HEIGHTS(), h = heights.heightAt, parts = []; for (const zone of ['schacht']) { const t0 = performance.now(), g = buildCavity(q ? 'Test-' + q : 'Nebelholm-12', +(process.argv[3] || 3.8), zone, heights); let r, n = 0, max = 0, t = t0; while (!(r = g.next()).done) { const u = performance.now(); max = Math.max(max, u - t); t = u; n++; } parts.push(r.value); console.log(q, zone, performance.now() - t0 | 0, 'ms, längster Schritt', max.toFixed(1), 'ms, Schritte', n, ', Dreiecke', r.value.index.length / 3); }
   // Dreiecke zeigen zur Luft
@@ -13,5 +13,6 @@ for (let q = 0; q < +(process.argv[2] || 5); q++) {
   const res = { teile: spots(parts[0], D.start, D.parts).map(p => h(p.x, p.z) > 0.6 && parts[0].sample(p.x, h(p.x, p.z) + 1.6, p.z) > 0.8 && reach(S, [p.x, p.z], foot)), bau: reach(S, dock, foot), dock: h(...dock).toFixed(1), boot: h(...bd).toFixed(1), aus: reach(bd, ex, boat), start: h(...S).toFixed(1) };
   console.log('   richtig herum', (ok / all).toFixed(3), JSON.stringify(res));
   if (process.argv[4]) for (let z = -230; z < 212; z += 6) console.log(String(z).padStart(5), Array.from({ length: 68 }, (_, i) => { const y = h(-150 + i * 4, z); return y > 20 ? '#' : y > 6 ? '+' : y > 0 ? '.' : y > -1.2 ? ',' : ' '; }).join(''));
+  const P = spots(parts[0], D.start, D.parts), hut = hutSpot(parts[0], D.start, [...P.map(p => ({ ...p, r: 4.5 })), { ...D.start, r: 6 }, { ...D.dock, r: 7.5 }]); assert(hut, 'Bauplatz'); const mats = spots(parts[0], D.start, D.hut.mats, [...P.map(p => ({ ...p, r: 2.4 })), { ...D.dock, r: 4 }, { ...hut, r: 5 }]), apart = Math.min(...mats.flatMap((a, i) => mats.slice(i + 1).map(b => Math.hypot(a.x - b.x, a.z - b.z)))); console.log('   Haus', hut.x, hut.z, 'Gefälle', (hut.floor - hut.low).toFixed(1), 'Stoffe Abstand', apart.toFixed(1)); assert(apart > 1.4 && mats.every(m => reach(S, [m.x, m.z], foot)), 'Baustoffe');
   assert(res.teile.every(Boolean) && res.bau && res.aus && ok / all > 0.97);
 }

@@ -65,5 +65,62 @@
  "gate": {
   "x": 38,
   "z": 145
+ },
+ "hut": {
+  "need": {
+   "holz": 4,
+   "stein": 3
+  },
+  "names": {
+   "holz": "Treibholz",
+   "stein": "Steine"
+  },
+  "mats": [
+   {
+    "kind": "holz",
+    "x": 90,
+    "z": 158
+   },
+   {
+    "kind": "holz",
+    "x": 86,
+    "z": 170
+   },
+   {
+    "kind": "holz",
+    "x": 94,
+    "z": 176
+   },
+   {
+    "kind": "holz",
+    "x": 84,
+    "z": 193
+   },
+   {
+    "kind": "holz",
+    "x": 82,
+    "z": 151
+   },
+   {
+    "kind": "stein",
+    "x": 96,
+    "z": 162
+   },
+   {
+    "kind": "stein",
+    "x": 97,
+    "z": 172
+   },
+   {
+    "kind": "stein",
+    "x": 90,
+    "z": 184
+   },
+   {
+    "kind": "stein",
+    "x": 89,
+    "z": 150
+   }
+  ]
  }
 }

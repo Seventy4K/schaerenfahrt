@@ -71,11 +71,22 @@ export function* buildCavity(seed, s, zone, heights) {
 }
 
 // Plätze für die Wrackteile: vom Aufwachplatz aus zu Fuß erreichbar, trocken, eben und mit Abstand zur Wand. Jedes Teil nimmt den freien Platz, der seinem Wunschplatz am nächsten liegt.
-export function spots({ heightAt: h, sample }, start, parts) {
+// taken: schon vergebene Plätze { x, z, r }
+function shore({ heightAt: h, sample }, start) {
   const S = 1.5, seen = new Map(), Q = [[0, 0]], key = (i, j) => i + ',' + j, at = (i, j) => [start.x + i * S, start.z + j * S]; seen.set(key(0, 0), [0, 0]);
   while (Q.length) { const [i, j] = Q.shift(), [x, z] = at(i, j); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = key(i + a, j + b), [u, v] = at(i + a, j + b), y = h(u, v); if (seen.has(k) || y < 0.4 || y > 3.6 || Math.abs(y - h(x, z)) > 0.9) continue; seen.set(k, [i + a, j + b]); Q.push([i + a, j + b]); } }
-  const free = [...seen.values()].map(([i, j]) => at(i, j)).filter(([x, z]) => { const y = h(x, z); if (y < 0.7) return false; for (let k = 0; k < 8; k++) { const u = x + Math.cos(k * 0.785) * 2.2, v = z + Math.sin(k * 0.785) * 2.2; if (Math.abs(h(u, v) - y) > 1 || sample(u, y + 1.6, v) < 0.8) return false; } return true; });
-  const used = [[start.x, start.z]]; return parts.map(p => { let best = null, bd = 1e9; for (const gap of [6, 3, 1.5]) { for (const q of free) { const d = Math.hypot(q[0] - p.x, q[1] - p.z); if (d < bd && used.every(o => Math.hypot(o[0] - q[0], o[1] - q[1]) >= gap)) { bd = d; best = q; } } if (best) break; } best ||= [start.x, start.z]; used.push(best); return { ...p, x: best[0], z: best[1] }; });
+  const free = [...seen.values()].map(([i, j]) => at(i, j)).filter(([x, z]) => { const y = h(x, z); if (y < 0.7) return false; for (let k = 0; k < 8; k++) { const u = x + Math.cos(k * 0.785) * 2.2, v = z + Math.sin(k * 0.785) * 2.2; if (Math.abs(h(u, v) - y) > 1 || sample(u, y + 1.6, v) < 0.8) return false; } return true; }); return { free, open: (x, z) => seen.has(key(Math.round((x - start.x) / S), Math.round((z - start.z) / S))) };
+}
+export function spots(cav, start, parts, taken = []) {
+  const free = shore(cav, start).free.filter(q => taken.every(o => Math.hypot(o.x - q[0], o.z - q[1]) >= o.r)), used = [[start.x, start.z]]; return parts.map(p => { let best = null, bd = 1e9; for (const gap of [6, 3, 1.5]) { for (const q of free) { const d = Math.hypot(q[0] - p.x, q[1] - p.z); if (d < bd && used.every(o => Math.hypot(o[0] - q[0], o[1] - q[1]) >= gap)) { bd = d; best = q; } } if (best) break; } best ||= [start.x, start.z]; used.push(best); return { ...p, x: best[0], z: best[1] }; });
+}
+
+// Bauplatz für die Hütte: möglichst eben, genug Luft darüber, Tür erreichbar und zum Wasserfall gewandt, Abstand zu Wrackteilen, Bootsplatz und Aufwachplatz
+export function hutSpot(cav, start, taken) {
+  const { heightAt: h, sample } = cav, { free, open } = shore(cav, start); let best = null; for (const [x, z] of free) { if (taken.some(o => Math.hypot(o.x - x, o.z - z) < o.r)) continue; const look = Math.atan2(-(SHAFT.fall[0] - x), -(SHAFT.fall[1] - z));
+    for (let k = 0; k < 8; k++) { const heading = k * 0.785, c = Math.cos(heading), s = Math.sin(heading), at = (a, b) => [x + a * c + b * s, z - a * s + b * c]; let lo = 1e9, hi = -1e9, air = 1e9; for (const b of [-2.5, -0.5, 1.5, 3.5]) for (const a of [-2.2, 0, 2.2]) { const [u, v] = at(a, b), y = h(u, v); lo = Math.min(lo, y); hi = Math.max(hi, y); air = Math.min(air, sample(u, y + 2, v)); if (!a) air = Math.min(air, sample(u, y + 3.6, v)); }
+      if (lo < 0.5 || hi - lo > 1.7 || air < 0.3 || ![-3.4, -4.4, -5.6].every(b => open(...at(0, b)))) continue; const score = (hi - lo) * 2 + (1 - Math.cos(heading - look)) * 0.8 + Math.hypot(x - start.x, z - start.z) * 0.03; if (!best || score < best.score) best = { x, z, heading, floor: hi + 0.06, drop: hi + 0.06 - h(...at(0, -3.4)), low: lo, score }; } }
+  return best;
 }
 
 export function heightWorld(H, N, cell, half) {

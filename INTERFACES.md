@@ -223,6 +223,8 @@ Koop: Tat `takt` = [0 Trommel, 1 Gesang, 2 nur Stand; Halbton; Lied; Stelle in s
 - Unten sehen Figur, Wasser, Effekte und Klang einen Ersatz-`ctx` mit Höhen der Höhle; der echte `ctx` bleibt. `c.boat`/`c.boatView` sind unten das neue Boot, das eigene Schiff liegt unverändert zu Hause (`cave.real.boat`).
 - Wrackteile: `spots()` in hohlraum.js sucht je Welt erreichbare, trockene Plätze; die Punkte in hoehle.json sind nur Wunschplätze. Der Schacht ist am Boden um `SHAFT.foot` weiter und läuft bis 120 m Höhe auf die normale Breite zu.
 - Blick nach oben (player.updateCamera): Neigung bis 1,4; ab leichtem Blick nach oben rückt die Kamera über Boden und Wasser heran, statt anzusteigen.
-- Spielstand: Unten wird „zu Hause mit eigenem Schiff“ gespeichert, keine neuen Felder. Koop: Mitspieler sehen die Figur solange nicht, unten ist man allein.
+- Spielstand: Unten wird „zu Hause mit eigenem Schiff“ gespeichert, dazu das Feld `tief` (nächster Punkt). Koop: Mitspieler sehen die Figur solange nicht, unten ist man allein.
+- Haus unten (`huette.js`, Werte `hut` in hoehle.json): `hutSpot()` sucht je Welt den festen Bauplatz, Treibholz und Steine liegen am Ufer, F am Steinkreis baut. Danach führt der Tod unten zu `fallen()` (aufwachen vor der Tür) statt nach oben. Ohne Haus wie bisher. `uHut` in hoehle.js ist sein Schein auf dem Fels.
+- Spielstand unten: `p`, `b`, `ship` bleiben „zu Hause“, damit ältere Fassungen damit umgehen können. Neu und freiwillig ist `tief` = { haus, stoff, drin, teile, boot }. Mit Haus und `drin` baut `resume()` die Höhle beim Laden auf und setzt vor der Tür fort, nicht aber in Koop-Runden als Gast.
 - Vorbereitet, noch nicht angeschlossen: Raum `kaverne` in hohlraum.js und `kulisse()` in hoehle.js (Felstore bis 3 km), gedacht für den Weg hinter dem Bogentor.
-- Prüfen: `node test/hoehle.test.mjs`, nach dem Bauen `node tools/hoehle.mjs <ordner> [breite] [höhe]`.
+- Prüfen: `node test/hoehle.test.mjs`, nach dem Bauen `node tools/hoehle.mjs <ordner> [breite] [höhe]` und `node tools/huette.mjs <ordner> [breite] [höhe]`.

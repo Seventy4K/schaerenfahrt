@@ -25,7 +25,7 @@ void main(){ vec4 p=vec4(position,1.); vec3 n=normal;
   vW=p.xyz; vN=n; vL=aLit; gl_Position=projectionMatrix*viewMatrix*p; }`;
 const ROCK_F = `
 ${AIR_GLSL}
-uniform sampler2D uNoise; uniform float uTime,uLampOn,uGuide; uniform vec3 uLamp,uSky,uFall; uniform vec2 uFog; uniform vec4 uGate; uniform vec3 uMark[6]; varying vec3 vW,vN; varying vec2 vL;
+uniform sampler2D uNoise; uniform float uTime,uLampOn,uGuide; uniform vec3 uLamp,uSky,uFall; uniform vec2 uFog; uniform vec4 uGate,uHut; uniform vec3 uMark[6]; varying vec3 vW,vN; varying vec2 vL;
 vec4 tri(vec3 p, vec3 w){ return texture2D(uNoise,p.zy)*w.x+texture2D(uNoise,p.xz)*w.y+texture2D(uNoise,p.xy)*w.z; }
 void main(){
   vec3 V=cameraPosition-vW; float dist=length(V); V/=dist; vec3 n=normalize(vN), fl=normalize(cross(dFdx(vW),dFdy(vW))); if(dot(fl,n)<0.) fl=-fl;
@@ -40,6 +40,7 @@ void main(){
   vec3 S=uSky-vW; float sl=length(S); S/=sl; vec3 F=uFall-vW; float fd=length(F); F/=fd;
   float sun=vL.y*max(dot(N,S),0.); vec3 L=vec3(.62,.86,1.05)*sun*4.6/(1.+sl*sl*.00003)+vec3(.11,.175,.21)*vL.x*(.55+.45*N.y)*1.35+vec3(.30,.44,.50)*max(dot(N,F)*.7+.3,0.)*vL.x*1.9/(1.+fd*fd*.0006);
   vec3 K=uLamp-vW; float kd=length(K); K/=kd; L+=mix(vec3(.25,.42,.46)*.9,vec3(1.,.55,.23)*5.5,uLampOn)*(max(dot(N,K),0.)*.85+.15)/(1.+kd*kd*.028);
+  if(uHut.w>0.){ vec3 T=uHut.xyz-vW; float td=length(T); T/=td; L+=vec3(1.,.52,.20)*uHut.w*(max(dot(N,T),0.)*.85+.15)/(1.+td*td*.05); } // Feuerschein der Hütte
   if(uGate.w>0.){ vec3 T=uGate.xyz-vW; float td=length(T); T/=td; L+=vec3(.42,.80,.95)*uGate.w*(max(dot(N,T),0.)*.8+.2)/(1.+td*td*.012); } // Schein aus dem Bogentor
   vec3 o=c*L; o+=wet*vec3(.45,.6,.7)*(pow(max(dot(reflect(-V,N),S),0.),18.)*vL.y*.35+pow(max(dot(reflect(-V,N),F),0.),10.)*vL.x*.10/(1.+fd*fd*.0002));
   // Leuchtende Adern: Grat eines verzerrten Rauschens, nur in einzelnen Gegenden, atmet langsam
@@ -82,7 +83,7 @@ const beam = (x, z, r0, r1, h, k) => { const g = new THREE.CylinderGeometry(r0, 
 export class Hoehle {
   constructor(ctx, data) {
     this.ctx = ctx; this.data = data; this.group = new THREE.Group(); this.low = ctx.quality === 'niedrig'; this.zones = {}; this.mix = 0;
-    const u = this.uniforms = { uNoise: ctx.sky.uniforms.uNoise, uTime: { value: 0 }, uDim: { value: 1 }, uAirSky: { value: V() }, uAirFar: { value: V() }, uAirAmp: { value: V() }, uLamp: { value: V(0, -99, 0) }, uLampOn: { value: 0 }, uGuide: { value: 1 }, uMark: { value: [...data.parts, data.dock].map(p => V(p.x, 1, p.z)).concat(V(46, 12, 143), V(39, 12, 153)) } }; this.px = { value: 800 };
+    const u = this.uniforms = { uNoise: ctx.sky.uniforms.uNoise, uTime: { value: 0 }, uDim: { value: 1 }, uAirSky: { value: V() }, uAirFar: { value: V() }, uAirAmp: { value: V() }, uLamp: { value: V(0, -99, 0) }, uLampOn: { value: 0 }, uHut: { value: new THREE.Vector4() }, uGuide: { value: 1 }, uMark: { value: [...data.parts, data.dock].map(p => V(p.x, 1, p.z)).concat(V(46, 12, 143), V(39, 12, 153)) } }; this.px = { value: 800 };
     // Luft hinter allem, und dieselbe Luft klein vorgerendert als Nebelfarbe für Boot, Figur und Wasser (haze.js)
     const dome = o => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({ uniforms: u, side: THREE.BackSide, depthWrite: false, vertexShader: AIRDOME_V, fragmentShader: `${AIR_GLSL} varying vec3 vD; void main(){ gl_FragColor=vec4(air(cameraPosition,normalize(vD)),1.); }`, ...o })); m.frustumCulled = false; return m; };
     const back = dome({ depthFunc: THREE.LessEqualDepth }); back.renderOrder = 900; this.group.add(back); this.air = new THREE.Scene(); this.air.add(dome({ depthTest: false })); this.tone();

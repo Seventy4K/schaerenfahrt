@@ -59,10 +59,11 @@ function build(seed, save) {
     save.runes.forEach((on, i) => on && c.terrain.take({ kind: 'rune', index: i })); c.home.load(save.home); c.loot.load(save.gear); if (save.boot) board(); c.boat.water = clamp(save.nass || 0, 0, 95) / 100 * c.boat.d.flood.max;
   }
   else if (save?.gear) c.loot.load(save.gear);
-  c.cave = new Abstieg(c, { setGear, board, home: goHome, save: () => saveGame() });
+  c.cave = new Abstieg(c, { setGear, board, home: goHome, save: () => saveGame() }, save?.seed === seed ? save.tief : null);
   for (let i = 0; i < 240; i++) c.boat.step(1 / 120, c.time + (i - 240) / 120); // Boot einschwimmen lassen
+  if (!visiting) c.cave.resume();
 }
-const snapshot = () => { const c = ctx, p = c.player, low = c.cave.on, b = low ? c.cave.real.boat : c.boat, s = low && (c.home.spawn() || c.world.start); return { v: SAVE, seed: c.world.seed, wandel: c.wandel.save(), bio: c.habitat.save(), boss: c.boss.save(), p: low ? [s.x, s.z, s.heading] : [p.pos.x, p.pos.z, p.heading], ship: b.d.id, b: [b.pos[0], b.pos[2], b.heading()], boot: p.mode === 'boot', food: p.food, wood: p.wood, proviant: c.vorrat.n, nass: Math.round(b.full * 100), day: c.day, time: c.time, map: c.explore.save(), home: c.home.save(), volk: c.folk.save(), gear: c.loot.save(), sea: c.seaLife.save(), runes: c.terrain.runes.map(r => !!r.active) }; };
+const snapshot = () => { const c = ctx, p = c.player, low = c.cave.on, b = low ? c.cave.real.boat : c.boat, s = low && (c.home.spawn() || c.world.start); return { v: SAVE, seed: c.world.seed, wandel: c.wandel.save(), bio: c.habitat.save(), boss: c.boss.save(), p: low ? [s.x, s.z, s.heading] : [p.pos.x, p.pos.z, p.heading], ship: b.d.id, b: [b.pos[0], b.pos[2], b.heading()], boot: !low && p.mode === 'boot', tief: c.cave.save(), food: p.food, wood: p.wood, proviant: c.vorrat.n, nass: Math.round(b.full * 100), day: c.day, time: c.time, map: c.explore.save(), home: c.home.save(), volk: c.folk.save(), gear: c.loot.save(), sea: c.seaLife.save(), runes: c.terrain.runes.map(r => !!r.active) }; };
 let known = { save: store.save?.at || 0, coop: store.coop?.at || 0 }, elsewhere = false; // elsewhere: derselbe Spielstand läuft in einem anderen Fenster weiter
 const adopt = () => { elsewhere = false; persist(); known = { save: store.save?.at || 0, coop: store.coop?.at || 0 }; }; // neuesten Stand aller Fenster übernehmen
 function saveGame() {
@@ -201,7 +202,7 @@ function caveStep(real, dt) { // unter dem Meer: oben ruht alles, gerechnet wird
   const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; for (let i = 0; i < n; i++) { c.time += h; c.boat.step(h, c.time); } coop.update(real, dt); c.playing = playing;
   if (god) { p.hp = p.maxHp; p.stamina = p.maxStamina; } if (k.free) p.update(dt); if (p.mode === 'boot') p.pos.set(...c.boat.pos);
   const q = p.mode === 'boot' ? Math.abs(c.boat.tel.speed) < 1.2 && { label: 'Aussteigen' } : k.prompt(), el = $('prompt'), txt = k.free && q?.label || ''; el.hidden = !txt; if (txt && el.dataset.t !== txt) { el.dataset.t = txt; el.replaceChildren(Object.assign(document.createElement('kbd'), { textContent: 'F' }), txt); } if (q?.act && input.pressed.has('KeyF')) { q.act(); holdF = true; }
-  p.updateCamera(dt); c.focus.copy(p.pos); if (p.mode === 'tot' && (deadT += dt) > 3.2) { deadT = 0; k.abort(); return; } if ((saveAt -= real) < 0) { saveAt = 5; saveGame(); }
+  p.updateCamera(dt); c.focus.copy(p.pos); if (p.mode === 'tot' && (deadT += dt) > 3.2) { deadT = 0; if (!k.fallen()) return k.abort(); } if ((saveAt -= real) < 0) { saveAt = 5; saveGame(); }
   boatEvents(dt); if (k.built) c.boatView.update(dt); k.update(dt); if (!k.on) return; c.water.update(dt); c.fx.update(dt); audio.update(real);
 }
 const sea = new THREE.Vector3();
@@ -235,7 +236,7 @@ function hud(dt) {
   if (p.hp < hpSeen - 1) hurt = 1; hpSeen = p.hp; hurt = Math.max(0, hurt - dt * 1.8); $('hurt').style.opacity = Math.max(hurt, p.hp < 25 ? 0.45 : 0);
   document.body.classList.toggle('szene', c.cave.scene); if ((hudT -= dt) > 0) return; hudT = 0.05; const boot = p.mode === 'boot', runes = c.terrain.runes, n = runes.filter(r => r.active).length;
   $('compass')?.toggleAttribute('hidden', c.cave.on); if (!c.cave.on) drawCompass(c, c.boss.marker ? [...runes, c.boss.marker] : runes, coop.list); mateList(); $('sail').hidden = !boot || c.cave.on; $('cross').hidden = boot; if (boot && !c.cave.on) drawSail(c, gear); if (!$('tele').hidden) telemetry(c);
-  const bag = `Beeren ${p.food}, Holz ${p.wood}${input.touch ? '' : `, Proviant ${c.vorrat.n}`}${p.chain ? `, Parry-Kette ${p.chain}` : ''}${c.home.status}`; if ($('bag').textContent !== bag) $('bag').textContent = bag;
+  const bag = `Beeren ${p.food}, Holz ${p.wood}${input.touch ? '' : `, Proviant ${c.vorrat.n}`}${p.chain ? `, Parry-Kette ${p.chain}` : ''}${c.home.status}${c.cave.bag}`; if ($('bag').textContent !== bag) $('bag').textContent = bag;
   const goal = c.cave.goal || (n === runes.length ? c.boss.goal() : !boot && !n && Math.hypot(p.pos.x - c.world.start.x, p.pos.z - c.world.start.z) < 60 ? 'Geh auf den Steg und steig ins Boot' : `Finde die Runensteine: ${n} von ${runes.length}`); if ($('goal').textContent !== goal) $('goal').textContent = goal;
   const mode = c.cave.on ? (boot ? 'hb' : 'h') : boot ? 'b' : p.mode === 'gast' ? 'g' : 'l'; if ($('keys').dataset.m !== mode) { $('keys').dataset.m = mode; $('keys').innerHTML = (mode === 'hb' ? [['W S', 'Rudern'], ['A D', 'Lenken'], ['F', 'Aussteigen'], ['P', 'Testpanel']] : mode === 'h' ? [['W A S D', 'Laufen'], ['F', 'Nehmen, bauen'], ['Shift', 'Sprinten'], ['P', 'Testpanel']] : mode === 'g' ? [['F', 'Aufstehen'], ['Shift', 'Hinauslehnen'], ['C', 'Schöpfen'], ['V', 'Fernrohr'], ['M', 'Karte'], ['P', 'Testpanel']] : boot ? [['W S', 'Segel'], ['A D', 'Ruder'], ['Leertaste', 'Proviant'], ['Q', 'Trommel'], ['E', 'Gesang'], ['Shift+Q E', 'Schot'], ['T', 'Auto-Trimm'], ['Shift', 'Hinauslehnen'], ['C', 'Schöpfen'], ['V', 'Fernrohr'], ['J', 'Werft'], ['M', 'Karte'], ['P', 'Testpanel']] : [['Maus L', 'Schlag'], ['1 bis 5', 'Waffe'], ['Maus R', 'Schild'], ['Q E', 'Ausweichen'], ['C', 'Rolle'], ['H', 'Boot rufen'], ['J', 'Werft'], ['B', 'Feuer'], ['N', 'Haus'], ['V', 'Fernrohr'], ['M', 'Karte'], ['P', 'Testpanel']]).map(([k, t]) => `<kbd>${k}</kbd>${t}`).join(' '); }
 }
