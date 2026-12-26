@@ -184,7 +184,7 @@ void main(){ vec3 d=vW-cameraPosition; float l=length(d); d/=l; float s=.0042/(1
   }
   update(dt, lamp, on, guide) {
     const u = this.uniforms, z = this.ctx.camera.position.z, x = this.ctx.camera.position.x; this.mix = x > 40 && z > 125 ? 0 : 1 - smooth(74, 126, z); this.tone(); const Z = this.zones; if (Z.schacht) Z.schacht.visible = z > 84; if (Z.kaverne) Z.kaverne.visible = z < (this.neu ? 116 : 96) || z < 138 && x < 40;
-    u.uTime.value += dt; if (this.pano) { this.pano.update(dt, this.zones.kaverne?.visible); u.uLuftK.value = 0.88 * this.mix; if (this.pano.known && !this.mid) this.middle(); } if (this.far) this.far.value.x = FOG.kaverne[0] * this.data.mood.fog * (0.72 + 0.55 * u.uVeil.value); u.uLamp.value.copy(lamp); u.uLampOn.value += (on - u.uLampOn.value) * Math.min(1, dt * 2.5); u.uGuide.value += (guide - u.uGuide.value) * Math.min(1, dt); this.px.value = this.ctx.renderer.domElement.height; this.light();
+    u.uTime.value += dt; if (this.pano) { this.pano.update(dt, this.zones.kaverne?.visible); u.uLuftK.value = 0.88 * this.mix; if (this.pano.known && !this.mid && this.zones.kaverne) this.middle(); } if (this.far) this.far.value.x = FOG.kaverne[0] * this.data.mood.fog * (0.72 + 0.55 * u.uVeil.value); u.uLamp.value.copy(lamp); u.uLampOn.value += (on - u.uLampOn.value) * Math.min(1, dt * 2.5); u.uGuide.value += (guide - u.uGuide.value) * Math.min(1, dt); this.px.value = this.ctx.renderer.domElement.height; this.light();
   }
   // Felsen im Abgrund, sobald bekannt ist, wo im Rundbild der helle Fluchtpunkt liegt: der Blick dorthin bleibt frei
   middle() {
