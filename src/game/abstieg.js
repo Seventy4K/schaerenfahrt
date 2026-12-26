@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Boat } from '../core/boat.js'; import { buildCavity, HALL, HEIGHTS, hutFit, hutSpot, FORM, RIM, SHAFT, stage, caveSeed, slip, spots } from '../core/hohlraum.js'; import { clamp, hashString, lerp, rng, smooth } from '../core/noise.js';
-import { BoatView } from './boatView.js'; import { Hoehle } from './hoehle.js'; import { Halle } from './halle.js'; import { lootDown, lootUp } from './tiere.js'; import { ghost, hutMaterial, Huette, piles } from './huette.js'; import { Helling } from './helling.js'; import { Kraken } from './kraken.js'; import { Rundbild } from './rundbild.js'; import { Schleier } from './schleier.js'; import { Wracks } from './wrack.js'; import D from '../data/hoehle.json';
+import { BoatView } from './boatView.js'; import { Hoehle } from './hoehle.js'; import { Halle } from './halle.js'; import { Hoehlenklang } from './hoehlenklang.js'; import { lootDown, lootUp } from './tiere.js'; import { ghost, hutMaterial, Huette, piles } from './huette.js'; import { Helling } from './helling.js'; import { Kraken } from './kraken.js'; import { Rundbild } from './rundbild.js'; import { Schleier } from './schleier.js'; import { Wracks } from './wrack.js'; import D from '../data/hoehle.json';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a), _a = V(), _b = V(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = V(1, 1, 1), UP = V(0, 1, 0), T = D.kraken.times, N = 30;
 
 export class Abstieg {
@@ -11,7 +11,7 @@ export class Abstieg {
   // api: setGear(n), board(), home() bringt Figur und Schiff nach Hause, save()
   // tief = gespeicherter Stand unten: haus gebaut, platz [x, z, Richtung], stoff = eingesammelte Fundstücke, halle = dasselbe für die große Halle und ihre Feuer, ort = letzter Aufwachplatz; drin, teile, boot nur für den Wiedereinstieg
   constructor(ctx, api, tief) {
-    this.ctx = ctx; this.api = api; this.state = null; this.t = 0; this.on = false; this.stay = 0; this.found = new Set(); this.kraken = new Kraken(ctx); this.veil = new Schleier(ctx); this.open = 0; this.dock = D.dock; this.seen = new Set();
+    this.ctx = ctx; this.api = api; this.state = null; this.t = 0; this.on = false; this.stay = 0; this.found = new Set(); this.kraken = new Kraken(ctx); this.veil = new Schleier(ctx); this.klang = new Hoehlenklang(this); this.open = 0; this.dock = D.dock; this.seen = new Set();
     const steht = w => !!(w?.haus || w?.halle?.haus), old = steht(tief); this.home = old ? tief.stelle ?? null : -1; this.caves = new Map([['heim', this.room(old ? tief : null)]]); if (!old && tief?.stelle >= 0) this.caves.set(tief.stelle, { ...this.room(tief), form: FORM });
     for (const k in tief?.weitere || {}) { const w = tief.weitere[k]; this.caves.set(+k, { ...this.room(w), form: steht(w) ? w.form || 1 : FORM }); } /* Nur wo ein Haus steht, bleibt die Höhle, wie sie war (ohne Angabe: Form 1). Alle anderen bekommen die neueste Form, Funde und Feuer bleiben */ this.pick(null);
     this.was = old && tief.drin ? { ...tief, i: this.home } : Object.entries(tief?.weitere || {}).filter(([, w]) => w.drin).map(([k, w]) => ({ ...w, i: +k }))[0];
@@ -101,11 +101,11 @@ export class Abstieg {
     for (const o of c.scene.children) if (o.visible && !w.has(o)) { H.add(o); o.visible = false; }
   }
   leave() { // zurück nach oben, Figur steht danach zu Hause
-    if (!this.on) return; const c = this.ctx, r = this.real, p = c.player; this.api.setGear(0); if (p.mode === 'boot') p._detach(); for (const o of [p, c.water, c.fx, c.audio]) o.ctx = c; p.clash.ctx = c; lootUp(this); c.boatView.dispose(); c.boat = r.boat; c.boatView = r.view; c.ocean.depthAt = r.depth; for (const o of this.hidden) o.visible = true; this.hidden.clear();
+    if (!this.on) return; this.klang.stop(); const c = this.ctx, r = this.real, p = c.player; this.api.setGear(0); if (p.mode === 'boot') p._detach(); for (const o of [p, c.water, c.fx, c.audio]) o.ctx = c; p.clash.ctx = c; lootUp(this); c.boatView.dispose(); c.boat = r.boat; c.boatView = r.view; c.ocean.depthAt = r.depth; for (const o of this.hidden) o.visible = true; this.hidden.clear();
     for (const k in r.uni) { const u = c.sky.uniforms[k]; if (typeof r.uni[k] === 'number') u.value = r.uni[k]; else u.value.copy(r.uni[k]); } [c.scene.fog.near, c.scene.fog.far] = r.fog; c.camera.far = r.far; c.camera.updateProjectionMatrix(); c.water.uniforms.uCut.value = -1e6; this.hole.dispose(); this.lamp.removeFromParent(); this.lamp.dispose(); this.hearth.removeFromParent(); this.hearth.dispose(); for (const k in this.sites) this.sites[k].hut = this.sites[k].piles = this.sites[k].cav = null; this.halle = this.gen2 = this.placing = this.ghost = null; this.stuff.removeFromParent(); this.stuff.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); this.tex.dispose(); this.hole = this.white = this.real = this.inner = null; this.on = false; this.api.home(); this.kraken.group.visible = false; c.sky.haze.dt = 9; this.api.save();
   }
   abort() { if (this.on) this.leave(); else if (this.state === 'griff') { const b = this.ctx.boat; b.place(this.hold.x, this.hold.z, this.hold.h); this.gen = null; this.hole?.dispose(); this.hole = null; this.kraken.group.visible = false; } this.state = null; this.veil.set(0, 0); }
-  dispose() { if (this.on) { const cam = this.ctx.camera; cam.far = this.real.far; cam.updateProjectionMatrix(); } this.hole?.dispose(); this.tex?.dispose(); }
+  dispose() { this.klang.stop(); if (this.on) { const cam = this.ctx.camera; cam.far = this.real.far; cam.updateProjectionMatrix(); } this.hole?.dispose(); this.tex?.dispose(); }
 
   things() { // Planken, Riemen, Laterne; dieselben 30 Planken stürzen mit, treiben im Becken und werden das neue Boot
     const g = this.stuff = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: '#7a5a3a', roughness: 0.8 }), iron = new THREE.MeshStandardMaterial({ color: '#2a2724', roughness: 0.6, metalness: 0.4 }), glow = new THREE.MeshBasicMaterial({ color: 0xffb060, toneMapped: false }); this.ctx.scene.add(g); const P = this.planks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.045, 1.7), wood, N); P.frustumCulled = false; P.castShadow = true; g.add(P);
@@ -184,8 +184,5 @@ this.low = shine.clone().scale(1, 0.4, 1); this.faint = this.shine.clone(); this
     if (this.halle?.in) for (const f of this.halle.fires) if (f.k > 0.05) { const d = Math.hypot(f.x - p.pos.x, f.z - p.pos.z); if (d < nd) { nd = d; near = _b.set(f.x, f.y + 3, f.z); this.hearth.intensity = 34 * f.k * (0.9 + 0.1 * Math.sin(c.time * 9)); } } if (near) this.hearth.position.copy(near); else this.hearth.intensity = 0; // ein Punktlicht für die nächste Feuerstelle
     this.wracks.update(c.time); this.ambience(dt); this.camera(); this.hole.update(dt, this.lampAt, on * flick, guide);
   }
-  ambience(dt) { // Fall nah und fern, Tropfen mit langem Hall, selten ein tiefes Grollen
-    const A = this.ctx.audio, p = this.ctx.camera.position; if ((this.wet = (this.wet || 0) - dt) < 0) { this.wet = 1.1; const v = Math.min(1, [[...SHAFT.fall, 26], ...(this.plan.form > 1 ? this.plan.ledges.filter(l => l.wet).map(l => [this.plan.lane(l.z) + l.s * (l.e - 10), l.z, 50]) : [[HALL.left.x + 14, -78, 60], [HALL.right.x - 12, -40, 60]]), [-76, -244, 45]].reduce((q, [x, z, r]) => q + 1 / (1 + (Math.hypot(p.x - x, p.y, p.z - z) / r) ** 2), 0)); this.sound(1, (a, d, t) => { a._n(d, t, 2.6, 'lowpass', 620, 560, 0.4, 0.34 * v + 0.05, 1.1, a.brown); a._n(d, t, 2.6, 'bandpass', 1700, 1500, 0.4, 0.05 * v, 1.1); }); }
-    if ((this.drip = (this.drip || 0) - dt) < 0) { this.drip = rnd(0.4, 2.4); const f = rnd(900, 2100); this.sound(rnd(0.2, 0.6), (a, d, t) => { a._o(d, t, 0.09, 'sine', f, f * 1.5, 0.12, 0.004); a._o(d, t + 0.32, 0.09, 'sine', f, f * 1.5, 0.03, 0.004); }); } if ((this.groan = (this.groan ?? 25) - dt) < 0) { this.groan = rnd(22, 45); this.roar(0.22, 0.6); }
-  }
+  ambience(dt) { this.klang.update(dt, this.ctx.camera.position, [[...SHAFT.fall, 26], ...(this.plan.form > 1 ? this.plan.ledges.filter(l => l.wet).map(l => [this.plan.lane(l.z) + l.s * (l.e - 10), l.z, 50]) : [[HALL.left.x + 14, -78, 60], [HALL.right.x - 12, -40, 60]]), [-76, (this.plan.rim ?? RIM.z) + 4, 45]]); }
 }

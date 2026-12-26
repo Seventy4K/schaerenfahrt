@@ -28,3 +28,5 @@ Trommellied und Handtrimm: Q öffnet die Liedwahl, 1 2 3 wählen und trommeln, d
 Größe der Oberfläche: wächst mit dem Bildschirm (`src/game/ui.js`, Bezugsmaße in `data/ui.json`). In `style.css` weiter px schreiben, der Build macht daraus rem. Maße, die JavaScript setzt, mit `ui.k` malnehmen oder in rem angeben.
 Dev-Modus: im Menü einschaltbar (`src/game/dev.js`, gespeichert in `store.dev`), Panel auf P oder unter „Mehr“. Prüfen nach dem Bauen: `node tools/dev.mjs <ordner> [pc|quer|hoch|ipad]`.
 Browserzoom: `src/game/zoom.js` sperrt Fingerzoom und Doppeltipp-Zoom, Prüfung nach dem Bauen mit `node tools/zoom.mjs`.
+
+Streicher in der Höhle: `src/data/streicher.mp3`, gespielt mit dem SoundFont MuseScore_General (MIT-Lizenz, Copyright 2018-2021 S. Christian Collins, 2014-2017 Michael Cowgill, 2000-2008 Frank Wen; Streicherensembles aus VSCO 2 Community Edition, CC0, Versilian Studios). Neu bauen: `python3 tools/streicher/streicher.py`.

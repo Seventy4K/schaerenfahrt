@@ -1,4 +1,5 @@
 {
+  "klang": { "hall": 4.6, "fall": 0.21, "gischt": 0.06, "raum": 0.012, "streicher": 0.55, "weichen": 0.5, "pause": 240 },
  "_hinweis": "Kraken und Höhle. Längen in m, Zeiten in s. Der Kraken greift an den Fangarmen, wer dort länger als hold Sekunden im Umkreis reach bleibt.",
  "kraken": {
   "reach": 30,

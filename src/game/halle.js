@@ -34,7 +34,7 @@ export class Halle {
     const c = this.cave.ctx; this.feuer.add(f.id); c.audio.play('rune', { vol: 0.9 }); c.fx.sparks({ x: f.x, y: f.y + 1.8, z: f.z }, { n: 50, speed: 6 }); c.fx.shake(0.3); this.cave.roar(0.35, 0.55); this.open = H.fog.open; // der Nebel reißt auf
     this.cave.api.save();
   }
-  enter() { this.in = true; const c = this.cave; if (!this.seen) { this.seen = true; this.open = 0; this.wait = 5; c.sound(1.5, (A, d, t) => { A._n(d, t, 7, 'lowpass', 90, 420, 0.5, 0.8, 3, A.brown); for (const [f, k] of [[55, 0.35], [82.5, 0.22], [110, 0.12]]) A._o(d, t + 0.4, 7, 'sine', f, f * 1.01, k, 2.4); }); } }
+  enter() { this.in = true; const c = this.cave; if (!this.seen) { this.seen = true; this.open = 0; this.wait = 5; } if (c.ctx.player.mode === 'boot') c.klang.streicher(); } // mit dem Boot hinaus in die Halle: Streicher. Wer zu Hause aufwacht, hört keine
   collide(x, z, r = 0.4) { for (const f of this.fires) for (const [ox, rad] of [[0, 1.45], [-2.6, 0.6], [2.6, 0.6]]) { const a = Math.atan2(f.x - this.light0[0], f.z - this.light0[1]), X = f.x + Math.cos(a) * ox, Z = f.z - Math.sin(a) * ox, dx = x - X, dz = z - Z, d = Math.hypot(dx, dz), m = rad + r; if (d < m && d > 1e-4) { x = X + dx / d * m; z = Z + dz / d * m; } } return [x, z]; }
   update(dt, u) {
     if (this.cave.hole.zones.kaverne.visible) this.tiere.update(dt);

@@ -38,17 +38,17 @@ export class Audio {
       this.probe = 0.5; let n = 0; for (let i = 0; i < 12; i++) { const a = i * 2.4, r = 6 + i * 4; if (c.world.heightAt(P.x + Math.cos(a) * r, P.z + Math.sin(a) * r) < 0) n += r < 26 ? 1.4 : 0.8; }
       this.near = clamp(n / 9, 0, 1); this.river = c.world.riverAt ? clamp(c.world.riverAt(P.x, P.z), 0, 1) : 0; this.forest = c.world.forestAt ? c.world.forestAt(P.x, P.z) : 0; this.dry = c.world.dryAt?.(P.x, P.z) ?? 0; this.moor = c.world.moorAt?.(P.x, P.z) ?? 0; if (!c.paused) wecken(this.ac);
     }
-    const quiet = c.paused ? 0.35 : 1, t = this.t, gust = 0.75 + 0.25 * Math.sin(t * 0.43 + 1.3 * Math.sin(t * 0.17)), s = clamp(w / 14, 0, 1.45), rain = c.wind?.rain ?? 0;
+    const quiet = c.paused ? 0.35 : 1, t = this.t, gust = this.tief ? 0 : 0.75 + 0.25 * Math.sin(t * 0.43 + 1.3 * Math.sin(t * 0.17)), s = clamp(w / 14, 0, 1.45), rain = c.wind?.rain ?? 0, off = this.tief ? 0 : 1; this.tief?.mix(quiet); // unter dem Meer weht nichts und brandet nichts (hoehlenklang.js)
     set(L.regen.g, 0.055 * rain * rain * quiet, 0.8); set(L.prassel.g, 0.075 * rain * (0.85 + 0.15 * gust) * quiet, 0.8); set(L.orgel.g, 0.5 * clamp(s - 0.95, 0, 0.5) * gust * quiet, 0.5); set(L.orgel.f, 150 + 90 * gust, 0.4);
     set(L.wind.g, (0.05 + 0.34 * s * s) * gust * quiet); set(L.wind.f, 260 + 520 * s * gust);
     set(L.pfeif.g, 0.05 * clamp(s - 0.45, 0, 1) * gust * quiet); set(L.pfeif.f, 420 + 260 * gust * s);
     const roll = 0.55 + 0.45 * Math.sin(t * 0.72 + Math.sin(t * 0.31) * 1.4), sea = clamp((c.ocean?.height ?? 0.5) / 2, 0.15, 1);
-    set(L.meer.g, this.near * (0.12 + 0.3 * sea) * (0.5 + 0.5 * roll) * quiet, 0.4); set(L.meer.f, 380 + 500 * roll);
-    set(L.schaum.g, (this.near * (0.012 + 0.03 * sea) * roll * roll + (this.river || 0) * 0.022) * quiet, 0.3);
+    set(L.meer.g, off * this.near * (0.12 + 0.3 * sea) * (0.5 + 0.5 * roll) * quiet, 0.4); set(L.meer.f, 380 + 500 * roll);
+    set(L.schaum.g, off * (this.near * (0.012 + 0.03 * sea) * roll * roll + (this.river || 0) * 0.022) * quiet, 0.3);
     const v = c.player?.mode === 'boot' || c.player?.ride || c.player?.deck ? Math.abs((c.player.ride || c.player.deck || c).boat?.tel?.speed ?? 0) / (c.boat?.d?.pace || 1) : 0; set(L.rumpf.g, clamp(v / 7, 0, 1) * 0.085 * (0.8 + 0.2 * Math.sin(t * 2.3)) * quiet, 0.2); set(L.rumpf.f, 420 + v * 105);
     set(L.wald.g, (this.forest || 0) * 0.016 * (0.4 + s) * gust * quiet * (1 - this.near * 0.5), 0.5);
     const day = c.day ?? 0.5; if (!c.paused && w < 12 && c.player?.mode !== 'boot' && (this.moor > 0.5 || this.dry > 0.6) && (this.croakAt = (this.croakAt ?? 1) - dt) <= 0) { if (this.moor > 0.5) { this.croakAt = rnd(1.5, 5); this._frog(); } else { this.croakAt = rnd(1.2, 3.5); this._cricket(); } }
-    if (!c.paused && (this.birdAt -= dt) <= 0) { this.birdAt = rnd(5, 14); if (day > 0.25 && day < 0.75 && w < 11 && this.near < 0.9 && c.player?.mode !== 'boot') this._bird(); }
+    if (off && !c.paused && (this.birdAt -= dt) <= 0) { this.birdAt = rnd(5, 14); if (day > 0.25 && day < 0.75 && w < 11 && this.near < 0.9 && c.player?.mode !== 'boot') this._bird(); }
   }
 
   _out(o, wet = 0, bus = this.master) { // Lautstärke, Entfernung und Seite relativ zur Kamera
