@@ -19,9 +19,16 @@ const _p = new THREE.Vector2();
 // Farbe des Rundbilds in Blickrichtung wd, samt Wolken, Fließen und Stimmung
 const BILD_GLSL = `
 uniform sampler2D uPano,uInfo,uPanoB,uInfoB,uNoise; uniform float uTime,uDim,uVeil,uDa,uMix,uBlick; uniform vec3 uTint; ${MAP_GLSL}${GAP_GLSL}
+// Weich vergrößern (B-Spline aus vier Abfragen): ohne das sieht man oben, wo ein Bildpunkt viele am Schirm füllt, das Raster
+vec3 weich(sampler2D t, vec2 uv, vec2 dx, vec2 dy, float k){ vec3 h=textureGrad(t,uv,dx,dy).rgb; if(k<=0.) return h; vec2 S=vec2(textureSize(t,0)), p=uv*S-.5, f=fract(p), i=p-f, f2=f*f, f3=f2*f;
+  vec2 a=(1.-f)*(1.-f)*(1.-f)/6., b=(4.-6.*f2+3.*f3)/6., c=(1.+3.*f+3.*f2-3.*f3)/6., g0=a+b, g1=1.-g0, u0=(i-.5+b/g0)/S, u1=(i+1.5+f3/6./g1)/S;
+  return mix(h,(textureLod(t,u0,0.).rgb*g0.x+textureLod(t,vec2(u1.x,u0.y),0.).rgb*g1.x)*g0.y+(textureLod(t,vec2(u0.x,u1.y),0.).rgb*g0.x+textureLod(t,u1,0.).rgb*g1.x)*g1.y,k); }
 vec3 bild(vec3 wd){ vec3 d=vec3(wd.x*cos(uBlick)+wd.z*sin(uBlick),wd.y,wd.z*cos(uBlick)-wd.x*sin(uBlick)); vec2 uv=pano(d); if(abs(uv.x-.5)>.4995)return vec3(.05,.07,.08)*uDim;
-  vec3 c=mix(texture2D(uPano,uv).rgb,texture2D(uPanoB,uv).rgb,uMix); c*=1.-.45*smoothstep(.10,.35,min(c.g,c.b)-c.r); // Adern in der Ferne nur ahnen lassen
+  vec2 dx=dFdx(uv), dy=dFdy(uv), W=fwidth(uv)*vec2(textureSize(uPano,0)); float gross=smoothstep(.95,.45,max(W.x,W.y)); // 1 = hier ist das Bild vergrößert
+  vec3 c=weich(uPano,uv,dx,dy,gross); if(uMix>0.) c=mix(c,weich(uPanoB,uv,dx,dy,gross),uMix); c*=1.-.45*smoothstep(.10,.35,min(c.g,c.b)-c.r); // Adern in der Ferne nur ahnen lassen
   vec3 info=mix(texture2D(uInfo,uv).rgb,texture2D(uInfoB,uv).rgb,uMix); vec2 q=info.rg; float far=q.r; // far 0..1 = 100 m bis 17 km, logarithmisch
+  // Hoch oben reicht die Auflösung nie für nahen Fels: feine Struktur aus dem Rauschen dazu, je näher, desto kräftiger
+  vec2 st=d.xz/(1.+max(d.y,-.5)); vec4 r1=texture2D(uNoise,st*2.3), r2=texture2D(uNoise,st*5.9+r1.rg*.12), r3=texture2D(uNoise,st*14.7+r2.gb*.10); float nah=gross*smoothstep(.62,.30,far)*(1.-q.g)*(1.-info.b); c*=1.+nah*((r1.b-.5)*.35+(r2.r-.5)*.75+(r3.g-.5)*.75);
   // Wasserfälle: das Bild liefert weiche Bahnen, hier fließen Strähnen langsam hinab, ferne langsamer. Zwei feste Tempi statt eines je Bildpunkt, sonst verzerrt sich das Muster mit der Zeit
   float a=atan(d.x,-d.z), e=d.y, t=uTime, dist=smoothstep(.46,.62,far);
   float n1=texture2D(uNoise,vec2(a*21.,(e+t*.0085)*3.4)).r*.45+texture2D(uNoise,vec2(a*39.+.3,(e+t*.0120)*6.5)).g*.35+texture2D(uNoise,vec2(a*64.+.7,(e+t*.0150)*13.)).b*.20;
