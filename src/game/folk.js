@@ -70,7 +70,7 @@ export class Folk {
   }
 
   // ---- Regeln
-  tell(g, text, s = 7) { this.ctx.toast(`${g.f.name}: „${text}“`, s); }
+  tell(g, text, s = 7, how = 'toast') { this.ctx[how](`${g.f.name}: „${text}“`, s); }
   guarded(g) { return (this.ctx.enemies?.list || []).some(e => !e.dead && away(e.pos, g.camp) < D.freieLuft); }
   site(g) { const p = g.camp; return this.ctx.home.sites.filter(s => s.type === g.f.wunsch).sort((a, b) => away(a, p) - away(b, p))[0]; }
   free(g, who) { // Losbinden, auch durch Mitspieler
@@ -82,8 +82,8 @@ export class Folk {
   act(a, name) { const g = this.list.find(g => g.nr === a[0]); if (!g) return; if (a[1] === WARTET) this.free(g, name); else if (a[1] === ZUHAUSE) this.moveIn(g); }
   interact(x, z) {
     const p = { x, z }; for (const g of this.list) {
-      if (g.state === GEFANGEN) { if (away(p, g.camp) < D.greifen) return { label: `${g.f.name} losbinden`, act: () => { if (this.guarded(g)) return this.ctx.toast('Besiege zuerst die Wache in der Nähe.', 3); this.free(g); this.send(g); } }; }
-      else if (g.fig.root.visible && away(p, g.fig.pos) < D.reden) return { label: `Mit ${g.f.name} sprechen`, act: () => { const W = WORDS[g.f.id], L = g.state === WARTET ? W.warten : granted(g.f, this.ctx.home.home, this.ctx.home.sites) ? W.daheim : W.fern; this.tell(g, L[g.say++ % L.length], 5); } };
+      if (g.state === GEFANGEN) { if (away(p, g.camp) < D.greifen) return { label: `${g.f.name} losbinden`, act: () => { if (this.guarded(g)) return this.ctx.nein(), this.ctx.toast('Besiege zuerst die Wache in der Nähe.', 3); this.free(g); this.send(g); } }; }
+      else if (g.fig.root.visible && away(p, g.fig.pos) < D.reden) return { label: `Mit ${g.f.name} sprechen`, act: () => { const W = WORDS[g.f.id], L = g.state === WARTET ? W.warten : granted(g.f, this.ctx.home.home, this.ctx.home.sites) ? W.daheim : W.fern; this.tell(g, L[g.say++ % L.length], 5, 'note'); } };
     } return null;
   }
   gifts() { // nach jeder Rast

@@ -186,7 +186,7 @@ export class Boss {
   // ---------- Ablauf ----------
   interact(x, z) {
     const A = this.arena; if (!A || this.foe || this.busy > 0 || this.quiet > 0 || hyp(x - A.x, z - A.z) > 2.7) return null; const n = this.ctx.terrain.runes.filter(r => r.active).length, all = this.ctx.terrain.runes.length;
-    if (n < all) return { label: `Der Anker sitzt fest. Noch ${all - n === 1 ? 'ein Runenstein schläft' : `${all - n} Runensteine schlafen`}`, act: null }; return { label: this.won ? 'Tjalvar noch einmal herausfordern' : 'Den Anker aus dem Boden ziehen', act: () => this.start() };
+    if (n < all) return null; return { label: this.won ? 'Tjalvar noch einmal herausfordern' : 'Den Anker aus dem Boden ziehen', act: () => this.start() };
   }
   start() {
     const c = this.ctx, A = this.arena, p = c.player, n = 1 + (c.enemies.net?.figures() || []).filter(f => hyp(f.pos.x - A.x, f.pos.z - A.z) < 80).length; this.hpMax = Math.round(D.hp * (1 + data.coopHp * (n - 1))); c.enemies.net?.op('boss', [1, this.hpMax]); const l = hyp(p.pos.x - A.x, p.pos.z - A.z) || 1, bx = A.x - (p.pos.x - A.x) / l * 2.6, bz = A.z - (p.pos.z - A.z) / l * 2.6, e = c.enemies.spawn(bx, bz, TYP); e.nid = NID; e.home = { x: A.x, z: A.z }; e.heading = Math.atan2(-(p.pos.x - bx), -(p.pos.z - bz)); this.begin();

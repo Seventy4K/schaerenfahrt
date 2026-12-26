@@ -108,7 +108,7 @@ export class Homestead {
   get siteHere() { return this.home && this.home.site >= 0 ? this.sites[this.home.site] : null; }
   toggle() {
     const c = this.ctx, p = c.player; if (this.placing) return this.cancel(); if (p.mode !== 'land') return;
-    if (!this.home && p.wood < D.wood) return c.toast(`Dein Haus braucht ${D.wood} Holz. Du hast ${p.wood}. Fälle Bäume mit der Axt.`);
+    if (!this.home && p.wood < D.wood) return c.nein('bag'), c.toast(`Dein Haus braucht ${D.wood} Holz. Du hast ${p.wood}. Fälle Bäume mit der Axt.`);
     this.placing = { turn: 0, x: 0, z: 0, heading: 0, check: null, site: -1 }; c.toast(this.home ? 'Umziehen: Such einen Platz und klick. Das kostet nichts.' : 'Such einen Platz für dein Haus und klick.', 5);
   }
   cancel() { this.placing = null; this.ghost.visible = false; }
@@ -120,7 +120,7 @@ export class Homestead {
     if (g.check.ok && g.site < 0 && this.boxes.some(b => { const [x, z] = toLocal(g, b.x, b.z); return Math.abs(x) < W + b.hx && z > FRONT - b.hx && z < B + b.hx; })) { g.check.ok = false; g.check.reason = 'Hier steht schon etwas'; }
     this.ghost.visible = true; this.ghost.position.set(g.x, g.check.floor, g.z); this.ghost.rotation.y = g.heading; this.ghostMat.color.set(!g.check.ok ? 0xe0604a : g.site >= 0 ? 0xffcf6a : 0x7fe0a0);
     const set = I.clicked.left || I.pressed.has('KeyF'), stop = I.clicked.right; I.clicked.left = I.clicked.right = false; I.pressed.delete('KeyF'); I.buttons.left = I.buttons.right = false;
-    if (stop) return this.cancel(); if (!set) return; if (!g.check.ok) return c.toast(g.check.reason + '. Hier geht es nicht.', 2);
+    if (stop) return this.cancel(); if (!set) return; if (!g.check.ok) return c.nein(), c.toast(g.check.reason + '. Hier geht es nicht.', 2);
     const first = !this.home; if (first) p.wood -= D.wood; this.cancel(); this.settle(g.x, g.z, g.heading, g.site); this.arrive(first);
   }
   settle(x, z, heading, site = -1) {
@@ -147,12 +147,12 @@ export class Homestead {
     return { label: 'Ausruhen', act: () => this.rest() };
   }
   rest() {
-    const c = this.ctx, p = c.player; if ((c.enemies?.list || []).some(e => !e.dead && e.pos.distanceTo(p.pos) < D.rest.foeRadius)) return c.toast('Hier sind Gegner in der Nähe. So findest du keine Ruhe.', 3);
-    const night = Math.abs(c.day - 0.5) > 0.24; p.hp = p.maxHp; this.rested = D.rest.seconds; if (night) c.day = 0.3; p.maxStamina = this.baseStamina + D.rest.stamina; p.stamina = p.maxStamina; this.moor(); c.audio?.play('beere');
+    const c = this.ctx, p = c.player; if ((c.enemies?.list || []).some(e => !e.dead && e.pos.distanceTo(p.pos) < D.rest.foeRadius)) return c.nein(), c.toast('Hier sind Gegner in der Nähe. So findest du keine Ruhe.', 3);
+    const night = Math.abs(c.day - 0.5) > 0.24; p.hp = p.maxHp; this.rested = D.rest.seconds; if (night) { c.day = 0.3; c.blende(); } p.maxStamina = this.baseStamina + D.rest.stamina; p.stamina = p.maxStamina; this.moor(); c.audio?.play('beere');
     c.toast(`${night ? 'Du hast bis zum Morgen geschlafen.' : 'Du hast dich ausgeruht.'} Volles Leben und ${D.rest.seconds / 60} Minuten lang mehr Ausdauer.`, 5);
   }
   spawn() { const h = this.home; if (!h) return null; this.moor(); const [x, z] = toWorld(h, 0, FRONT + 0.7); return { x, z, heading: h.heading }; } // vor der Tür, Blick nach draußen
-  prompt() { const g = this.placing; return !g ? '' : g.check && !g.check.ok ? g.check.reason : g.site >= 0 ? `${KIND[this.sites[g.site].type]} „${this.sites[g.site].name}“: Haus hier errichten` : 'Haus hier errichten (Q/E drehen, N abbrechen)'; }
+  prompt() { const g = this.placing; return !g ? '' : g.check && !g.check.ok ? g.check.reason : g.site >= 0 ? 'Haus hier errichten' : 'Haus hier errichten (Q/E drehen, N abbrechen)'; }
   get status() { return this.rested > 0 ? `, ausgeruht ${Math.floor(this.rested / 60)}:${String(Math.floor(this.rested % 60)).padStart(2, '0')}` : ''; }
 
   update(dt) {

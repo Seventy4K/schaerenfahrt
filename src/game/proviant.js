@@ -9,8 +9,8 @@ export class Vorrat {
   add(k) { const n = Math.min(k, P.max - this.n); this.n += n; if (n) this.ctx.audio?.play?.('proviant'); return n; }
   use() {
     const c = this.ctx, b = c.boat, S = b.schub; if (b.capsized || !S.ready) return false;
-    if (this.n < 1) { c.toast('Kein Proviant an Bord. Halte Ausschau nach Kisten mit rotem Wimpel.', 3); return false; }
-    if (b.tel.grounded) { c.toast('Das Boot sitzt auf Grund. Erst freikommen, dann Proviant nutzen.', 3); return false; }
+    if (this.n < 1) { c.nein?.(); c.toast('Kein Proviant an Bord. Halte Ausschau nach Kisten mit rotem Wimpel.', 3); return false; }
+    if (b.tel.grounded) { c.nein?.(); c.toast('Das Boot sitzt auf Grund. Erst freikommen, dann Proviant nutzen.', 3); return false; }
     S.start(b.d); this.n--; c.player.eatT = c.player.t; c.audio?.play?.('schub'); c.fx?.shake?.(0.22);
     const h = b.heading(), l = b.d.length / 2; for (const s of [-1, 1]) c.fx?.splash?.(_v.set(b.pos[0] + Math.sin(h) * l + Math.cos(h) * s * 0.6, b.pos[1] + 0.2, b.pos[2] + Math.cos(h) * l - Math.sin(h) * s * 0.6), 16, 1.2); return true;
   }

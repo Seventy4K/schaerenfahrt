@@ -69,7 +69,7 @@ export class Wandel {
     const c = this.ctx, w = c.world, p = c.player.pos, r = Math.hypot(p.x, p.z), el = $('storm'), lv = d < data.hurtAt ? 2 : d < data.warnAt ? 1 : 0;
     if (lv > this.warned) c.toast(lv === 2 ? 'Der Wandelsturm zerrt an dir! Weg von der Wolkenwand, dort drin überlebt niemand.' : 'Der Wandelsturm ist nah. Halte Abstand zur Wolkenwand.', 5); if (lv >= this.warned || d > data.warnAt + 80) this.warned = lv;
     if (r > w.core + 20 && !this.told) { this.told = true; c.toast('Hier draußen bleibt nichts, wie es ist: Einmal pro Stunde zieht der Wandelsturm vorbei und formt das Land neu.', 8); }
-    if (!el) return; let txt = ''; const m = Math.max(0, Math.round((d - data.killAt) / 10) * 10); if (d < data.warnAt) txt = `Wandelsturm: noch ${m} m bis zur Wolkenwand`; else if (r > w.core) { const e = this.core.eta(p.x, p.z, this.t) / 60; txt = `Wandelring: Sturm in ${e < 1.5 ? 'einer Minute' : Math.round(e) + ' Minuten'}`; }
+    if (!el) return; let txt = ''; const m = Math.max(0, Math.round((d - data.killAt) / 10) * 10); if (d < data.warnAt) txt = `Wandelsturm ${m} m`; else if (r > w.core) { const e = this.core.eta(p.x, p.z, this.t) / 60; txt = `Wandelsturm in ${Math.max(1, Math.round(e))} min`; }
     if (el.textContent !== txt) el.textContent = txt; el.hidden = !txt; el.className = lv === 2 ? 'weh' : '';
   }
 

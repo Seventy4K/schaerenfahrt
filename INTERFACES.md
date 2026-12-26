@@ -12,7 +12,7 @@ Fertig (nicht ändern ohne es zu melden): core/noise.js, core/ocean.js, core/win
 
 ## ctx (gemeinsames Objekt, main.js baut es)
 { scene, camera, renderer, world, ocean, wind, boat, boatView, player, enemies, terrain, water, sky, fx, audio, input, quality:'niedrig'|'mittel'|'hoch',
-  time (Spielzeit s, läuft bei Pause/Hitstop nicht), day (0..1, 0.5=Mittag), paused, toast(text), debug:{forces:boolean} }
+  time (Spielzeit s, läuft bei Pause/Hitstop nicht), day (0..1, 0.5=Mittag), paused, toast(text) (Mitteilung im Spiel, unsichtbar solange data/ui.json "mitteilungen" false ist), note(text) (Text der Oberfläche, immer sichtbar), nein(id) (geht gerade nicht: Ton, Anzeige zuckt), blende() (kurz dunkel), debug:{forces:boolean} }
 
 ## World  – core/worldgen.js   (Agent WELT)
 `generateWorld(seedString, onProgress?) -> world` synchron, deterministisch, Ziel < 3 s:

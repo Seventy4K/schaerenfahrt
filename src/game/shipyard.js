@@ -43,7 +43,7 @@ export class Shipyard {
     let ok = true; if (near && floats(c, d, q.x, q.z, q.heading)) { if (!same) put(q.x, q.z, q.heading); }
     else { ok = H.bring(aboard ? x : p.pos.x, aboard ? z : p.pos.z) || H.bring(x, z); if (ok && aboard) b.moored = null; }
     if (!ok && !same) { this.swap(old.nr); put(x, z, h); }
-    if (aboard && !same) H.board(); H.toast(!ok ? `Hier ist das Wasser zu flach für ${d.id === 'knorr' ? 'den' : d.id === 'langschiff' ? 'das' : 'die'} ${name}. Geh näher an tiefes Wasser.` : aboard ? `Du steuerst jetzt: ${name}.` : `${name} liegt in deiner Nähe im Wasser.`); H.saved(); this.mark();
+    if (aboard && !same) H.board(); if (!ok) H.toast(!ok ? `Hier ist das Wasser zu flach für ${d.id === 'knorr' ? 'den' : d.id === 'langschiff' ? 'das' : 'die'} ${name}. Geh näher an tiefes Wasser.` : aboard ? `Du steuerst jetzt: ${name}.` : `${name} liegt in deiner Nähe im Wasser.`); H.saved(); this.mark();
   }
   swap(nr) { const c = this.host.ctx(); c.boat.setShip(nr); c.boatView.dispose(); c.boatView = new BoatView(c); }
 }
