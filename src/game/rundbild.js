@@ -20,7 +20,7 @@ const keep = async (key, cs, gaps) => { const b = []; for (const [c, t, q] of [[
 
 export class Rundbild {
   // seed = Zahl ungleich 0, fine = volle Auflösung. sink: gaps(9 Zahlen), begin(W, H), part(y, n, farbe, daten) mit Zeilen von unten nach oben, done(letzte Stufe), image(a, b), fail(). Es darf später kommen, bis dahin wartet alles
-  constructor(seed, fine) { this.key = `${BILD}/${seed}/${fine ? 4096 : 2048}`; this.seed = seed; this.steps = fine ? [1024, 2048, 4096] : [1024, 2048]; this.log = []; this.sink = null; this.w = []; this.t0 = performance.now(); this.run(); }
+  constructor(seed, fine, slow = () => false) { this.slow = slow; /* true = Bildrate niedrig, dann rechnet nur noch ein Faden */ this.key = `${BILD}/${seed}/${fine ? 4096 : 2048}`; this.seed = seed; this.steps = fine ? [1024, 2048, 4096] : [1024, 2048]; this.log = []; this.sink = null; this.w = []; this.t0 = performance.now(); this.run(); }
   attach(sink) { this.sink = sink; const l = this.log; this.log = []; for (const [f, ...a] of l) sink[f](...a); }
   tell(...m) { if (this.dead) return; if (this.sink) this.sink[m[0]](...m.slice(1)); else { this.log.push(m); if (m[0] === 'done') { const i = this.log.findLastIndex(l => l[0] === 'begin'); this.log = this.log.filter((l, j) => j >= i || l[0] === 'gaps'); } } } // gröbere Stufen vergessen, sobald eine feinere fertig ist
   async run() {
@@ -31,7 +31,7 @@ export class Rundbild {
     for (let i = 0; i < n; i++) { const w = new Worker(url); w.onerror = () => this.fail(); w.onmessage = e => this.got(w, e.data); w.postMessage({ wasm: bytes, seed: this.seed }); this.w.push(w); }
   }
   next() { const W = this.W = this.steps[++this.level]; if (!W) return false; this.H = W * 3 / 8; this.y = 0; this.left = this.H; this.tell('begin', W, this.H); if (this.level === this.steps.length - 1) try { this.cs = [new OffscreenCanvas(W, this.H), new OffscreenCanvas(DW, DH)]; this.cx = this.cs.map(c => c.getContext('2d', { alpha: false })); } catch { this.cx = null; } return true; }
-  feed(w) { if (this.y >= this.H) { w.idle = true; return; } w.idle = false; const y = this.y; this.y += 8; w.postMessage({ W: this.W, H: this.H, y, n: 8 }); }
+  feed(w) { if (this.dead || !this.w.includes(w)) return; if (w !== this.w[0] && this.slow()) { w.idle = false; setTimeout(() => this.feed(w), 400); return; } if (this.y >= this.H) { w.idle = true; return; } w.idle = false; const y = this.y; this.y += 8; w.postMessage({ W: this.W, H: this.H, y, n: 8 }); }
   got(w, d) {
     if (this.dead) return; if (d.fehler) return this.fail(d.fehler); if (d.gaps) { if (!this.gaps) { this.gaps = d.gaps; this.tell('gaps', d.gaps); } return this.feed(w); }
     const k = this.W / DW, n = 8 / k; this.tell('part', this.H - d.y - 8, 8, d.c, d.i); if (this.cx) { this.put(this.cx[0], d.c, this.W, d.y, 8); this.put(this.cx[1], d.i, DW, d.y / k, n); } this.left -= 8;
