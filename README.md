@@ -30,3 +30,6 @@ Dev-Modus: im Menü einschaltbar (`src/game/dev.js`, gespeichert in `store.dev`)
 Browserzoom: `src/game/zoom.js` sperrt Fingerzoom und Doppeltipp-Zoom, Prüfung nach dem Bauen mit `node tools/zoom.mjs`.
 
 Streicher in der Höhle: `src/data/streicher.mp3`, gespielt mit dem SoundFont MuseScore_General (MIT-Lizenz, Copyright 2018-2021 S. Christian Collins, 2014-2017 Michael Cowgill, 2000-2008 Frank Wen; Streicherensembles aus VSCO 2 Community Edition, CC0, Versilian Studios). Neu bauen: `python3 tools/streicher/streicher.py`.
+
+
+Fehler melden (nur im Dev-Modus): `src/game/melden.js`. F8, im Dev-Panel oder am Touchgerät unter „Mehr“. Bild, Nachricht und Angaben gehen als ein Bild ins Teilen-Menü des Geräts. Prüfen: `node tools/melden.mjs <ordner> pc|quer|hoch|ipad`.

@@ -14,7 +14,7 @@ import { Folk } from './folk.js';
 import { Shanty } from './shanty.js';
 import { sight } from './haze.js'; import { Storm } from './storm.js'; import { Wandel } from './wandelsturm.js';
 import { SeaBeasts, beastButtons } from './seaMonsters.js'; import { Abstieg } from './abstieg.js';
-import { session, version } from './version.js'; import { Dev } from './dev.js';
+import { session, version } from './version.js'; import { Dev } from './dev.js'; import { Melden } from './melden.js';
 import { drawCompass, drawSail, telemetry, drawPolar, windName } from './hud.js';
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), KEY = 'schaerenfahrt-1', LOOK = 0.0018; // LOOK: Drehung in rad je Mauspixel bei Regler 1
 const disk = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }, store = disk(), SLOTS = ['save', 'coop'], SAVE = 3; // SAVE: Fassung des Spielstands. Nur erhöhen, wenn alte Stände umgerechnet werden: Wer weiterspielt, darf nichts verlieren
@@ -326,6 +326,9 @@ $('pe').onclick = () => foe('wurzling', 9); $('pq').onclick = () => foe('dornspu
 $('pp5').onclick = () => { ctx.vorrat.add(9); note('Proviant ist voll.'); }; let giveT = 0; $('pw4').onclick = () => { giveT = giveT % 4 + 1; ctx.loot.give(giveT); note(`Alle Waffen bis Stufe ${giveT} liegen bereit. Tasten 1 bis 5.`); };
 $('pp').onclick = () => { $('polar').hidden = false; drawPolar($('polar'), ctx.boat.ship); }; $('px').onclick = () => toggle('panel');
 const dev = new Dev({ store, persist, ctx: () => ctx, coop, close: () => { if (!$('panel').hidden) toggle('panel'); } });
+const melden = new Melden({ ctx: () => ctx, dev, // Bild im selben Zug lesen, in dem es gezeichnet wurde. Danach ruht das Spiel, zu mehreren läuft es weiter
+  still() { ctx.paused = true; tick(0); const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; c.getContext('2d').drawImage(canvas, 0, 0); ctx.paused = !coop.on; input.down.clear(); return c; },
+  resume() { ctx.paused = !$('menu').hidden && playing && !coop.on; if (playing && $('menu').hidden) { closeOverlays(); lock(); } } });
 
 const WORDS = ['Nebel', 'Salz', 'Eiben', 'Möwen', 'Torf', 'Bernstein', 'Sturm', 'Moos', 'Grau', 'Lachs', 'Birken', 'Winter'], ENDS = ['holm', 'sund', 'skär', 'vik', 'nes', 'ö', 'fjell', 'bucht'], pick = a => a[Math.random() * a.length | 0];
 const dice = () => pick(WORDS) + pick(ENDS) + '-' + (Math.random() * 90 + 10 | 0);
@@ -341,6 +344,7 @@ addEventListener('keydown', e => {
   if (e.target.matches?.('input[id=seed]')) { if (e.key === 'Enter') { e.target.blur(); $('go').click(); } return; }
   if (e.target.matches?.('input[type=text]')) return; if (!playing) return; const menu = !$('menu').hidden;
   if (e.code === 'Escape') { if (!$('map').hidden) return toggle('map'); if (!$('panel').hidden) return toggle('panel'); if (!$('yard').hidden) return toggle('yard'); if (menu) { showMenu(false); lock(); } else if (!e.repeat) showMenu(true); return; }
+  if (e.code === 'F8') { e.preventDefault(); if (dev.on && !e.repeat) melden.open(); return; }
   if (menu) return; if (['Space', 'AltLeft', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code) || (e.ctrlKey && 'WASDEQR'.includes(e.code[3])) ) e.preventDefault();
   if (e.repeat) return; if (e.code === 'KeyM') return toggle('map'); if (e.code === 'KeyP') return dev.on && toggle('panel'); if (e.code === 'KeyJ') return toggle('yard');
   input.down.add(e.code); input.pressed.add(e.code);
@@ -348,9 +352,9 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { input.down.delete(e.code); if (e.code === 'AltLeft') e.preventDefault(); });
 addEventListener('blur', () => { input.down.clear(); input.buttons.left = input.buttons.right = false; });
 // Ist der Mausfang gerade angefordert, erst abwarten (die Freigabe von vorhin kann noch laufen) statt das Menü zu öffnen
-document.addEventListener('pointerlockchange', () => { if (locked()) { lockOk = true; return; } input.buttons.left = input.buttons.right = false; const check = () => { if (locked() || !playing || !$('menu').hidden || !$('map').hidden || !$('panel').hidden || !$('yard').hidden) return; if (lockOk && performance.now() - lockAt < 1200) { const t = lockAt; lock(); lockAt = t; return setTimeout(check, 200); } showMenu(true); }; setTimeout(check, 120); });
+document.addEventListener('pointerlockchange', () => { if (locked()) { lockOk = true; return; } input.buttons.left = input.buttons.right = false; const check = () => { if (locked() || !playing || !$('menu').hidden || !$('map').hidden || !$('panel').hidden || !$('yard').hidden || !$('meld').hidden) return; if (lockOk && performance.now() - lockAt < 1200) { const t = lockAt; lock(); lockAt = t; return setTimeout(check, 200); } showMenu(true); }; setTimeout(check, 120); });
 document.addEventListener('pointerlockerror', () => { lockOk = false; });
-addEventListener('mousemove', e => { if (!playing || !$('menu').hidden || !(locked() || (!lockOk && $('panel').hidden && $('map').hidden && $('yard').hidden))) return; if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return; input.mdx += e.movementX; input.mdy += e.movementY; });
+addEventListener('mousemove', e => { if (!playing || !$('menu').hidden || !$('meld').hidden || !(locked() || (!lockOk && $('panel').hidden && $('map').hidden && $('yard').hidden))) return; if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return; input.mdx += e.movementX; input.mdy += e.movementY; });
 canvas.addEventListener('mousedown', e => { if (!playing) return; if (!locked()) { closeOverlays(); const ok = lockOk; lock(); if (ok) return; } const b = e.button === 0 ? 'left' : e.button === 2 ? 'right' : null; if (b) { input.buttons[b] = true; input.clicked[b] = true; } });
 addEventListener('mouseup', e => { if (e.button === 0) input.buttons.left = false; if (e.button === 2) input.buttons.right = false; });
 addEventListener('contextmenu', e => e.preventDefault()); canvas.addEventListener('wheel', e => { e.preventDefault(); input.wheel += e.deltaY; }, { passive: false }); addEventListener('resize', resize);

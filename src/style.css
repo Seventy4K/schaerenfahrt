@@ -94,3 +94,11 @@ body.szene #hud>:not(#toasts),body.szene #tc{opacity:0!important;pointer-events:
 .tcB[data-b=raus]{bottom:min(calc(var(--b0) + var(--b)*var(--u)),calc(100% - var(--t0) - 54px - var(--u)))}
 @media(orientation:landscape){.touch #sail{right:calc(max(14px,env(safe-area-inset-right)) + clamp(50px,16.5vmin,66px) + 10px)}}
 @media(orientation:landscape) and (min-width:800px){.touch:not(.yarding) #toasts{right:calc(max(14px,env(safe-area-inset-right)) + clamp(50px,16.5vmin,66px) + 288px)}}
+/* Fehler melden (melden.js) */
+#meld{z-index:5;place-items:center;background:#0b1a1fe0;padding:max(10px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));overflow:auto}
+#meldBox{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(210px,1fr);gap:14px;align-items:start;width:min(1050px,100%)}#meldLinks,#meldForm{display:grid;gap:8px}
+#meldBild{display:block;justify-self:center;max-width:100%;max-height:calc(100vh - 90px);max-height:calc(100dvh - 90px);touch-action:none!important;cursor:crosshair;border-radius:4px}
+#meld .btns{display:flex;flex-wrap:wrap;gap:8px}#meld h2,#meld p{margin:0}#meld h2{font-size:20px}#meldForm .btns button{flex:1}#meld .main{min-height:46px;font-size:17px}
+#meldText{width:100%;font:inherit;font-size:max(16px,1rem);color:inherit;background:#1d3a42;border:1px solid #47656b;border-radius:4px;padding:8px 10px;resize:none;-webkit-user-select:text!important;user-select:text!important}
+#pmeld{font-weight:600}
+@media(orientation:portrait){#meldBox{grid-template-columns:minmax(0,1fr)}#meldBild{max-height:46vh}}

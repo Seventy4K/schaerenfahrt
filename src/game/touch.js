@@ -28,7 +28,7 @@ const BUTTONS = [
   { id: 'raus', t: 'Aussteigen', at: [0, 4.25, 1], code: 'Aussteigen', when: s => s.raus }, // weit über dem Segel, damit man es nicht aus Versehen trifft. Höhe begrenzt style.css
   { id: 'links', t: 'Drehen', at: [1.3, 0, 1.1], code: 'KeyQ', when: s => s.placing }, { id: 'rechts', t: 'Drehen', at: [0, 0, 1.1], code: 'KeyE', when: s => s.placing }, { id: 'weg', t: 'Abbrechen', at: [0, 1.25, 1], code: 'KeyN', when: s => s.placing },
 ];
-const MORE = [['KeyV', 'Fernrohr', s => !s.swim && !s.placing], ['KeyT', 'Schot von Hand / Auto', s => s.sail], ['KeyB', 'Lagerfeuer', s => s.land], ['KeyN', 'Haus', s => s.land], ['KeyH', 'Boot rufen', s => !s.boat], ['KeyJ', 'Werft', () => !!$('yard')], ['KeyP', 'Dev-Panel', s => s.dev]];
+const MORE = [['KeyV', 'Fernrohr', s => !s.swim && !s.placing], ['KeyT', 'Schot von Hand / Auto', s => s.sail], ['KeyB', 'Lagerfeuer', s => s.land], ['KeyN', 'Haus', s => s.land], ['KeyH', 'Boot rufen', s => !s.boat], ['KeyJ', 'Werft', () => !!$('yard')], ['KeyP', 'Dev-Panel', s => s.dev], ['F8', 'Fehler melden', s => s.dev]];
 // Tastenhinweise in Meldungen, die es am Handy nicht gibt
 const WORDS = [['Mit R essen.', 'Zum Essen auf „Essen“ tippen.'], [' (Q/E drehen, N abbrechen)', ''], [' (Shift+Q)', ''], [' (Shift+E)', ''], [' (N)', ' („Mehr“)'], [' Shift: hinauslehnen.', ' „Lehnen“ hält das Boot aufrecht.'], ['Halte C zum Schöpfen.', 'Halte „Schöpfen“.'], ['Mit S rückwärts', 'Mit dem Pfeil zurück rückwärts'], ['Mit Esc ins Menü und Grafik', 'Im Menü die Grafik'], [' Tasten 1 bis 5.', ' Wechseln mit „Waffe“.'],
   ['Handtrimm: Shift+Q holt die Schot dichter, Shift+E lässt sie aus. T schaltet Auto-Trimm ein.', 'Handtrimm: Schot mit „dicht“ und „auf“ stellen.'], ['Handtrimm: Shift+Q dichter, Shift+E auslassen.', 'Handtrimm: Schot mit „dicht“ und „auf“ stellen.'], ['Shift+Q holt die Schot dicht, Shift+E lässt sie aus.', '„Mehr“, dann „Schot von Hand“.'], ['und klick.', 'und tippe auf „Haus hier errichten“.'], ['Leertaste: nachlegen', 'Proviant: nachlegen'], ['Leertaste: Proviant', 'Proviant'], [' (halten)', '']];
@@ -98,7 +98,7 @@ export class Touch {
 
   // ---- je Bild, vor der Spiellogik
   update(dt) {
-    if (!this.on) return; const c = this.ctx(), live = !!c && this.playing() && ['menu', 'map', 'panel', 'yard'].every(id => !$(id) || $(id).hidden);
+    if (!this.on) return; const c = this.ctx(), live = !!c && this.playing() && ['menu', 'map', 'panel', 'yard', 'meld'].every(id => !$(id) || $(id).hidden);
     if (live !== this.live) { this.live = live; this.el.hidden = !live; this.release(); this.sig = ''; } if (!live) return;
     this.t += dt; const p = c.player, b = c.boat, boat = p.mode === 'boot', up = p.mode === 'land', placing = !!(c.home?.placing || c.cave?.placing);
     if (this.spy && (p.mode === 'tot' || p.mode === 'schwimmen')) { this.spy = false; key('KeyV', false); }
