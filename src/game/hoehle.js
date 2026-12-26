@@ -3,7 +3,7 @@
 // Alles Licht der Felsen steckt im Shader oder ist je Punkt vorgerechnet, es kostet also keine zusätzlichen Lampen oder Schatten.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { HALL, SHAFT } from '../core/hohlraum.js';
+import { HALL, SHAFT, SIDES } from '../core/hohlraum.js';
 import { clamp, hashString, lerp, rng, smooth } from '../core/noise.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, f1 = v => v.toFixed(1);
 
@@ -93,12 +93,21 @@ export class Hoehle {
   * add(name, cav) {
     const shaft = name === 'schacht', g0 = new THREE.Group(), r = this.r = rng(hashString(this.ctx.world.seed + '|' + name)), A = AIRS[name], u = { ...this.uniforms, uSky: { value: V(...cav.box.sky) }, uFall: { value: shaft ? V(SHAFT.fall[0], 30, SHAFT.fall[1]) : V(0, 80, -430) }, uFog: { value: new THREE.Vector2(...FOG[name]) }, uGate: { value: shaft ? new THREE.Vector4(27, 6, 137, 7) : new THREE.Vector4() } }; this.u = u; this.cav = cav; if (!shaft) this.far = u.uFog; this.at = g0;
     const M = this.M = (o, g, order = 0) => { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, ...o })); m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = order; g0.add(m); return m; };
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(cav.positions, 3)); g.setAttribute('normal', new THREE.BufferAttribute(cav.normals, 3)); g.setAttribute('aLit', new THREE.BufferAttribute(cav.light, 2)); g.setIndex(new THREE.BufferAttribute(cav.index, 1)); M({ vertexShader: ROCK_V, fragmentShader: ROCK_F }, g); yield; this.cones(shaft); yield;
-    const F = shaft ? [strip(t => 1.6 + 2.6 * t, drop(SHAFT.sky[0] + 1, 318, SHAFT.sky[2] + 1, -1, (SHAFT.fall[0] - SHAFT.sky[0] - 2) / 8, (SHAFT.fall[1] - SHAFT.sky[2] - 5) / 8), [1, 0.25], 60, 8), strip(t => 3 + 5 * t, drop(SHAFT.sky[0], 318, SHAFT.sky[2] + 3, -1, (SHAFT.fall[0] - SHAFT.sky[0]) / 8, (SHAFT.fall[1] - SHAFT.sky[2] - 3) / 8), [1, 0.25], 70, 12), strip(t => 0.4 + 0.7 * t, drop(92, 63, 184, 1), [1, 0]), strip(t => 0.25 + 0.5 * t, drop(56, 102, 156, -1), [0.6, 0.8]), strip(t => 0.8 + 1.2 * t, drop(56, 215, 176, -1), [0.6, 0.8])]
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(cav.positions, 3)); g.setAttribute('normal', new THREE.BufferAttribute(cav.normals, 3)); g.setAttribute('aLit', new THREE.BufferAttribute(cav.light, 2)); g.setIndex(new THREE.BufferAttribute(cav.index, 1)); M({ vertexShader: ROCK_V, fragmentShader: ROCK_F }, g); if (shaft) this.glimmer(cav); yield; this.cones(shaft); yield;
+    const F = shaft ? [strip(t => 1.6 + 2.6 * t, drop(SHAFT.sky[0] + 1, 318, SHAFT.sky[2] + 1, -1, (SHAFT.fall[0] - SHAFT.sky[0] - 2) / 8, (SHAFT.fall[1] - SHAFT.sky[2] - 5) / 8), [1, 0.25], 60, 8), strip(t => 3 + 5 * t, drop(SHAFT.sky[0], 318, SHAFT.sky[2] + 3, -1, (SHAFT.fall[0] - SHAFT.sky[0]) / 8, (SHAFT.fall[1] - SHAFT.sky[2] - 3) / 8), [1, 0.25], 70, 12), strip(t => 0.4 + 0.7 * t, drop(92, 63, 184, 1), [1, 0]), strip(t => 0.25 + 0.5 * t, drop(56, 102, 156, -1), [0.6, 0.8]), strip(t => 0.8 + 1.2 * t, drop(56, 215, 176, -1), [0.6, 0.8]), ...SIDES.map(s => this.side(s, cav))]
       : [strip(t => 3 + 3 * t, drop(HALL.left.x - 22, 168, -72, HALL.left.top), [0, 1]), strip(t => 11 + 3 * t, drop(HALL.left.x + 3, HALL.left.top + 1, -78, -1, 3.4), [0, 1], 34, 14), strip(t => 3 + 1.5 * t, drop(HALL.left.x + 3, HALL.left.top + 1, -46, -1, 2.6), [0, 1]), strip(t => 8 + 3 * t, drop(HALL.right.x - 2, HALL.right.top + 1, -40, -1, -3.2), [0, -1], 38, 12), strip(t => 2 + 2 * t, drop(HALL.right.x + 18, 176, -40, HALL.right.top), [0, -1]), strip(t => 0.7 + 1.3 * t, drop(-30, 172, -66, -1), [1, 0]), strip(t => 0.8 + 1.6 * t, drop(60, 168, -150, -1), [1, 0]), strip(t => 5 + 3 * t, drop(-76, 180, -244, -1), [1, 0.1], 40, 10)];
     if (!shaft) F.push(...this.kulisse()); M({ vertexShader: FALL_V, fragmentShader: FALL_F, transparent: true, depthWrite: false, side: THREE.DoubleSide }, mergeGeometries(F), 1); yield; this.mist(M, shaft); if (!shaft) this.curtains(M); this.life(M, shaft);
     const B = shaft ? [beam(SHAFT.sky[0], SHAFT.sky[2] - 4, 8, 22, 315, 0.55)] : [beam(...HALL.light, 14, 26, 280, 0.8), beam(-60, -500, 18, 44, 300, 0.6), beam(70, -860, 24, 60, 360, 0.55), beam(-80, -1400, 34, 90, 460, 0.5)];
     M({ vertexShader: SHAFT_V, fragmentShader: SHAFT_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }, mergeGeometries(B), 3); this.group.add(g0); this.zones[name] = g0; g0.visible = false;
+  }
+  // Kaltes Licht aus der Tiefe der Seitenkavernen, fest in die Punkte gerechnet: so liest man die Öffnung von unten als Gang, nicht als schwarzes Loch
+  glimmer(cav) {
+    const p = cav.positions, l = cav.light; for (let i = 0, k = 0; i < p.length; i += 3, k += 2) for (const s of SIDES) { const up = p[i + 1] - s.y; if (up < -3 || up > s.r * 3.4) continue; const x = p[i] - SHAFT.x, z = p[i + 2] - SHAFT.z, u = x * s.dx + z * s.dz, w = Math.abs(z * s.dx - x * s.dz); if (w < s.r * 1.6) l[k] += 7.5 * smooth(SHAFT.r - 1, SHAFT.r + 17, u) * smooth(s.r * 1.6, s.r, w); }
+  }
+  // Wasser aus einer Seitenkaverne: fließt über ihren Boden zur Lippe und stürzt von dort frei in den Schacht
+  side(s, cav) {
+    const at = d => [SHAFT.x + s.dx * d, SHAFT.z + s.dz * d], solid = d => { const [x, z] = at(d); return cav.sample(x, s.y - 2.5, z) < 0; }; let lip = SHAFT.r + 6; while (lip > 8 && solid(lip - 0.5)) lip -= 0.5; const run = 9 / s.v, T = Math.sqrt(2 * (s.y + 1.6) / 9.81), f = t => { const d = lip - 0.6 + (run - t) * s.v, [x, z] = at(d), q = Math.max(0, t - run); return [x, s.y + 0.55 + Math.max(0, run - t) * 0.12 - 4.905 * q * q, z]; }; f.T = run + T;
+    return strip(u => s.r * (0.20 + 0.08 * u) + (u > run / f.T ? 0.9 * (u - run / f.T) : 0), f, [s.dz, -s.dx], 56, 8);
   }
   // Die Ferne: zehn gestaffelte Felstore von 280 m bis über 3 km. Nur Umrisse mit etwas Wölbung, zusammen unter 5000 Dreiecke, aber echte Entfernungen, daher stimmt die langsame Verschiebung beim Fahren.
   kulisse() {

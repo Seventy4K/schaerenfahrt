@@ -5,6 +5,9 @@ import { clamp, hashString, rng, smooth } from './noise.js';
 // Zwei Räume in einem Koordinatensystem: ZONE.schacht (klein, 160 m hoch) und ZONE.kaverne (Halle, die nach hinten offen in die Kulisse übergeht).
 // Der gebogene Kanal liegt in beiden, dadurch sieht man nie das Ende des einen, bevor der andere da ist.
 export const SHAFT = { x: 72, z: 170, r: 27, foot: 5.4, top: 300, fall: [62, 189], sky: [66, 322, 180], gate: [44, 149] };
+// Seitenkavernen oben im Schacht: Höhe des Bodens, Winkel um die Achse, Radius der Öffnung, Schwung des Wassers beim Austritt. Nur Kulisse, der große Fall bleibt frei
+export const SIDES = [[36, 3.28, 5.8, 1.6], [58, 1.20, 6.2, 2.4], [84, 3.62, 7.6, 2.0], [112, 4.45, 7.0, 2.6], [138, 1.32, 7.4, 2.6], [170, 3.20, 8.4, 2.0], [204, 4.75, 8.0, 2.4]].map(([y, a, r, v]) => ({ y, r, v, dx: Math.cos(a), dz: Math.sin(a) }));
+const wall = y => SHAFT.r + SHAFT.foot * (1 - smooth(25, 120, y)) - 3 * y / SHAFT.top + 3 * Math.sin(y / 23 + 1);
 export const HALL = { z: 62, w: 158, h: 186, end: -290, light: [34, -196], sky: [34, 300, -196], left: { x: -122, z: -72, top: 76 }, right: { x: 120, z: -40, top: 118 } };
 export const CANAL = [[54, 156], [34, 141], [10, 132], [-1, 112], [7, 90], [2, 58]];
 export const ZONE = { schacht: { x: [-16, 120], y: [-17, 332], z: [100, 220], sky: SHAFT.sky }, kaverne: { x: [-200, 200], y: [-17, 262], z: [HALL.end, 110], sky: HALL.sky } };
@@ -34,8 +37,10 @@ export function cavity(seed) {
     return z < 48 ? Math.min(h, BED + (h - BED) * smooth(14, 26, Math.abs(x - 4))) : h; }; // Fahrwasser in der Mitte bleibt frei
   const field = (x, y, z) => {
     let a = -40;
-    if (z > 96) { const q = clamp(y / SHAFT.top, 0, 1), r = SHAFT.r + SHAFT.foot * (1 - smooth(25, 120, y)) - 3 * q + 3 * Math.sin(y / 23 + 1) /* unten weiter, damit der Schacht sich öffnet statt ein Rohr zu sein */, d = Math.hypot((x - SHAFT.x) * (1 + 0.1 * q), z - SHAFT.z - 4 * Math.sin(y / 37)); a = Math.min(r - d, SHAFT.top - y); a = smax(a, Math.min(10 - Math.hypot(x - SHAFT.sky[0], z - SHAFT.sky[2]), y - 200), 8); // Röhre und Loch zum Himmel
-      a = smin(a, -Math.min(64 - y, 8 - Math.hypot(x - 97, z - 203)), 5); for (const [Y, X, Z, q] of [[104, 50, 160, 9], [158, 92, 150, 10], [216, 48, 182, 10], [262, 96, 178, 9]]) a = smin(a, -Math.min(Y - y, y - Y + 24, q - Math.hypot(x - X, z - Z)), 5); } // Absätze, damit der Blick Stufen findet
+    if (z > 96) { const q = clamp(y / SHAFT.top, 0, 1), r = SHAFT.r + SHAFT.foot * (1 - smooth(25, 120, y)) - 3 * q + 3 * Math.sin(y / 23 + 1) /* unten weiter, damit der Schacht sich öffnet statt ein Rohr zu sein */, d = Math.hypot((x - SHAFT.x) * (1 + 0.1 * q), z - SHAFT.z - 4 * Math.sin(y / 37)); a = Math.min(r - d, SHAFT.top - y); a += smooth(16, 60, y) * (2.6 * Math.sin(Math.atan2(z - SHAFT.z, x - SHAFT.x) * 5 + y / 34) + 1.8 * Math.sin(Math.atan2(z - SHAFT.z, x - SHAFT.x) * 9 - y / 21)); /* Pfeiler und Nischen */ a = smax(a, Math.min(10 - Math.hypot(x - SHAFT.sky[0], z - SHAFT.sky[2]), y - 200), 8); // Röhre und Loch zum Himmel
+      a = smin(a, -Math.min(64 - y, 8 - Math.hypot(x - 97, z - 203)), 5); for (const [Y, X, Z, q] of [[104, 50, 160, 9], [158, 92, 150, 10], [216, 48, 182, 10], [262, 96, 178, 9]]) a = smin(a, -Math.min(Y - y, y - Y + 24, q - Math.hypot(x - X, z - Z)), 5);
+      for (const s of SIDES) if (Math.abs(y - s.y) < 34) { const u = (x - SHAFT.x) * s.dx + (z - SHAFT.z) * s.dz, w = (z - SHAFT.z) * s.dx - (x - SHAFT.x) * s.dz, R = wall(s.y); if (u < 4) continue; const d = u - R, up = y - s.y; // Lippe aus Fels darunter, dann der Gang, der nach hinten leicht ansteigt und enger wird
+        a = smin(a, -Math.min(-up, up + 13, 6 - Math.hypot(d - 1, w * 0.6) + up * 0.3), 3); const h = up - Math.max(0, d) * 0.10, r = s.r * 1.15 * (1 - 0.016 * Math.max(0, d)); a = smax(a, Math.min(r - Math.hypot(w, h > r * 0.45 ? (h - r * 0.45) * 0.42 : 0), h + 0.2, d + 9, 19 - d), 2.5); } } // Absätze, damit der Blick Stufen findet
     if (z < 72) { const t = clamp((HALL.z - z) / 105, 0, 1), k = Math.sqrt(Math.max(0, 1 - (1 - t) ** 2)), rib = Math.exp(-(((z + 112) / 12) ** 2)) + Math.exp(-(((z + 236) / 13) ** 2)), W = Math.max(1, 1 + k * HALL.w - 26 * rib + 9 * n(z / 55, 2, 2)), T = Math.max(1, 1 + k * HALL.h - 24 * rib + 10 * n(3, z / 60, x / 60));
       let b = (1 - (Math.abs(x / W) ** 2.5 + (Math.max(y, 0) / T) ** 2.4) ** (1 / 2.4)) * Math.min(W, T); if (z > HALL.z) b = Math.min(b, HALL.z - z);
       b = smax(b, Math.min(20 - Math.hypot(x - HALL.light[0], z - HALL.light[1]), y - 110), 24);
