@@ -79,7 +79,7 @@ varying vec2 vRest; varying vec3 vW; varying float vAtt; varying float vFar;
 #include <fog_pars_fragment>
 void main(){
   vec3 V=cameraPosition-vW; float dist=length(V); V/=dist;
-  float hull=hullField(vW); if(hull<0.||vW.z<uCut) discard;
+  float hull=hullField(vW); if(hull<0.||vW.z<uCut+5.*smoothstep(33.,37.,abs(vW.x-4.))) discard;
   float px=max(length(dFdx(vRest)),length(dFdy(vRest)));
   vec3 ws=waveSlope(vRest,vAtt,max(px*2.2,(dist-90.)*.022));
   float patch_=texture2D(uNoise,vRest*.0061+uTime*.0007).b; ws.xy*=mix(1.,.35+1.3*patch_,smoothstep(40.,220.,dist)); // bricht das Wellenmuster in der Ferne

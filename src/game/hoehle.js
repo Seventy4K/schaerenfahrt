@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GAP_GLSL, Kulisse } from './kulisse.js';
-import { HALL, RIM, rimAt, SHAFT, SIDES } from '../core/hohlraum.js';
+import { backZ, HALL, NICHES, RIM, rimAt, SHAFT, SIDES } from '../core/hohlraum.js';
 import { clamp, hashString, lerp, rng, smooth } from '../core/noise.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, f1 = v => v.toFixed(1);
 
@@ -30,12 +30,12 @@ uniform sampler2D uNoise; uniform float uTime,uLampOn,uGuide; uniform vec3 uLamp
 vec4 tri(vec3 p, vec3 w){ return texture2D(uNoise,p.zy)*w.x+texture2D(uNoise,p.xz)*w.y+texture2D(uNoise,p.xy)*w.z; }
 void main(){
   vec3 V=cameraPosition-vW; float dist=length(V); V/=dist; vec3 n=normalize(vN), fl=normalize(cross(dFdx(vW),dFdy(vW))); if(dot(fl,n)<0.) fl=-fl;
-  vec3 w=pow(abs(n),vec3(4.)); w/=w.x+w.y+w.z; vec4 a=tri(vW*.0123,w), b=tri(vW*.047+.3,w), d=tri(vW*.19+.7,w);
-  float near=smoothstep(70.,12.,dist), mid=smoothstep(260.,60.,dist); float lay=vW.y*.42+a.g*3.+b.r*.9, st=fract(lay), lip=smoothstep(.0,.16,st)*smoothstep(1.,.72,st); // Bänke: jede Schicht hat eine helle Oberkante und eine dunkle Fuge
+  vec3 w=pow(abs(n),vec3(4.)); w/=w.x+w.y+w.z; vec4 a=tri(vW*.0123,w), b=mix(tri(vW*.047+.3,w),tri(vW.yzx*vec3(.031,.027,.031)+.6,w),smoothstep(.40,.60,a.b)), d=tri(vW*.19+.7,w);
+  float near=smoothstep(70.,12.,dist), mid=smoothstep(260.,60.,dist); vec3 reg=texture2D(uNoise,vec2((vW.x+vW.z*.7)*.0031+.2,vW.y*.0052+.1)).rgb; float thick=smoothstep(.44,.56,reg.g), st=mix(fract(vW.y*.42+a.g*3.+b.r*.9),fract(vW.y*.13+a.r*3.+b.g*.5),thick), lip=mix(1.,smoothstep(.0,.16,st)*smoothstep(1.,.72,st),smoothstep(.30,.55,reg.r)); // Bänke: jede Schicht hat eine helle Oberkante und eine dunkle Fuge
   float ck=abs(b.r-.5)*2., cd=abs(d.g-.5)*2., crack=min(smoothstep(.0,.13,ck),mix(1.,smoothstep(.0,.16,cd),near)); vec3 N=normalize(mix(n,fl,.55)+(b.xyz-.5)*1.1*mid+(d.xyz-.5)*.95*near+vec3(0.,(st-.5)*.55*mid*(1.-abs(n.y)),0.));
-  float band=texture2D(uNoise,vec2(vW.y*.021+a.r*.16,a.g*.3)).r, drip=texture2D(uNoise,vec2((vW.x+vW.z)*.036,vW.y*.0035)).g; // Schichten und nasse Bahnen
-  vec3 c=mix(vec3(.050,.056,.058),vec3(.105,.088,.070),smoothstep(.3,.75,a.r*.6+band*.4)); c*=.55+.9*band*(.6+.8*b.g); c*=.55+.9*d.r; c*=mix(1.,.70+.30*crack,.35+.65*mid)*mix(1.,.58+.52*lip,mid*(1.-smoothstep(.6,.9,abs(n.y))));
-  float wet=clamp(smoothstep(.45,.72,drip)+smoothstep(3.,.2,vW.y),0.,1.); c*=1.-.45*wet;
+  float band=texture2D(uNoise,vec2(vW.y*.021+a.r*.16,a.g*.3)).r, drip=texture2D(uNoise,vec2((vW.x+vW.z)*.036+a.b*.35,vW.y*.0035)).g*.6+texture2D(uNoise,vec2((vW.x-vW.z*.6)*.0137+.4,vW.y*.0021)).b*.4; // Schichten und nasse Bahnen
+  vec3 c=mix(vec3(.050,.056,.058),vec3(.105,.088,.070),smoothstep(.3,.75,a.r*.6+band*.4)); c=mix(c,vec3(.120,.078,.052),smoothstep(.52,.70,reg.b)*.75); c=mix(c,vec3(.150,.148,.132),smoothstep(.56,.74,reg.r)*.65); /* Gegenden: grau, rostig, heller Kalk */ c*=.55+.9*band*(.6+.8*b.g); c*=.55+.9*d.r; c*=mix(1.,.70+.30*crack,.35+.65*mid)*mix(1.,.58+.52*lip,mid*(1.-smoothstep(.6,.9,abs(n.y))));
+  float wet=clamp(smoothstep(.46,.68,drip)+smoothstep(3.,.2,vW.y),0.,1.); c*=1.-.45*wet;
   float moss=smoothstep(.42,.85,N.y+(b.b-.5)*1.1)*smoothstep(.2,.6,a.b); c=mix(c,vec3(.030,.058,.040)*(.6+d.g),moss*.8);
   float sand=smoothstep(.75,.95,n.y)*smoothstep(4.5,2.,vW.y); c=mix(c,vec3(.085,.082,.075)*(.55+.9*d.g),sand);
   vec3 S=uSky-vW; float sl=length(S); S/=sl; vec3 F=uFall-vW; float fd=length(F); F/=fd;
@@ -57,8 +57,8 @@ const FALL_V = `attribute vec2 aFlow; attribute float aSide; varying vec2 vF; va
 // aFlow = (Meter quer, Sekunden im Fall): das Muster wird nach unten von selbst länger, wie bei echtem Wasser
 const FALL_F = `${AIR_GLSL}
 uniform sampler2D uNoise; uniform float uTime; uniform vec2 uFog; varying vec2 vF; varying float vS; varying vec3 vW;
-void main(){ float t=vF.y-uTime; vec2 p=vec2(vF.x*.045,t*.16); float a=texture2D(uNoise,p).r, b=texture2D(uNoise,p*vec2(3.1,2.3)+.4).g, e=texture2D(uNoise,p*vec2(9.,4.5)+.8).b;
-  float body=a*.5+b*.33+e*.25, edge=1.-smoothstep(.45,1.,abs(vS)+(b-.5)*.55), dens=smoothstep(.34,.72,body+.12*edge)*edge;
+void main(){ float t=vF.y-uTime, hall=step(vW.z,90.), edgeFall=step(vW.z,-246.); vec2 p=vec2(vF.x*.045,t*mix(.16,mix(.34,.5,edgeFall),hall)); float a=texture2D(uNoise,p).r, b=texture2D(uNoise,p*vec2(3.1,2.3)+.4).g, e=texture2D(uNoise,p*vec2(9.,4.5)+.8).b;
+  float surge=texture2D(uNoise,vec2(vF.x*.021+.3,t*.30)).b, body=a*.5+b*.33+e*.25+edgeFall*(surge-.33)*.55, /* Schübe, die mit dem Wasser stürzen */ edge=1.-smoothstep(.45,1.,abs(vS)+(b-.5)*.55), dens=smoothstep(.34,.72,body+.12*edge)*edge;
   float dist=distance(cameraPosition,vW); vec3 c=mix(vec3(.10,.155,.185),vec3(.62,.78,.86),smoothstep(.45,.85,body))*(.55+.5*smoothstep(0.,150.,vW.y)); gl_FragColor=vec4(c,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -94,10 +94,10 @@ export class Hoehle {
   * add(name, cav) {
     const shaft = name === 'schacht', g0 = new THREE.Group(), r = this.r = rng(hashString(this.ctx.world.seed + '|' + name)), A = AIRS[name], u = { ...this.uniforms, uSky: { value: V(...cav.box.sky) }, uFall: { value: shaft ? V(SHAFT.fall[0], 30, SHAFT.fall[1]) : V(0, 80, -430) }, uFog: { value: new THREE.Vector2(...FOG[name]) }, uGate: { value: shaft ? new THREE.Vector4(27, 6, 137, 7) : new THREE.Vector4(RIM.x, 60, RIM.z - 120, 270) } }; this.u = u; this.cav = cav; if (!shaft) this.far = u.uFog; this.at = g0;
     const M = this.M = (o, g, order = 0) => { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, ...o })); m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = order; g0.add(m); return m; };
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(cav.positions, 3)); g.setAttribute('normal', new THREE.BufferAttribute(cav.normals, 3)); g.setAttribute('aLit', new THREE.BufferAttribute(cav.light, 2)); g.setIndex(new THREE.BufferAttribute(cav.index, 1)); M({ vertexShader: ROCK_V, fragmentShader: ROCK_F }, g); if (shaft) this.glimmer(cav); yield; this.cones(shaft); yield;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(cav.positions, 3)); g.setAttribute('normal', new THREE.BufferAttribute(cav.normals, 3)); g.setAttribute('aLit', new THREE.BufferAttribute(cav.light, 2)); g.setIndex(new THREE.BufferAttribute(cav.index, 1)); M({ vertexShader: ROCK_V, fragmentShader: ROCK_F }, g); if (shaft) this.glimmer(cav); else this.hollows(cav); yield; this.cones(shaft); yield;
     const F = shaft ? [strip(t => 1.6 + 2.6 * t, drop(SHAFT.sky[0] + 1, 318, SHAFT.sky[2] + 1, -1, (SHAFT.fall[0] - SHAFT.sky[0] - 2) / 8, (SHAFT.fall[1] - SHAFT.sky[2] - 5) / 8), [1, 0.25], 60, 8), strip(t => 3 + 5 * t, drop(SHAFT.sky[0], 318, SHAFT.sky[2] + 3, -1, (SHAFT.fall[0] - SHAFT.sky[0]) / 8, (SHAFT.fall[1] - SHAFT.sky[2] - 3) / 8), [1, 0.25], 70, 12), strip(t => 0.4 + 0.7 * t, drop(92, 63, 184, 1), [1, 0]), strip(t => 0.25 + 0.5 * t, drop(56, 102, 156, -1), [0.6, 0.8]), strip(t => 0.8 + 1.2 * t, drop(56, 215, 176, -1), [0.6, 0.8]), ...SIDES.map(s => this.side(s, cav))]
       : [strip(t => 3 + 3 * t, drop(HALL.left.x - 22, 168, -72, HALL.left.top), [0, 1]), strip(t => 11 + 3 * t, drop(HALL.left.x + 3, HALL.left.top + 1, -78, -1, 3.4), [0, 1], 34, 14), strip(t => 3 + 1.5 * t, drop(HALL.left.x + 3, HALL.left.top + 1, -46, -1, 2.6), [0, 1]), strip(t => 8 + 3 * t, drop(HALL.right.x - 2, HALL.right.top + 1, -40, -1, -3.2), [0, -1], 38, 12), strip(t => 2 + 2 * t, drop(HALL.right.x + 18, 176, -40, HALL.right.top), [0, -1]), strip(t => 0.7 + 1.3 * t, drop(-30, 172, -66, -1), [1, 0]), strip(t => 0.8 + 1.6 * t, drop(60, 168, -150, -1), [1, 0]), strip(t => 5 + 3 * t, drop(-76, 180, -244, -1), [1, 0.1], 40, 10)];
-    if (!shaft) { F.push(...this.brink(cav)); this.pano = new Kulisse(this.uniforms); g0.add(this.pano.mesh); } M({ vertexShader: FALL_V, fragmentShader: FALL_F, transparent: true, depthWrite: false, side: THREE.DoubleSide }, mergeGeometries(F), 1); yield; this.mist(M, shaft); if (!shaft) this.curtains(M); this.life(M, shaft);
+    if (!shaft) { F.push(...this.brink(), ...[[0, 1.6], [2, 2.2], [3, 0.9], [5, 0.6]].map(([i, w]) => { const [x, y, , h] = NICHES[i], s = y - h; let z = backZ(x, y) + 2; while (z > -40 && cav.sample(x, s - 2.5, z) < 0) z -= 0.5; return strip(t => w * (0.7 + 0.6 * t), drop(x, s + 1.2, z + 0.5, -1, 0, -1.7), [1, 0], 34, 6); })); this.pano = new Kulisse(this.uniforms); g0.add(this.pano.mesh); } M({ vertexShader: FALL_V, fragmentShader: FALL_F, transparent: true, depthWrite: false, side: THREE.DoubleSide }, mergeGeometries(F), 1); yield; this.mist(M, shaft); if (!shaft) this.curtains(M); this.life(M, shaft);
     const B = shaft ? [beam(SHAFT.sky[0], SHAFT.sky[2] - 4, 8, 22, 315, 0.55)] : [beam(...HALL.light, 14, 26, 280, 0.8)];
     M({ vertexShader: SHAFT_V, fragmentShader: SHAFT_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }, mergeGeometries(B), 3); this.group.add(g0); this.zones[name] = g0; g0.visible = false;
   }
@@ -105,10 +105,10 @@ export class Hoehle {
   glimmer(cav) {
     const p = cav.positions, l = cav.light; for (let i = 0, k = 0; i < p.length; i += 3, k += 2) for (const s of SIDES) { const up = p[i + 1] - s.y; if (up < -3 || up > s.r * 3.4) continue; const x = p[i] - SHAFT.x, z = p[i + 2] - SHAFT.z, u = x * s.dx + z * s.dz, w = Math.abs(z * s.dx - x * s.dz); if (w < s.r * 1.6) l[k] += 7.5 * smooth(SHAFT.r - 1, SHAFT.r + 17, u) * smooth(s.r * 1.6, s.r, w); }
   }
-  // Der Überlauf: drei Bahnen hintereinander, die über die Kante rollen und 50 m tief stürzen, dahinter die nasse Felswand bis hinunter
-  brink(cav) {
-    const W = 2 * 170, nx = 90, ny = 14, P = [], I = [], L = [], r = rng(77), jag = Array.from({ length: (nx + 1) * (ny + 1) }, () => r()); for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const x = RIM.x + (i / nx - 0.5) * W, y = 1 - (RIM.drop + 6) * j / ny, k = jag[j * (nx + 1) + i], big = Math.sin(x / 7.3 + Math.sin(y / 9) * 1.3) * 1.4 + Math.sin(x / 2.9 + y / 13) * 0.6, mid = smooth(RIM.w + 12, RIM.w - 2, Math.abs(x - RIM.x)); P.push(x, y - (j ? 0 : 1.6 * mid + 1), rimAt(x) - 1.4 + 3.4 * mid * Math.min(1, j / 2) + big * (j ? 1 - 0.6 * mid : 0.2) + (j ? (k - 0.5) * 2.2 : 0) - 3.2 * j / ny * (1 - mid)); L.push(0.55 - 0.25 * j / ny, 0.15); if (i < nx && j < ny) { const o = j * (nx + 1) + i; I.push(o, o + 1, o + nx + 1, o + 1, o + nx + 2, o + nx + 1); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aLit', new THREE.Float32BufferAttribute(L, 2)); g.setIndex(I); g.computeVertexNormals(); this.M({ vertexShader: ROCK_V, fragmentShader: ROCK_F, side: THREE.DoubleSide }, g);
+  // Rückwand: etwas heller, und drei Nischen glimmen aus der Tiefe, die anderen bleiben dunkel
+  hollows(cav) { const p = cav.positions, l = cav.light; for (let q = 2, k = 0; q < p.length; q += 3, k += 2) if (p[q] > -20) l[k] *= 1 + 0.75 * smooth(-20, 35, p[q]); /* die Rückwand bekommt mehr Licht aus der Ferne */ for (const i of [0, 2, 4]) { const [x, y, rx, ry, dp] = NICHES[i], z = backZ(x, y); for (let q = 0, k = 0; q < p.length; q += 3, k += 2) { const e = Math.hypot((p[q] - x) / rx, (p[q + 1] - y) / ry, (p[q + 2] - z - dp * 0.55) / (dp * 0.8)); if (e < 1.3 && p[q + 2] > z) l[k] += 3.2 * smooth(1.3, 0.5, e); } } }
+  // Der Überlauf: drei Bahnen hintereinander, die über die Kante rollen und 50 m tief stürzen. Die Felswand dahinter gehört zum Netz der Halle
+  brink() {
     return [[0, 1, 3.0, 0], [-9, 0.62, 3.8, 5], [15, 0.45, 4.5, 11]].map(([x, k, v, ph]) => { const f = drop(RIM.x + x, -0.05, RIM.z - 3.8, -RIM.drop - 2, 0, -v), s = strip(t => (RIM.w + 1) * k + 5 * t, f, [1, 0], 34, 30), a = s.attributes.aFlow; for (let i = 0; i < a.count; i++) a.setX(i, a.getX(i) + ph * 7); return s; });
   }
   // Wasser aus einer Seitenkaverne: fließt über ihren Boden zur Lippe und stürzt von dort frei in den Schacht
@@ -119,7 +119,7 @@ export class Hoehle {
   // Zapfen an der Decke und Säulen im Wasser, zwei Formen, je ein Zeichenaufruf
   cones(shaft) {
     const { cav, r } = this, S = cav.sample, D = this.data, down = [], up = [], free = (x, z, d) => Math.hypot(x - D.dock.x, z - D.dock.z) > d && D.parts.every(p => Math.hypot(x - p.x, z - p.z) > d);
-    const hang = (x, z, y0, len, rad) => { if (S(x, y0, z) < 0) return; let y = y0; const top = y0 + 170; while (y < top && S(x, y, z) > 0) y += 1.5; if (y >= top || y < y0 + 4) return; down.push([x, y + rad * 0.9 + 1.5, z, Math.min(len, (y - y0) * 0.7), rad]); };
+    const hang = (x, z, y0, len, rad) => { if (S(x, y0, z) < 0) return; let y = y0; const top = y0 + 170; while (y < top && S(x, y, z) > 0) y += 1.5; if (y >= top || y < y0 + 4 || [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([u, v]) => S(x + u * rad, y + rad * 1.3 + 2, z + v * rad) < 0).length < 4) return; /* nur wo ringsum Decke ist, sonst schwebt der Zapfen */ down.push([x, y + rad * 0.9 + 1.5, z, Math.min(len, (y - y0) * 0.7), rad]); };
     const stand = (x, z, h, rad) => { if (!free(x, z, 9 + rad)) return; const g = cav.heightAt(x, z); if (g > 1.5 || S(x, h + 6, z) < 0) return; up.push([x, -4.5, z, h + 4.5, rad]); cav.cone(x, z, rad * 1.7 + 1.5, h); };
     if (shaft) { for (let i = 0; i < 70; i++) { const a = r() * TAU; hang(SHAFT.x + Math.cos(a) * 22, SHAFT.z + Math.sin(a) * 22, 20 + r() * 200, 4 + 10 * r(), 0.7 + 1.4 * r()); } }
     else { // Rahmen: große Zapfen dicht über der Einfahrt, dahinter erst öffnet sich die Halle
