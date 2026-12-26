@@ -255,3 +255,7 @@ Koop: Tat `takt` = [0 bis 2 Trommel, 3 nur Stand; 0; Lied; Stelle in s; 1 = Bonu
 - `Luft`: Glimmflügler hängen am Fels, brechen je Kolonie gemeinsam auf und kehren an denselben Platz zurück. Flug und Flügelschlag rechnet der Shader aus `uOut` (Anteil Flug, Richtung), auf niedriger Qualität halb so viele. Mit Seglern und Nestern zusammen vier Zeichenaufrufe. `startle(x, z, R)` scheucht Kolonien auf. `bahn()` ist die Runde der Segler; wer Fels in die Halle setzt, prüft sie mit dem Test.
 - `Schwinge` (Nachtschwinge): `air` = hang, sturz, aus, boden, fall, heim. Hängt schlafend, stürzt auf die Figur, landet, kämpft zu Fuß und fliegt ans Nest zurück. Ein parierter Sturz endet immer taumelnd am Boden, ein Treffer beim Abflug holt sie herunter. Höchstens `maxDive` zugleich im Sturz. Kein Fernkampf.
 - Bilder: `NUR=f,g,p,h` in tools/tiere.mjs (f Schwärme und Segler, g Nachtschwinge, p Parade, h Zeichenaufrufe). z-tritt nur einzeln mit `NUR=z`.
+
+## Ton wach halten – game/tonwache.js
+- Meldet den Ton in Safari als Medienwiedergabe an (Stumm-Modus schaltet ihn sonst ab) und weckt ihn bei jeder Berührung, Taste und Rückkehr auf die Seite. Zustände des AudioContext immer gegen 'running' prüfen, Safari kennt auch 'interrupted'.
+- `audio.unlock()` muss direkt in der Nutzereingabe laufen, vor Vollbild und vor jedem await. Prüfen: `node tools/ton.mjs`.

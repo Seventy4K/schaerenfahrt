@@ -1,6 +1,7 @@
 // Alle Klänge synthetisiert (WebAudio), bewusst weich gefiltert. Startet erst mit unlock() nach einer Nutzereingabe.
 // Treffer, Parade und Block kommen aus hitAudio.js: hell, hart und auf eigenem Ausgang.
 import { HitAudio } from './hitAudio.js';
+import { spielton, wachhalten, wecken } from './tonwache.js';
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -13,8 +14,8 @@ export class Audio {
   _applyVol() { if (this.ac) for (const g of [this.master, this.hits.gain]) g.gain.setTargetAtTime(this.muted ? 0 : this._vol * this._vol * 2, this.ac.currentTime, 0.05); }
 
   unlock() {
-    if (this.ac) { if (this.ac.state === 'suspended') this.ac.resume(); return; }
-    const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (!AC) return;
+    if (this.ac) { wecken(this.ac); return; }
+    const AC = globalThis.AudioContext || globalThis.webkitAudioContext; if (!AC) return; spielton();
     let ac; try { ac = this.ac = new AC(); } catch { return; }
     this.master = ac.createGain(); this.master.gain.value = 0; const comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
     const top = ac.createBiquadFilter(); top.type = 'highshelf'; top.frequency.value = 6000; top.gain.value = -7; // nimmt Schärfe
@@ -27,7 +28,7 @@ export class Audio {
     this.rev = ac.createConvolver(); this.rev.buffer = ir; const rg = ac.createGain(); rg.gain.value = 0.55; this.rev.connect(rg); rg.connect(this.master);
     const loop = (buf, type, f, q) => { const s = ac.createBufferSource(); s.buffer = buf; s.loop = true; s.loopEnd = buf.loopLen; s.playbackRate.value = rnd(0.94, 1.06); const fl = ac.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ac.createGain(); g.gain.value = 0; s.connect(fl); fl.connect(g); g.connect(this.master); s.start(0, Math.random() * 2); return { f: fl.frequency, g: g.gain }; };
     this.loops = { wind: loop(this.brown, 'lowpass', 420, 0.3), pfeif: loop(this.white, 'bandpass', 520, 2.2), meer: loop(this.brown, 'lowpass', 700, 0.2), schaum: loop(this.white, 'bandpass', 1500, 0.5), rumpf: loop(this.white, 'bandpass', 700, 0.6), wald: loop(this.white, 'bandpass', 2300, 0.7), regen: loop(this.white, 'highpass', 2600, 0.3), prassel: loop(this.white, 'bandpass', 900, 0.4), orgel: loop(this.brown, 'bandpass', 190, 1.6) };
-    this._applyVol(); if (ac.state === 'suspended') ac.resume();
+    this._applyVol(); wecken(ac); wachhalten(this);
   }
 
   update(dt) {
@@ -35,7 +36,7 @@ export class Audio {
     const P = c.player?.pos, w = c.wind?.speed ?? 5; this.probe -= dt;
     if (P && c.world?.heightAt && this.probe <= 0) { // Nähe zum Wasser: Anteil der Proben unter dem Meeresspiegel
       this.probe = 0.5; let n = 0; for (let i = 0; i < 12; i++) { const a = i * 2.4, r = 6 + i * 4; if (c.world.heightAt(P.x + Math.cos(a) * r, P.z + Math.sin(a) * r) < 0) n += r < 26 ? 1.4 : 0.8; }
-      this.near = clamp(n / 9, 0, 1); this.river = c.world.riverAt ? clamp(c.world.riverAt(P.x, P.z), 0, 1) : 0; this.forest = c.world.forestAt ? c.world.forestAt(P.x, P.z) : 0; this.dry = c.world.dryAt?.(P.x, P.z) ?? 0; this.moor = c.world.moorAt?.(P.x, P.z) ?? 0; if (this.ac.state === 'suspended' && !c.paused) this.ac.resume();
+      this.near = clamp(n / 9, 0, 1); this.river = c.world.riverAt ? clamp(c.world.riverAt(P.x, P.z), 0, 1) : 0; this.forest = c.world.forestAt ? c.world.forestAt(P.x, P.z) : 0; this.dry = c.world.dryAt?.(P.x, P.z) ?? 0; this.moor = c.world.moorAt?.(P.x, P.z) ?? 0; if (!c.paused) wecken(this.ac);
     }
     const quiet = c.paused ? 0.35 : 1, t = this.t, gust = 0.75 + 0.25 * Math.sin(t * 0.43 + 1.3 * Math.sin(t * 0.17)), s = clamp(w / 14, 0, 1.45), rain = c.wind?.rain ?? 0;
     set(L.regen.g, 0.055 * rain * rain * quiet, 0.8); set(L.prassel.g, 0.075 * rain * (0.85 + 0.15 * gust) * quiet, 0.8); set(L.orgel.g, 0.5 * clamp(s - 0.95, 0, 0.5) * gust * quiet, 0.5); set(L.orgel.f, 150 + 90 * gust, 0.4);

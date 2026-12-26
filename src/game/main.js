@@ -334,7 +334,7 @@ const reseed = async () => { const s = $('seed').value.trim() || ($('seed').valu
 let wantGo = false; $('go').onpointerdown = () => { wantGo = ctx && $('seed').value.trim() !== ctx.world.seed; };
 $('qual').onchange = async e => { const save = playing ? snapshot() : store.save; store.quality = e.target.value; persist(); await start(ctx.world.seed, save); showMenu(true); };
 $('sens').oninput = e => { store.look = +e.target.value; if (ctx) ctx.player.sensitivity = LOOK * store.look; persist(); }; $('vol').oninput = e => { audio.volume = store.vol = +e.target.value; persist(); };
-$('go').onclick = async () => { touch.full(); audio.unlock(); await $('seed').onchange(); if (elsewhere) { elsewhere = false; known = { save: Date.now(), coop: Date.now() }; } if (!playing) { playing = true; ctx.player.yaw = ctx.player.mode === 'boot' ? ctx.player.yaw : ctx.player.heading; } showMenu(false); lock(); };
+$('go').onclick = async () => { audio.unlock(); touch.full(); await $('seed').onchange(); if (elsewhere) { elsewhere = false; known = { save: Date.now(), coop: Date.now() }; } if (!playing) { playing = true; ctx.player.yaw = ctx.player.mode === 'boot' ? ctx.player.yaw : ctx.player.heading; } showMenu(false); lock(); };
 
 addEventListener('keydown', e => {
   if (e.target.matches?.('input[id=seed]')) { if (e.key === 'Enter') { e.target.blur(); $('go').click(); } return; }
