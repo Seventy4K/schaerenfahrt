@@ -204,7 +204,7 @@ function spyglass(p) {
 function caveStep(real, dt) { // unter dem Meer: oben ruht alles, gerechnet wird nur die Höhle
   const c = ctx, p = c.player, k = c.cave; c.ocean.setSea(0.14, 1, 0); c.boat.safe = true; if (playing && p.mode === 'boot') sailing(dt); if (input.pressed.has('KeyH')) k.dockAgain(); if (playing && input.pressed.has('KeyN')) k.toggleHouse(); if (playing) k.aim(dt);
   const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n; for (let i = 0; i < n; i++) { c.time += h; c.boat.step(h, c.time); } coop.update(real, dt); c.playing = playing;
-  if (god) { p.hp = p.maxHp; p.stamina = p.maxStamina; } if (k.free) p.update(dt); if (p.mode === 'boot') p.pos.set(...c.boat.pos);
+  if (god) { p.hp = p.maxHp; p.stamina = p.maxStamina; } if (k.free) { p.update(dt); c.loot.update(dt); } if (p.mode === 'boot') p.pos.set(...c.boat.pos);
   const q = p.mode === 'boot' ? Math.abs(c.boat.tel.speed) < 1.2 && { label: 'Aussteigen' } : k.prompt(), el = $('prompt'), txt = k.free && q?.label || ''; el.hidden = !txt; if (txt && el.dataset.t !== txt) { el.dataset.t = txt; el.replaceChildren(Object.assign(document.createElement('kbd'), { textContent: 'F' }), txt); } if (q?.act && input.pressed.has('KeyF')) { q.act(); holdF = true; }
   p.updateCamera(dt); c.focus.copy(p.pos); if (p.mode === 'tot' && (deadT += dt) > 3.2) { deadT = 0; if (!k.fallen()) return k.abort(); } if ((saveAt -= real) < 0) { saveAt = 5; saveGame(); }
   boatEvents(dt); if (k.built) c.boatView.update(dt); k.update(dt); if (!k.on) return; c.water.update(dt); c.fx.update(dt); audio.update(real);

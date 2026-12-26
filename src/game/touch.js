@@ -108,7 +108,7 @@ export class Touch {
   }
   follow(c, p, dt) { // Kamera hilft mit, solange der rechte Daumen nicht selbst schaut
     if (p.mode !== 'land' || this.spy || c.home?.placing || c.cave?.placing) return; const guard = this.input.buttons.right, st = this.input.stick; if (!guard && this.t - this.lookAt < T.wait) return;
-    let foe = null, d = guard ? T.foe.guardRange : T.foe.range; for (const e of c.enemies?.list || []) { if (e.dead || e.state === 'wandern') continue; const q = e.pos.distanceTo(p.pos); if (q < d) { d = q; foe = e; } }
+    let foe = null, d = guard ? T.foe.guardRange : T.foe.range; for (const e of (c.cave?.inner || c).enemies?.list || []) { if (e.dead || e.state === 'wandern') continue; const q = e.pos.distanceTo(p.pos); if (q < d) { d = q; foe = e; } }
     if (foe && !this.sprint && !(st && st.z < -0.5 && !guard)) { const a = wrap(Math.atan2(-(foe.pos.x - p.pos.x), -(foe.pos.z - p.pos.z)) - p.yaw); p.yaw = wrap(p.yaw + a * (1 - Math.exp(-(guard ? T.foe.guardRate : T.foe.rate) * dt))); }
     else if (st && !guard && st.z > -0.6) p.yaw = wrap(p.yaw - st.x * st.q * T.follow * dt);
   }

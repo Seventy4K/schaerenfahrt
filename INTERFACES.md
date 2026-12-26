@@ -238,3 +238,12 @@ Koop: Tat `takt` = [0 Trommel, 1 Gesang, 2 nur Stand; Halbton; Lied; Stelle in s
 - Nebel der Halle: `uVeil` 1 = dicht, 0 = offen. Er ist lange offen und zieht nur kurz dichter (`halle.fog`), drei Lücken bleiben immer frei (`GAP_GLSL` in kulisse.js), nach jedem Feuer sofort, und jedes Feuer drängt ihn dauerhaft zurück. Vorhänge in `curtains()`, dazu ändert sich die Dichte der Luft.
 - Spielstand unten: `p`, `b`, `ship` bleiben „zu Hause“, damit ältere Fassungen damit umgehen können. Neu und freiwillig ist `tief` = { haus, platz, stoff, halle: { haus, platz, stoff, feuer }, ort, drin, teile, boot }. Mit Haus und `drin` baut `resume()` die Höhle beim Laden auf und setzt vor der Tür fort, nicht aber in Koop-Runden als Gast.
 - Prüfen: `node test/hoehle.test.mjs`, nach dem Bauen `node tools/hoehle.mjs <ordner> [breite] [höhe]` `node tools/huette.mjs <ordner> [breite] [höhe]` (Haus, Tod, Neuladen, alter Stand) und `node tools/kaverne.mjs <ordner> [breite] [höhe] [seed]` (Halle bis zum Lichtstrahl).
+
+## Tiere der Halle – core/tiere.js, game/tiere.js, data/tiere.json
+- `herd()` verteilt je Seed die Tiere auf west, ost und insel: nichts an der Einfahrt, nichts nahe Anlegeplatz, Feuer und Haus, nichts jenseits von `south` (davor liegt die Kante). `Halle` legt `Tiere` an und ruft `update`, solange die Halle sichtbar ist.
+- `Tiere` erbt von `Enemies`, rechnet aber alles selbst: `all` = alle Tiere, `list` = was eine Klinge treffen kann. `cave.inner.enemies` zeigt darauf, `ctx.enemies` bleibt die Oberwelt. Alles hängt an `halle.group`, sonst blendet `hide()` es aus.
+- Arten: Höhlenschrecke (umkreist, springt), Riesenolm (blind, hört nur: `hear` = Sprint, Gehen, Schleichen; geht ins Wasser), Nebelstelzer (friedlich, watet, grast, ruft; erst nach einem Treffer tritt er zu, Ziel für die Klinge sind seine vier Füße `Fuss`). Keine Fernkämpfer.
+- `Schritte`: Füße stehen in Weltlage fest und setzen erst neu auf, wenn sie zu weit zurückbleiben. Für jede Zahl von Beinen nutzbar.
+- `lootDown`/`lootUp` hängen Waffen und Beute beim Betreten und Verlassen um, Fundstücke der Oberwelt bleiben dort. `caveStep` ruft `c.loot.update`.
+- Besiegte Tiere kommen beim nächsten Abstieg wieder, im Spielstand steht nichts davon.
+- Prüfen: `node test/tiere.test.mjs`, nach dem Bauen `NUR=1,2,5 node tools/tiere.mjs <ordner> [breite] [höhe] [seed]` (NUR wählt Bilder am Anfang ihres Namens).

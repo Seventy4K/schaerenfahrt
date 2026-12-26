@@ -207,3 +207,4 @@ class Urwurz extends Wurzling {
   free() { super.free(); Beast.prototype.dropRing.call(this); }
 }
 Object.assign(TYPES, { klippenkrabbe: Klippenkrabbe, fahlwolf: Fahlwolf, felsling: Felsling, urwurz: Urwurz });
+export { Beast, Fahlwolf, drawRing, land };

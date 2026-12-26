@@ -1,0 +1,22 @@
+{
+  "_hinweis": "Heimische Tiere der großen Halle, alle nur im Nahkampf. herd = Anzahl je Land. view = Sichtweite in m, clear = freier Abstand in m (start: Anlegeplatz, fire: Feuer, hut: Haus), south = nichts jenseits dieser Tiefe (dahinter liegt die Kante). hear = Hörweite des blinden Olms beim Sprinten, Gehen, Schleichen.",
+  "herd": { "west": { "stelzer": 1, "olm": 2, "schrecke": 3 }, "ost": { "stelzer": 1, "olm": 2, "schrecke": 3 }, "insel": { "olm": 1, "schrecke": 2 } },
+  "clear": { "start": 17, "fire": 11, "hut": 16 }, "south": -232, "channel": 30,
+  "view": { "stelzer": 420, "olm": 150, "schrecke": 110 }, "lowView": 0.7, "think": 120,
+  "hear": [15, 9, 3],
+  "stelzer": { "call": [28, 60], "graze": [7, 15], "walk": 1.5, "angry": 2.6, "calm": 34 },
+  "enemies": {
+    "schrecke": { "name": "Höhlenschrecke", "tier": 1, "hp": 40, "speed": 6.2, "sight": 15, "leash": 34, "postureMax": 16, "stagger": 1.9, "distance": 4.8, "prowl": 3.6,
+      "attacks": [
+        { "id": "biss", "class": "leicht", "damage": 11, "startup": 0.5, "active": 0.12, "recovery": 0.6, "range": 2.0, "weight": 4, "arc": [-35, 35] },
+        { "id": "sprung", "class": "schwer", "damage": 20, "startup": 0.8, "active": 0.52, "recovery": 0.95, "range": 8, "weight": 5, "speed": 11, "radius": 1.0 }
+      ] },
+    "olm": { "name": "Riesenolm", "tier": 2, "hp": 92, "speed": 4.4, "sight": 17, "leash": 38, "postureMax": 34, "stagger": 2.5, "turn": 3.4,
+      "attacks": [
+        { "id": "biss", "class": "leicht", "damage": 17, "startup": 0.6, "active": 0.14, "recovery": 0.8, "range": 2.9, "weight": 5, "arc": [-40, 40] },
+        { "id": "schwanz", "class": "schwer", "damage": 25, "startup": 0.95, "active": 0.3, "recovery": 1.05, "range": 3.6, "weight": 4, "arc": [100, -100] }
+      ] },
+    "stelzer": { "name": "Nebelstelzer", "tier": 4, "hp": 420, "speed": 2.6, "sight": 30, "leash": 90, "postureMax": 95, "stagger": 4.2, "turn": 0.9,
+      "attacks": [ { "id": "tritt", "class": "unblockbar", "damage": 34, "startup": 1.35, "active": 0.16, "recovery": 1.15, "range": 7, "weight": 1, "radius": 3.3 } ] }
+  }
+}
