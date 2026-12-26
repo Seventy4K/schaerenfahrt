@@ -1,6 +1,6 @@
 // Die große Halle hinter dem Bogentor: Land aus dem Seed, drei alte Feuer, Nebel mit Durchblicken. Fels, Licht und Ferne stehen in hoehle.js, Form und Plätze in core/hohlraum.js.
 import * as THREE from 'three';
-import { HALL, landing, lands, peak, spots } from '../core/hohlraum.js'; import { hashString, rng } from '../core/noise.js'; import { Build } from './terrain.js'; import { Tiere } from './tiere.js'; import D from '../data/hoehle.json';
+import { landing, stage, lands, peak, spots } from '../core/hohlraum.js'; import { hashString, rng } from '../core/noise.js'; import { Build } from './terrain.js'; import { Tiere } from './tiere.js'; import D from '../data/hoehle.json';
 const H = D.halle, hex = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }, STONE = hex('#767c7d'), DARK = hex('#3d4243'), IRON = hex('#2b2826'), RUNE = hex('#5fd6d8');
 
 function bowl(seed) { // Feuerschale auf Steinsockel zwischen zwei Runensteinen
@@ -16,8 +16,8 @@ const FLAME_F = 'uniform sampler2D uNoise; uniform float uTime,uK,uSeed; varying
 export class Halle {
   // cave = Abstieg. feuer = Set der schon brennenden Feuer (wird gespeichert)
   constructor(cave, cav, feuer) {
-    this.cave = cave; this.feuer = feuer; this.t = 0; this.in = false; this.group = new THREE.Group(); this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); const c = cave.ctx, L = lands(cave.seed), y = cav.heightAt;
-    this.fires = L.filter(l => l.id).map((l, i) => { const s = landing(cav, l), q = peak(cav, s, l), m = new THREE.Mesh(bowl(80 + i), this.mat), F = this.flame(i); m.position.set(q.x, y(q.x, q.z), q.z); m.rotation.y = Math.atan2(q.x - HALL.light[0], q.z - HALL.light[1]); m.castShadow = m.receiveShadow = true; F.position.copy(m.position); F.position.y += 1.4; this.group.add(m, F); return { id: l.id, name: H.names[l.id], x: q.x, z: q.z, y: m.position.y, start: s, F, k: feuer.has(l.id) ? 1 : 0 }; });
+    this.cave = cave; this.light0 = stage(cave.seed).light; this.feuer = feuer; this.t = 0; this.in = false; this.group = new THREE.Group(); this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); const c = cave.ctx, L = lands(cave.seed), y = cav.heightAt;
+    this.fires = L.filter(l => l.id).map((l, i) => { const s = landing(cav, l), q = peak(cav, s, l), m = new THREE.Mesh(bowl(80 + i), this.mat), F = this.flame(i); m.position.set(q.x, y(q.x, q.z), q.z); m.rotation.y = Math.atan2(q.x - this.light0[0], q.z - this.light0[1]); m.castShadow = m.receiveShadow = true; F.position.copy(m.position); F.position.y += 1.4; this.group.add(m, F); return { id: l.id, name: H.names[l.id], x: q.x, z: q.z, y: m.position.y, start: s, F, k: feuer.has(l.id) ? 1 : 0 }; });
     // Baustoffe liegen auf den ersten beiden Ländern verstreut
     const r = rng(hashString(cave.seed + '|stoffe')), at = [this.fires[0], this.fires[1]].map(f => ({ f, list: [] })); D.hut.mats.forEach((m, i) => { const q = at[i % 3 === 2 ? 1 : 0], a = r() * 6.283, d = 8 + r() * 26; q.list.push({ i, kind: m.kind, x: q.f.start.x + Math.cos(a) * d, z: q.f.start.z + Math.sin(a) * d }); });
     this.mats = at.flatMap(({ f, list }) => spots(cav, f.start, list, [{ x: f.x, z: f.z, r: 4 }])).sort((a, b) => a.i - b.i); this.keep = this.fires.map(f => ({ x: f.x, z: f.z, r: 6.5 }));
@@ -35,11 +35,11 @@ export class Halle {
     this.cave.api.save();
   }
   enter() { this.in = true; const c = this.cave; if (!this.seen) { this.seen = true; this.open = 0; this.wait = 5; c.sound(1.5, (A, d, t) => { A._n(d, t, 7, 'lowpass', 90, 420, 0.5, 0.8, 3, A.brown); for (const [f, k] of [[55, 0.35], [82.5, 0.22], [110, 0.12]]) A._o(d, t + 0.4, 7, 'sine', f, f * 1.01, k, 2.4); }); } }
-  collide(x, z, r = 0.4) { for (const f of this.fires) for (const [ox, rad] of [[0, 1.45], [-2.6, 0.6], [2.6, 0.6]]) { const a = Math.atan2(f.x - HALL.light[0], f.z - HALL.light[1]), X = f.x + Math.cos(a) * ox, Z = f.z - Math.sin(a) * ox, dx = x - X, dz = z - Z, d = Math.hypot(dx, dz), m = rad + r; if (d < m && d > 1e-4) { x = X + dx / d * m; z = Z + dz / d * m; } } return [x, z]; }
+  collide(x, z, r = 0.4) { for (const f of this.fires) for (const [ox, rad] of [[0, 1.45], [-2.6, 0.6], [2.6, 0.6]]) { const a = Math.atan2(f.x - this.light0[0], f.z - this.light0[1]), X = f.x + Math.cos(a) * ox, Z = f.z - Math.sin(a) * ox, dx = x - X, dz = z - Z, d = Math.hypot(dx, dz), m = rad + r; if (d < m && d > 1e-4) { x = X + dx / d * m; z = Z + dz / d * m; } } return [x, z]; }
   update(dt, u) {
     if (this.cave.hole.zones.kaverne.visible) this.tiere.update(dt);
     // Nebel: lange offen, dazwischen kurz dichter; jedes Feuer drängt ihn weiter zurück
-    const now = this.cave.ctx.player.pos.z < 66; if (now && !this.in) this.enter(); else if (this.cave.ctx.player.pos.z > 92) this.in = false; if (!this.in) return;
+    const P = this.cave.ctx.player.pos, now = this.cave.plan.enter(P.x, P.z); if (now && !this.in) this.enter(); else if (this.cave.plan.canal ? !now && Math.hypot(P.x - this.cave.plan.entry[0], P.z - this.cave.plan.entry[1]) > 32 && this.cave.plan.hull(P.x, 1, P.z) < -8 : P.z > 92) this.in = false; if (!this.in) return;
     if (this.open > 0) this.open -= dt; else if ((this.wait -= dt) < 0) { this.open = H.fog.open; this.wait = H.fog.closed * (0.8 + 0.4 * Math.random()); } const goal = Math.max(this.open > 0 ? 1 : 0, Math.min(1, H.fog.least + 0.2 * this.lit)); this.k = (this.k ?? 0) + (goal - (this.k ?? 0)) * Math.min(1, dt * 0.45); u.uVeil.value = 1 - this.k;
     this.fires.forEach((f, i) => { const on = this.feuer.has(f.id); f.k += ((on ? 1 : 0) - f.k) * Math.min(1, dt * 1.2); const v = f.k * (0.9 + 0.1 * Math.sin(this.cave.ctx.time * 8 + i * 2) * Math.sin(this.cave.ctx.time * 5.3)); f.F.visible = f.k > 0.02; f.F.material.uniforms.uK.value = v; f.F.material.uniforms.uScale.value = 1 + Math.min(2.5, this.cave.ctx.camera.position.distanceTo(f.F.position) / 90); u.uFire.value[i].set(f.x, f.y + 3, f.z, v * 3.4); });
   }

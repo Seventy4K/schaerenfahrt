@@ -3,7 +3,7 @@ import D from '../data/tiere.json';
 import { hashString, rng } from './noise.js';
 import { spots } from './hohlraum.js';
 // Nebelstelzer waten: tiefer als andere Tiere, aber nur dort, wo über ihnen Platz ist und das Fahrwasser frei bleibt
-export const wade = (cav, x, z) => { const h = cav.heightAt(x, z); return h > -2.4 && h < 5 && z > D.south && Math.abs(x - 4) > D.channel && cav.sample(x, h + 5, z) > 2 && cav.sample(x, h + 12, z) > 3; };
+export const wade = (cav, x, z) => { const h = cav.heightAt(x, z); return h > -2.4 && h < 5 && z > D.south && Math.abs(x - (cav.plan?.lane(z) ?? 4)) > D.channel && cav.sample(x, h + 5, z) > 2 && cav.sample(x, h + 12, z) > 3; };
 export const wadeLine = (cav, a, b) => { const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.ceil(d / 2.5); for (let i = 0; i <= n; i++) if (!wade(cav, a.x + (b.x - a.x) * i / n, a.z + (b.z - a.z) * i / n)) return false; return true; };
 // lands: [{ id, x, z, r, start, fire }] -> [{ type, x, z, land, cells? }]
 export function herd(cav, seed, lands, huts = []) {
@@ -15,7 +15,7 @@ export function herd(cav, seed, lands, huts = []) {
     for (const s of spots(cav, { ...l.start, top: 6.4 }, wish, taken)) if (taken.every(t => Math.hypot(t.x - s.x, t.z - s.z) >= t.r - 0.01)) out.push({ ...s, land: l.id });
     for (let i = 0; i < (n.stelzer || 0); i++) { // steht am liebsten an dem Ufer, das man von der Einfahrt aus sieht
       const cells = [], G = 5, m = Math.ceil(l.r * 1.6 / G); for (let u = -m; u <= m; u++) for (let v = -m; v <= m; v++) { const x = l.x + u * G, z = l.z + v * G; if (wade(cav, x, z) && [0, 1, 2, 3].every(k => wade(cav, x + Math.cos(k * 1.571) * 3, z + Math.sin(k * 1.571) * 3)) && taken.every(t => Math.hypot(t.x - x, t.z - z) > Math.min(t.r, t.r > 99 ? 1e9 : 12))) cells.push({ x, z }); }
-      if (!cells.length) continue; const tx = l.x + (4 - l.x) * 0.35, tz = l.z + l.r * 0.9, d = c => Math.hypot(c.x - tx, c.z - tz), home = cells.reduce((p, c) => d(c) < d(p) ? c : p); out.push({ type: 'stelzer', ...home, land: l.id, cells });
+      if (!cells.length) continue; const tx = l.x + ((cav.plan?.lane(l.z) ?? 4) - l.x) * 0.35, tz = l.z + l.r * 0.9, d = c => Math.hypot(c.x - tx, c.z - tz), home = cells.reduce((p, c) => d(c) < d(p) ? c : p); out.push({ type: 'stelzer', ...home, land: l.id, cells });
     }
   }
   return out;
