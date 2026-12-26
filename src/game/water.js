@@ -128,6 +128,7 @@ void main(){
   caps=max(caps,smoothstep(.9,1.9,packetCrest+(lace-.5)*1.1)*.85); // weiße Kämme der Tierwellen, die Gassen dazwischen bleiben glatt
   float wl=mix(lace,texture2D(uRipple,P*.62).a,.55), wake=smoothstep(.12,.75,wk.x*(.4+wl*.95));
   float foam=clamp(max(max(shore,caps*smoothstep(.4,2.,col)),wake),0.,1.)*mix(1.,.6,smoothstep(60.,500.,dist));
+  float lip=smoothstep(uCut+13.,uCut+1.,vW.z); foam=max(foam,lip*smoothstep(.62-.45*lip,.95-.30*lip,lace*.6+texture2D(uNoise,vec2(P.x*.11,P.y*.018-uTime*.045)).r*.5)); // vor dem Absturz zieht das Wasser Streifen
   vec3 fc=vec3(.80,.86,.86)*(uSunColor*.26*max(dot(N,uSunDir)*.6+.4,0.)+uAmbient*.30);
   c=mix(c,fc,foam*.92);
   float alpha=1.-T*(1.-F); alpha=max(max(alpha,sa),foam*.92); alpha=mix(alpha,1.,smoothstep(9.,14.,col));
