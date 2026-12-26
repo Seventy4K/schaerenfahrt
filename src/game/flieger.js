@@ -8,7 +8,7 @@ const grp = (p, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.positio
 
 // ---------- Glimmflügler: hängen in Kolonien am Fels, brechen gemeinsam auf, ziehen ihre Runde und kehren an denselben Platz zurück ----------
 const SW_V = `
-attribute vec3 aP,aN; attribute vec4 aS; attribute float aG; uniform float uTime; uniform vec3 uOut[${S.colonies}]; varying vec3 vW; varying float vG,vL; uniform vec2 uRun; ${BEND_GLSL}
+attribute vec3 aP,aN; attribute vec4 aS; attribute float aG; uniform float uTime; uniform vec3 uOut[${S.colonies}]; varying vec3 vW; varying float vG,vL; ${BEND_GLSL}
 vec3 bahn(float t,float ph){ float g=aS.w, w=t*.115+ph+aS.x*.34, s=t*(1.1+aS.y*.5)+aS.x*40.; // gemeinsame Runde, darin kreist jeder um die Mitte des Schwarms
   float wide=5.+7.*(.5+.5*sin(t*.31+g*2.)); float z=uRun.x+uRun.y*cos(w); return vec3(4.+(44.*sin(w)+3.*sin(w*3.+g))*uBend.z+bend(z),44.+13.*sin(w*2.+g*1.7)+5.*sin(t*.4+g),z)+vec3(cos(s)*wide*(.4+aS.z),sin(s*1.3+aS.y*9.)*wide*.55,sin(s)*wide*(.4+aS.y)); }
 vec3 ort(float t,float f,float ph){ float e=f*f*(3.-2.*f); return mix(aP,bahn(t,ph),e)+aN*9.*sin(3.1416*min(e*1.6,1.)); }
@@ -67,7 +67,7 @@ export class Luft {
     this.col.forEach((q, i) => {
       q.calm = Math.max(0, q.calm - dt); if (!q.calm && this.pause <= 0 && this.cave.halle?.in && Math.hypot(q.x - P.x, q.z - P.z, (q.y - P.y) * 0.5) < S.startle) this.launch(q); // wer darunter ankommt, scheucht sie auf
       if (q.on && (q.left -= dt) < 0) q.on = false; const v = q.on ? 1 / 7 : -1 / 9, k = clamp(q.k + v * dt, 0, 1), o = this.out.value[i]; o.x = k; o.y = k === q.k ? 0 : Math.sign(v) * 0.5; q.k = k; });
-    this.seg.forEach((s, i) => { s.u = (s.u + dt / (D.segler.lap * (1 + 0.23 * i))) % 1; this.path(s.u, i, s.p); this.path(s.u + 0.006, i, _a); this.path(s.u + 0.02, i, _b); _b.sub(_a).normalize(); _a.sub(s.p).normalize(); const bend = _a.x * _b.z - _a.z * _b.x; s.bank = damp(s.bank, clamp(-bend * 5, -0.7, 0.7), 1.2, dt); _c.copy(_a).negate(); _b.crossVectors(UP, _c).normalize(); _a.crossVectors(_c, _b); _m.makeBasis(_b, _a, _c); _q.setFromRotationMatrix(_m); _q.multiply(new THREE.Quaternion().setFromAxisAngle(_b.set(0, 0, 1), s.bank)); _m.compose(s.p, _q, _a.setScalar(s.s)); this.big.setMatrixAt(i, _m);
+    this.seg.forEach((s, i) => { s.u = (s.u + dt / (D.segler.lap * this.cave.plan.K * (1 + 0.23 * i))) % 1; this.path(s.u, i, s.p); this.path(s.u + 0.006, i, _a); this.path(s.u + 0.02, i, _b); _b.sub(_a).normalize(); _a.sub(s.p).normalize(); const bend = _a.x * _b.z - _a.z * _b.x; s.bank = damp(s.bank, clamp(-bend * 5, -0.7, 0.7), 1.2, dt); _c.copy(_a).negate(); _b.crossVectors(UP, _c).normalize(); _a.crossVectors(_c, _b); _m.makeBasis(_b, _a, _c); _q.setFromRotationMatrix(_m); _q.multiply(new THREE.Quaternion().setFromAxisAngle(_b.set(0, 0, 1), s.bank)); _m.compose(s.p, _q, _a.setScalar(s.s)); this.big.setMatrixAt(i, _m);
       const d = s.p.distanceTo(C); if (d < 48 && s.near >= 48) this.cave.sound(1.2 - i * 0.3, (A, o, t) => { A._n(o, t, 5, 'lowpass', 160, 420, 0.6, 0.5, 2.2, A.brown); A._o(o, t + 0.8, 3.2, 'sine', 96, 61, 0.16, 0.8); A._o(o, t + 1.2, 3.4, 'sine', 143, 92, 0.07, 0.8); }); s.near = d; }); this.big.instanceMatrix.needsUpdate = true;
     if (this.eggs) { const k = 0.55 + 0.25 * Math.sin(c.time * 0.9); this.eggs.color.setRGB(1.0 * k, 0.5 * k, 0.16 * k); }
   }

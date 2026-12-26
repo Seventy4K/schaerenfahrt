@@ -2,7 +2,7 @@
 // Plätze in core/tiere.js, Werte in data/tiere.json. Niemand schießt. Füße stehen fest auf dem Boden und machen echte Schritte (Schritte), dadurch rutscht nichts.
 import * as THREE from 'three';
 import D from '../data/tiere.json';
-import { Foe, attackPhase, wrapAngle } from '../core/combat.js'; import { clamp, lerp, smooth } from '../core/noise.js'; import { herd, wade, wadeLine } from '../core/tiere.js';
+import { Foe, attackPhase, wrapAngle } from '../core/combat.js'; import { clamp, lerp, smooth } from '../core/noise.js'; import { herd, south, wade, wadeLine } from '../core/tiere.js';
 import { bake, ball, cyl, ik2 } from './player.js'; import { Enemies, TYPES, Wurzling, root } from './enemies.js'; import { Beast, Fahlwolf, drawRing, land } from './foes.js'; import { BAU } from './ragdoll.js'; import { Luft } from './flieger.js'; import F from '../data/flieger.json'; import { roosts } from '../core/nester.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, E = D.enemies, rnd = (a, b) => a + Math.random() * (b - a), damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt);
 const _a = V(), _b = V(), _t = V(), _pl = V(), _m = new THREE.Matrix4(), GLOW = 0x62f0e4;
@@ -82,7 +82,7 @@ class Olm extends Beast {
     m.gill = [1, -1].map(s => { const g = grp(m.head, s * 0.17, 0.03, 0.06); M(g, s > 0 ? 'gillR' : 'gillL'); return { g, s }; }); m.tail = []; let p = m.hip, z = 0.44; for (const k of ['t0', 't1', 't2']) { const g = grp(p, 0, 0, z); M(g, k); if (k === 't0') M(g, 'g2', m.eye); m.tail.push(g); p = g; z = 0.58; }
     m.legs = this.feet.L.map((f, i) => { const h = i > 1, s = Math.sign(f.x), up = grp(h ? m.hip : m.chest, s * 0.17, -0.05, h ? 0.04 : -0.08), low = grp(up, 0, -OL[0], 0); M(up, 'thigh'); M(low, 'shin'); return { up, low, s, h, f }; });
   }
-  walkable(x, z) { const w = this.ctx.world; return w.heightAt(x, z) > -1.3 && w.normalAt(x, z)[1] > 0.62 && z > D.south; } // geht auch ins Wasser
+  walkable(x, z) { const w = this.ctx.world; return w.heightAt(x, z) > -1.3 && w.normalAt(x, z)[1] > 0.62 && z > south(this.mgr.cav); } // geht auch ins Wasser
   think(dt) { // Er sieht nichts: Solange er arglos ist, zählt nur, wie laut man ist
     const idle = this.state === 'wandern' || this.state === 'heimkehr', T = this.ctx.player, d = Math.hypot(T.pos.x - this.pos.x, T.pos.z - this.pos.z), was = this.state; this.d.sight = idle ? 0.1 : E.olm.sight; super.think(dt); this.d.sight = E.olm.sight; if (!idle || this.state !== was) return;
     if (was === 'wandern' && T.mode === 'land' && d < D.hear[T.speed > 6 || T.atk ? 0 : T.speed > 3.2 ? 1 : 2] && Math.hypot(T.pos.x - this.home.x, T.pos.z - this.home.z) < this.d.leash) { this.notice += dt * (d < 6 ? 3 : 2); if (this.notice > 0.7) { this.notice = 0; this.set('bemerkt'); this.zisch(1); } }

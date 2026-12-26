@@ -5,13 +5,13 @@ import { hashString, rng } from './noise.js';
 export function ray(cav, o, d, max) {
   const S = cav.sample, B = cav.box, at = t => S(o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t); if (at(0) < 0.5) return null; let a = 0, t = 0; while (t < max) { a = t; t += Math.max(0.8, Math.min(3, at(t) * 0.5)); if (at(t) < 0) break; } if (t >= max) return null;
   for (let i = 0; i < 10; i++) { const m = (a + t) / 2; if (at(m) < 0) t = m; else a = m; } const p = o.map((v, k) => v + d[k] * a), e = 1.5, g = [0, 1, 2].map(k => { const u = [...p], v = [...p]; u[k] += e; v[k] -= e; return S(...u) - S(...v); }), l = Math.hypot(...g) || 1;
-  if (p[0] < B.x[0] + 8 || p[0] > B.x[1] - 8 || p[1] > B.y[1] - 8 || p[2] < T.south || p[2] > 30) return null; return { x: p[0], y: p[1], z: p[2], n: g.map(v => v / l), dist: a };
+  if (p[0] < B.x[0] + 8 || p[0] > B.x[1] - 8 || p[1] > B.y[1] - 8 || p[2] < T.south + (cav.plan?.rim ?? -248) + 248 || p[2] > 30) return null; return { x: p[0], y: p[1], z: p[2], n: g.map(v => v / l), dist: a };
 }
 const dir = (a, up) => { const c = Math.sqrt(1 - up * up); return [Math.cos(a) * c, up, Math.sin(a) * c]; };
 // Kolonien der Glimmflügler: hoch genug für den Überblick, nah genug, dass man sie hängen sieht. -> [{ x, y, z, n, spots: [{ x, y, z, n }] }]
 export function colonies(cav, seed) {
   const r = rng(hashString(seed + '|nester')), out = []; const neu = cav.plan?.form > 1; /* enge Hallen brauchen mehr Versuche */ for (let k = 0; k < (neu ? 3000 : 900) && out.length < D.schwarm.colonies; k++) {
-    const o = [4 + (r() - 0.5) * 60, 12 + r() * 10, 0 - r() * 215]; if (neu) o[0] = cav.plan.lane(o[2]) + (o[0] - 4) * cav.plan.fly; const c = ray(cav, o, dir(r() * 6.283, 0.2 + 0.55 * r()), 130); if (!c || c.y < 22 || c.y > 78 || c.n[1] > 0.15 || out.some(q => Math.hypot(q.x - c.x, q.z - c.z) < (k < 900 ? 48 : 32))) continue;
+    const o = [4 + (r() - 0.5) * 60, 12 + r() * 10, 0 - r() * (cav.plan?.K > 1 ? 525 : 215)]; if (neu) o[0] = cav.plan.lane(o[2]) + (o[0] - 4) * cav.plan.fly * cav.plan.K; const c = ray(cav, o, dir(r() * 6.283, 0.2 + 0.55 * r()), 130 * (cav.plan?.K || 1)); if (!c || c.y < 22 || c.y > 78 || c.n[1] > 0.15 || out.some(q => Math.hypot(q.x - c.x, q.z - c.z) < (k < 900 ? 48 : 32))) continue;
     const f = [c.x + c.n[0] * 7, c.y + c.n[1] * 7, c.z + c.n[2] * 7], spots = []; for (let i = 0; i < 260 && spots.length < D.schwarm.each; i++) { const q = 8 * Math.sqrt(r()), a = r() * 6.283, b = r() * 2 - 1, v = [Math.cos(a) * q, b * q * 0.7, Math.sin(a) * q], s = v[0] * c.n[0] + v[1] * c.n[1] + v[2] * c.n[2], p = ray(cav, f.map((w, j) => w + v[j] - c.n[j] * s), c.n.map(w => -w), 15); if (p && p.n[1] < 0.35) spots.push({ x: p.x, y: p.y, z: p.z, n: p.n }); }
     if (spots.length > D.schwarm.each * 0.6) out.push({ ...c, spots });
   }
