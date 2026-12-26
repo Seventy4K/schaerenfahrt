@@ -16,10 +16,10 @@ const FLAME_F = 'uniform sampler2D uNoise; uniform float uTime,uK,uSeed; varying
 export class Halle {
   // cave = Abstieg. feuer = Set der schon brennenden Feuer (wird gespeichert)
   constructor(cave, cav, feuer) {
-    this.cave = cave; this.feuer = feuer; this.t = 0; this.in = false; this.group = new THREE.Group(); this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); const c = cave.ctx, L = lands(c.world.seed), y = cav.heightAt;
+    this.cave = cave; this.feuer = feuer; this.t = 0; this.in = false; this.group = new THREE.Group(); this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); const c = cave.ctx, L = lands(cave.seed), y = cav.heightAt;
     this.fires = L.filter(l => l.id).map((l, i) => { const s = landing(cav, l), q = peak(cav, s, l), m = new THREE.Mesh(bowl(80 + i), this.mat), F = this.flame(i); m.position.set(q.x, y(q.x, q.z), q.z); m.rotation.y = Math.atan2(q.x - HALL.light[0], q.z - HALL.light[1]); m.castShadow = m.receiveShadow = true; F.position.copy(m.position); F.position.y += 1.4; this.group.add(m, F); return { id: l.id, name: H.names[l.id], x: q.x, z: q.z, y: m.position.y, start: s, F, k: feuer.has(l.id) ? 1 : 0 }; });
     // Baustoffe liegen auf den ersten beiden Ländern verstreut
-    const r = rng(hashString(c.world.seed + '|stoffe')), at = [this.fires[0], this.fires[1]].map(f => ({ f, list: [] })); D.hut.mats.forEach((m, i) => { const q = at[i % 3 === 2 ? 1 : 0], a = r() * 6.283, d = 8 + r() * 26; q.list.push({ i, kind: m.kind, x: q.f.start.x + Math.cos(a) * d, z: q.f.start.z + Math.sin(a) * d }); });
+    const r = rng(hashString(cave.seed + '|stoffe')), at = [this.fires[0], this.fires[1]].map(f => ({ f, list: [] })); D.hut.mats.forEach((m, i) => { const q = at[i % 3 === 2 ? 1 : 0], a = r() * 6.283, d = 8 + r() * 26; q.list.push({ i, kind: m.kind, x: q.f.start.x + Math.cos(a) * d, z: q.f.start.z + Math.sin(a) * d }); });
     this.mats = at.flatMap(({ f, list }) => spots(cav, f.start, list, [{ x: f.x, z: f.z, r: 4 }])).sort((a, b) => a.i - b.i); this.keep = this.fires.map(f => ({ x: f.x, z: f.z, r: 6.5 }));
     this.tiere = new Tiere(this, cav, L.filter(l => l.id).map((l, i) => ({ id: l.id, x: l.x, z: l.z, r: l.r, start: this.fires[i].start, fire: { x: this.fires[i].x, z: this.fires[i].z } })));
   }

@@ -18,7 +18,23 @@ export const ZONE = { schacht: { x: [-16, 120], y: [-17, 332], z: [100, 220], sk
 const PILLARS = [[-72, -8, 10], [78, -78, 13], [118, -176, 15], [-128, -176, 16]];
 // Land der Halle: Plätze sind fest, Umriss, Größe und Hügel kommen aus dem Seed. id: Ziel mit altem Feuer
 export const LANDS = [{ id: 'west', x: -92, z: -84, r: 47, h: 3.2 }, { id: 'ost', x: 86, z: -128, r: 44, h: 3.0 }, { id: 'insel', x: -34, z: -206, r: 29, h: 2.6 }, { x: 44, z: 2, r: 15, h: 1.6, maybe: 0.8 }, { x: -40, z: 18, r: 13, h: 1.5, maybe: 0.75 }, { x: 74, z: -222, r: 20, h: 2, maybe: 0.7 }, { x: 34, z: -84, r: 9, h: 1.1, maybe: 0.5 }];
-export function lands(seed) { const r = rng(hashString(seed + '|land')); return LANDS.map((l, i) => { const v = [r(), r(), r(), r(), r(), r()], big = l.r > 25; return { ...l, i, on: !l.maybe || v[0] < l.maybe, x: l.x + (v[1] - 0.5) * 12, z: l.z + (v[2] - 0.5) * 14, r: l.r * (0.88 + 0.24 * v[3]), rot: v[4] * 3.14, thin: 0.72 + 0.28 * v[5], hill: big ? 2.5 + 5 * v[0] : 0, off: v[2] * 50 }; }).filter(l => l.on); }
+// Seed einer Höhle. i = Nummer der Krakenstelle. home = Stelle mit der Höhle aus älteren Spielständen: Sie behält den Seed der Welt und das feste LANDS, damit alte Häuser an ihrem Platz bleiben. -1 = keine
+export const caveSeed = (seed, i, home) => i == null || i === home ? seed : `${seed}\n${i}`;
+// Land aus Regeln: Jede Welt und jede Krakenstelle würfelt Anzahl, Lage, Größe, Streckung und Höhe neu. Fest sind nur die Regeln, damit immer alles erreichbar bleibt:
+// drei Hauptländer (links, rechts, frei) für Feuer, Tiere und Haus; zwischen zwei Ländern passt ein Boot durch; Fahrwasser um x = 4 und Lichtstrahl bleiben offen; vor der Kante ist Schluss.
+const RULE = { x: 112, z: [-214, -28], skerry: [-226, 22], lane: 15, light: 15, gap: 13, small: 9, south: -230 };
+const reach = (l, dx, dz) => { const d = Math.hypot(dx, dz) || 1, c = Math.cos(l.rot), s = Math.sin(l.rot), u = (dx * c + dz * s) / d, w = (dz * c - dx * s) / d; return 1.06 * l.r * Math.hypot(u, w * l.thin); }; // Ausdehnung des Landes in diese Richtung
+export function shape(seed) {
+  const r = rng(hashString(seed + '|form')), out = [], R = RULE, span = (a, b) => a + (b - a) * r();
+  const free = (l, gap) => Math.abs(l.x - 4) - reach(l, 1, 0) > R.lane && l.z - reach(l, 0, 1) > R.south && Math.hypot(l.x - HALL.light[0], l.z - HALL.light[1]) - reach(l, l.x - HALL.light[0], l.z - HALL.light[1]) > R.light && out.every(o => { const dx = o.x - l.x, dz = o.z - l.z; return Math.hypot(dx, dz) - reach(l, dx, dz) - reach(o, dx, dz) > gap; });
+  const put = (make, gap) => { for (let t = 0; t < 240; t++) { const l = make(1 - 0.45 * t / 240); if (free(l, gap)) return out.push(l); } return 0; };
+  const sizes = [[46, 72], [32, 52], [30, 38]], order = [0, 1, 2], k = r() * 6 | 0; if (k & 1) order.reverse(); if (k > 3) order.push(order.shift()); // welches der drei das große ist
+  const giant = r() < 0.7, side = r() < 0.5 ? -1 : 1, ids = ['west', 'ost', 'insel'], main = ids.map((id, i) => ({ id, s: i === 0 ? -1 : i === 1 ? 1 : side, size: giant ? sizes[order[i]] : [30, 44] })).sort((a, b) => b.size[1] - a.size[1]); // das größte zuerst, solange Platz ist
+  for (const m of main) { const long = r() < 0.45, made = put(k => { const rad = Math.max(29, span(...m.size) * k); return { id: m.id, x: m.s * span(46, R.x), z: span(...R.z), r: rad, h: span(2.5, 3.5), rot: r() * 3.14, thin: long ? span(0.42, 0.6) : span(0.7, 1), hill: span(1.5, 6.5) }; }, R.gap); if (!made) return null; }
+  const n = r() < 0.35 ? span(6, 11) : span(1, 6); for (let i = 1; i < n; i++) put(k => { const rad = span(9, 21) * k; return { x: span(-R.x, R.x), z: span(...R.skerry), r: rad, h: 0.9 + rad * 0.06, rot: r() * 3.14, thin: span(0.6, 1), hill: 0 }; }, R.small); // Schären, mal wenige, mal ein ganzes Feld
+  return out.sort((a, b) => (ids.indexOf(a.id) + 9) % 9 - (ids.indexOf(b.id) + 9) % 9).map((l, i) => ({ ...l, i, on: true, off: r() * 50 }));
+}
+export function lands(seed) { if (seed.includes('\n')) for (let t = 0; t < 40; t++) { const L = shape(`${seed}|${t}`); if (L) return L; } const r = rng(hashString(seed + '|land')); return LANDS.map((l, i) => { const v = [r(), r(), r(), r(), r(), r()], big = l.r > 25; return { ...l, i, on: !l.maybe || v[0] < l.maybe, x: l.x + (v[1] - 0.5) * 12, z: l.z + (v[2] - 0.5) * 14, r: l.r * (0.88 + 0.24 * v[3]), rot: v[4] * 3.14, thin: 0.72 + 0.28 * v[5], hill: big ? 2.5 + 5 * v[0] : 0, off: v[2] * 50 }; }).filter(l => l.on); }
 // Rückwand rund um die Einfahrt, fest gesetzt, damit keine Stelle der anderen gleicht: Nischen [x, y, Halbbreite, Halbhöhe, Tiefe], Vorsprünge [x, Halbmesser, Höhe], Sinterorgeln [x, Halbmesser, Höhe]
 export const NICHES = [[-47, 40, 18, 13, 20], [57, 66, 13, 18, 18], [18, 96, 22, 10, 17], [-84, 88, 12, 10, 15], [92, 26, 13, 10, 17], [-17, 68, 7, 10, 12]];
 const NOSES = [[-72, 9, 135], [34, 7, 72], [74, 11, 150], [-27, 6, 50], [108, 13, 105]], ORGANS = [[-49, 10, 30], [20, 9, 84], [90, 8, 18]];
@@ -106,6 +122,12 @@ function shore({ heightAt: h, sample }, start) {
 }
 export function spots(cav, start, parts, taken = []) {
   const free = shore(cav, start).free.filter(q => taken.every(o => Math.hypot(o.x - q[0], o.z - q[1]) >= o.r)), used = [[start.x, start.z]]; return parts.map(p => { let best = null, bd = 1e9; for (const gap of [6, 3, 1.5]) { for (const q of free) { const d = Math.hypot(q[0] - p.x, q[1] - p.z); if (d < bd && used.every(o => Math.hypot(o[0] - q[0], o[1] - q[1]) >= gap)) { bd = d; best = q; } } if (best) break; } best ||= [start.x, start.z]; used.push(best); return { ...p, x: best[0], z: best[1] }; });
+}
+
+// Platz für das halb gebaute Boot am Strand: möglichst im Blick beim Aufwachen, Bug zum Wasser. Steht dort schon ein Haus (taken), rückt es weiter
+export function slip({ heightAt: h, sample }, dock, taken = []) {
+  for (const z of dock.beach) { let x = 72; while (x < 92 && h(x, z) < 0.35) x += 0.5; x += 1.7; if (taken.some(o => Math.hypot(o.x - x, o.z - z) < 6.5)) continue; const low = h(x - 2, z), high = h(x + 2, z), wet = [0, 1, 2, 3].every(k => h(dock.x - dock.boat + Math.cos(k * 1.571) * 2.5, z + Math.sin(k * 1.571) * 2.5) < -1.4);
+    if (wet && low > 0.05 && high < 2 && high - low < 1.5 && [-1.6, 1.6].every(d => Math.abs(h(x, z + d) - h(x, z)) < 0.5 && sample(x, h(x, z) + 1.8, z + d) > 0.8)) return { ...dock, x, z, water: dock.x - dock.boat }; } return { ...dock, water: dock.x - dock.boat };
 }
 
 // Halle: trockener Punkt eines Landes, von dem aus alles Weitere gesucht wird, und sein höchster erreichbarer Platz mit freiem Himmel für das Feuer
