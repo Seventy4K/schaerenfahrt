@@ -134,7 +134,8 @@ export class BoatView {
   line(color) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 13), 3)); const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color })); l.frustumCulled = false; this.group.add(l); return l; }
   drawLine(l, ax, ay, az, bx, by, bz, sag) { const p = l.geometry.attributes.position; for (let i = 0; i < 13; i++) { const f = i / 12; p.setXYZ(i, lerp(ax, bx, f), lerp(ay, by, f) - sag * 4 * f * (1 - f), lerp(az, bz, f)); } p.needsUpdate = true; }
   updateSail(dt, tel, boom) {
-    const b = this.ctx.boat, t = this.t, target = this.showSail ? 1 : [0, 0.6, 1][b.stage ?? 0] ?? 1; this.set += clamp(target - this.set, -dt * 0.9, dt * 0.9); if (!dt) this.set = target;
+    const b = this.ctx.boat, t = this.t, v = dt / this.ship.sail.stageTime, st = b.stage ?? 0; this.hoist = b.hoist ?? (dt && this.hoist !== undefined && !b.capsized ? this.hoist + clamp(st - this.hoist, -v, v) : st); // Mitspielerboote senden nur die Stufe
+    const target = this.showSail ? 1 : this.hoist < 1 ? this.hoist * 0.6 : 0.6 + (this.hoist - 1) * 0.4; this.set += clamp(target - this.set, -dt * 0.9, dt * 0.9); if (!dt) this.set = target;
     const on = this.set > 0.04, h = Math.max(0.02, this.set); this.sail.visible = on; this.furl.visible = this.set < 0.97; this.furl.scale.set(1, 1, 1);
     // Rahe: gerefft tiefer, geborgen liegt sie auf dem Baum
     const R = this.ship.look.rig, yA0 = this.sq ? lerp(R.foot + 0.75, R.top, h) : 0; if (this.sq) this.yard.position.y = yA0; const yA = lerp(1.24, 3.2, h), slope = lerp(0.08, 1, smooth(0, 0.6, h)); if (!this.sq) this.yard.position.y = yA + 0.02, this.yard.rotation.x = (1 - slope) * 0.42;

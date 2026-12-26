@@ -27,7 +27,8 @@ export class Boat {
   constructor(env, ship = 0) {
     this.env = env; this.style = null; // style: Gestaltung, gehört game/shipStyle.js
     this.pos = [0, 0, 0]; this.vel = [0, 0, 0]; this.q = [0, 0, 0, 1]; this.w = [0, 0, 0]; // w lokal
-    this.stage = 0; this.row = 0; this.sheet = 45; this.autoTrim = true; this.boom = 0; this.rudder = 0; this.steer = 0;
+    this.stage = 0; this.hoist = 0; this.row = 0; this.sheet = 45; this.autoTrim = true; this.boom = 0; // stage: gewählte Segelstufe, hoist: wie weit das Tuch wirklich steht (0..2)
+    this.rudder = 0; this.steer = 0;
     this.schub = new Schub(); this.crew = true; this.moored = null; this.righting = 0; this.capsized = false; this.time = 0;
     this.water = 0; this.slosh = [0, 0]; this.hike = 0; this.bail = false; this.help = { bail: 0, hike: 0 }; this.swing = 0; this.events = []; // Wasser im Boot (kg), Hinauslehnen 0..1, Ösfass; events: brecher, halse, kentern
     this.sunk = 0; this.safe = false; // sunk: Sekunden seit dem Volllaufen (0 = schwimmt), safe: kann nicht sinken
@@ -71,6 +72,9 @@ export class Boat {
   addWorld(fx, fy, fz, x, y, z) { const f = this.unrot([fx, fy, fz]); this.addLocal(f[0], f[1], f[2], x, y, z); }
   pointVelLocal(vl, x, y, z) { const w = this.w; y -= this.d.cgHeight; return [vl[0] + w[1] * z - w[2] * y, vl[1] + w[2] * x - w[0] * z, vl[2] + w[0] * y - w[1] * x]; }
 
+  get cloth() { const s = this.d.sail.stages, i = Math.min(s.length - 2, this.hoist | 0); return s[i] + (s[i + 1] - s[i]) * (this.hoist - i); } // Anteil der Segelfläche, der gerade steht
+  // Segel setzen und bergen: jede Stufe braucht stageTime Sekunden. Ohne Crew oder gekentert fällt das Tuch sofort.
+  setSail(dt) { const v = dt / this.d.sail.stageTime; this.hoist = this.crew && !this.capsized && !this.sunk ? this.hoist + clamp(this.stage - this.hoist, -v, v) : Math.min(this.hoist, this.stage); }
   get full() { return this.water / this.d.flood.max; } // Wasserstand 0..1, bei 1 geht das Boot unter
   get gone() { return this.sunk > this.d.flood.goneAfter; }
   get pull() { return this.row || (this.schub.on && !this.stage ? 1 : 0); } // sichtbarer Riemenschlag
@@ -181,18 +185,18 @@ export class Boat {
     const lim = this.sheet * D, lee = Math.abs(phi) > Math.PI - sl.byLee && this.boom * phi < 0 && Math.abs(this.boom) > 0.3, free = lee ? Math.sign(this.boom) * lim : clamp(phi, -lim, lim); // Baum weht nach Lee, bis die Schot hält; platt vor dem Wind bleibt er zunächst auf seiner Seite
     // Rahsegel: am Mast symmetrisch, wechselt vor dem Wind die Seite ohne überzuschlagen
     if (sl.square && Math.abs(free - this.boom) > Math.PI / 2) this.boom += Math.sign(free - this.boom) * Math.PI;
-    const boom0 = this.boom, area = sl.area * sl.stages[this.stage]; this.boom += clamp(free - this.boom, -sl.boomRate * dt, sl.boomRate * dt);
+    this.setSail(dt); const cloth = this.cloth, boom0 = this.boom, area = sl.area * cloth; this.boom += clamp(free - this.boom, -sl.boomRate * dt, sl.boomRate * dt);
     // Patenthalse: schlägt der Baum bei achterlichem Wind mit loser Schot über, reißt er das Boot mit
     const moved = this.boom - boom0; this.swing = moved * this.swing >= 0 && Math.abs(moved) > sl.boomRate * dt * 0.5 ? this.swing + moved : 0;
     if (Math.abs(this.swing) > 0.9 && Math.abs(free - this.boom) < 0.02 && Math.abs(phi) > 2 && area && sl.gybe && !this.capsized && this.crew) {
-      const p = clamp((q0 - 6) / 10, 0, 1) * Math.min(1, Math.abs(this.swing) / 2.2) * Math.sqrt(sl.stages[this.stage]); if (p > 0.05) { this.w[2] -= Math.sign(this.swing) * p * sl.gybe; this.emit('halse', p, Math.sign(this.swing)); } this.swing = 0;
+      const p = clamp((q0 - 6) / 10, 0, 1) * Math.min(1, Math.abs(this.swing) / 2.2) * Math.sqrt(cloth); if (p > 0.05) { this.w[2] -= Math.sign(this.swing) * p * sl.gybe; this.emit('halse', p, Math.sign(this.swing)); } this.swing = 0;
     }
     const al = clamp(wrap(phi - this.boom), -Math.PI / 2 - 0.3, Math.PI / 2 + 0.3);
     const fxd = q0 ? ax / q0 : 0, fzd = q0 ? az / q0 : 0, [cl, cd] = sailCoef(al, sl);
     const Q = 0.5 * RHO_A * q0 * q0, k = Q * area * sl.forceScale;
     const Fx = k * (cl * fzd + cd * fxd), Fz = k * (-cl * fxd + cd * fzd);
     // Beim Kentern liegt das Segel im Wasser: keine Kraft
-    const live = this.capsized ? 0 : 1, reef = 0.72 + 0.28 * sl.stages[this.stage];
+    const live = this.capsized ? 0 : 1, reef = 0.72 + 0.28 * cloth;
     if (area) this.addLocal(Fx * live, 0, Fz * live, 0, sl.ceHeight * reef, sl.ceZ, 'Segel');
     // --- Kippen: geradeaus weht der Wind bei starker Krängung über das Segel hinweg und wirft das Boot allein nicht um.
     // Eine Kurve, deren Fliehkraft in dieselbe Richtung kippt (Anluven), hebt diesen Schutz auf und drückt selbst mit ---
@@ -256,7 +260,7 @@ export class Boat {
     // --- Telemetrie ---
     const twl = Math.atan2(wl[0], wl[2]);
     Object.assign(tel, { speed: u * P, leeway: Math.abs(u) > 0.4 ? Math.atan2(v, Math.abs(u)) / D : 0, heel: heel / D, pitch: Math.asin(clamp(this.rot([0, 0, -1])[1], -1, 1)) / D, tw: W.speed, twa: twl / D, aw: q0, awa: phi / D,
-      alpha: al / D, drive: -Fz * live, side: Fx * live, water: this.water, luff: this.stage && Math.abs(al) < 5 * D ? 1 : 0, wind: [W.x, W.z] });
+      alpha: al / D, drive: -Fz * live, side: Fx * live, water: this.water, luff: area && Math.abs(al) < 5 * D ? 1 : 0, wind: [W.x, W.z] });
   }
 }
 
@@ -265,7 +269,7 @@ export function polarTest(windSpeed = 7, { stage = 2, step = 10, auto = false, s
   const res = [];
   for (let deg = 0; deg <= 180; deg += step) {
     const env = { ocean: { sample: (x, z, t, o) => (o.y = 0, o.nx = 0, o.ny = 1, o.nz = 0, o) }, heightAt: () => -50, windAt: (x, z, o) => (o.x = 0, o.z = windSpeed, o.speed = windSpeed, o) };
-    const b = new Boat(env, ship); b.place(0, 0, deg * D); b.stage = stage; b.autoTrim = auto; b.sheet = 60; // Wind weht nach +z, Bug 0° = -z
+    const b = new Boat(env, ship); b.place(0, 0, deg * D); b.stage = b.hoist = stage; b.autoTrim = auto; b.sheet = 60; // Wind weht nach +z, Bug 0° = -z
     let sum = 0, n = 0, lee = 0, heel = 0, dx = 0, dz = 0; const dt = 1 / 60, N = seconds * 60;
     for (let i = 0; i < N; i++) {
       if (!auto) b.sheet = b.tel.best;

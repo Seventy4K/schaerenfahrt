@@ -12,7 +12,7 @@
   "rudder": { "coef": 110, "z": 2.8, "maxAngle": 0.6, "rate": 1.8 },
   "sail": { "area": 9.5, "forceScale": 2.3, "ceHeight": 1.32, "ceZ": 0.12, "minAngle": 13, "maxAngle": 86,
             "cl": 1.5, "cd": 0.72, "cd0": 0.1, "luffFrom": 1, "luffTo": 12, "hike": 0.95, "hikeOut": 1.1, "gybe": 1.1, "byLee": 0.3, "easeHeel": 22, "backwind": 0.8, "windage": 0.9, "boomRate": 3.5,
-            "stages": [0, 0.5, 1], "sheetSpeed": 45, "autoTrimError": 11 },
+            "stages": [0, 0.5, 1], "stageTime": 3, "sheetSpeed": 45, "autoTrimError": 11 },
   "oars": { "force": 460, "reverseForce": 380, "push": 2.5, "maxSpeed": 2.6, "wash": 1.5, "crest": 1.6, "turn": 620 },
   "breaker": { "force": 720, "speed": 7, "y": 0.5, "report": 1.6 },
   "flood": { "rail": 0.5, "rate": 60, "breaker": 6, "rain": 0.5, "drain": 1.5, "bail": 16, "moored": 6, "max": 480, "capsize": 230, "reach": 0.72, "lag": 0.45,
