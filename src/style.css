@@ -85,3 +85,7 @@ body.szene #hud>:not(#toasts),body.szene #tc{opacity:0!important;pointer-events:
 
 .stumm :is(#keys,#goal){display:none}
 @media(orientation:landscape) and (max-height:430px){.takt .tcB[data-b=lehnen]{--r:4.35!important;--b:1.42!important}.takt .tcB[data-b=schoepfen]{--r:5.3!important;--b:1.42!important}.takt .tcB[data-b=dicht]{--r:6.25!important;--b:1.42!important}.takt .tcB[data-b=fieren]{--r:7.15!important;--b:1.42!important}}
+/* Aussteigen: rechts am Rand zwischen Segelpfeilen und oberer Leiste, der Segelkreis rückt dafür nach links */
+.tcB[data-b=raus]{bottom:min(calc(var(--b0) + var(--b)*var(--u)),calc(100% - var(--t0) - 54px - var(--u)))}
+@media(orientation:landscape){.touch #sail{right:calc(max(14px,env(safe-area-inset-right)) + clamp(50px,16.5vmin,66px) + 10px)}}
+@media(orientation:landscape) and (min-width:800px){.touch:not(.yarding) #toasts{right:calc(max(14px,env(safe-area-inset-right)) + clamp(50px,16.5vmin,66px) + 288px)}}

@@ -134,6 +134,7 @@ function sailing(dt) {
   if (b.capsized) { if (gear) setGear(0); b.righting = k.has('KeyF') || b.righting >= b.d.capsize.rightingTime ? b.righting + dt : 0; holdF = true; return; }
   if (on('KeyW') || on('ArrowUp')) setGear(gear + 1); if (on('KeyS') || on('ArrowDown')) setGear(gear - 1);
   if (!ctx.cave.on) { if (on('Space')) ctx.vorrat.use(); ctx.shanty.input(input); } // Q Liedwahl, 1 2 3 trommeln
+  if (on('Aussteigen')) return leaveBoat(); // eigener Knopf am Handy, F birgt zuerst Treibgut
   const M = input.buttons, C = input.clicked, L = !ctx.spy && (M.left || C.left), R = !ctx.spy && (M.right || C.right); // auch ein kurzer Klick zählt
   const sh = Math.sign(pull + (k.has('KeyX') || R ? 1 : 0) - (k.has('KeyZ') || L ? 1 : 0));
   if (sh) { if (b.autoTrim) { b.autoTrim = false; toast('Handtrimm: Shift+Q holt die Schot dichter, Shift+E lässt sie aus. T schaltet Auto-Trimm ein.'); } b.sheet = clamp(b.sheet + sh * b.d.sail.sheetSpeed * dt, b.d.sail.minAngle, b.d.sail.maxAngle); }
