@@ -45,17 +45,20 @@ export class Abstieg {
   go(state) { this.state = state; this.t = 0; }
 
   // ---------- oben ----------
-  watch(dt) { // wer zu lange über den Fangarmen bleibt, wird geholt
-    const c = this.ctx, b = c.boat; if (!c.playing || c.player.mode !== 'boot' || b.capsized || b.sunk || b.moored) { this.stay = 0; return; }
-    const l = c.seaMonsters.lairs.find(l => !l.probe && (l.kraken || 0) < c.time && !(l.rest > 0) && Math.hypot(l.x - b.pos[0], l.z - b.pos[2]) < D.kraken.reach); if (!l) { this.stay = Math.max(0, this.stay - dt); return; }
-    this.stay += dt; if (this.stay > D.kraken.hold) this.grab(l);
+  watch(dt) { // wer zu lange auf dem Schatten in der Mitte der Fangarme bleibt, wird geholt. Die Arme selbst greifen nur an
+    const c = this.ctx, b = c.boat, K = D.kraken; if (!c.playing || c.player.mode !== 'boot' || b.capsized || b.sunk || b.moored) { this.stay = 0; this.over = null; return; }
+    const l = c.seaMonsters.lairs.find(l => !l.probe && (l.kraken || 0) < c.time && Math.hypot(l.x - b.pos[0], l.z - b.pos[2]) < K.shadow); if (l && l !== this.over) { this.over = l; this.stay = 0; this.growl = 0; } if (!l) { this.stay = Math.max(0, this.stay - dt); if (!this.stay) { this.over = null; this.growl = 0; } return; }
+    this.stay += dt; const n = this.stay > K.hold * 0.75 ? 2 : this.stay > K.hold * 0.35 ? 1 : 0; if (n > (this.growl || 0)) { this.growl = n; this.roar(0.3 * n, 0.6); c.fx.shake(0.15 * n); } if (this.stay >= K.hold) this.grab(l);
+  }
+  near() { // Dev-Panel: mit dem Boot vor den Kreis der Fangarme, Bug zum Schatten
+    const c = this.ctx, l = this.next(); if (!l) return; this.abort(); const b = c.boat, r = 58; let a = 0; for (let k = 0; k < 16; k++) { a = k / 16 * Math.PI * 2; if (c.seaMonsters.deep(l.x + Math.sin(a) * r, l.z + Math.cos(a) * r, 3)) break; } l.kraken = l.rest = 0; this.api.setGear(0); b.place(l.x + Math.sin(a) * r, l.z + Math.cos(a) * r, a); if (c.player.mode !== 'boot') this.api.board(); b.moored = null; c.player.yaw = a; c.player.pitch = -0.25; c.player.cam.init = false;
   }
   call() { // Testpanel: Schiff an die nächste Lauerstelle setzen, er greift sofort zu
     const c = this.ctx, L = c.seaMonsters.lairs; if (!L.length) return c.toast('In dieser Welt lauern keine Fangarme.'); this.abort(); const b = c.boat, l = this.next();
     if (c.player.mode === 'boot') this.api.setGear(0); b.place(l.x, l.z, b.heading()); if (c.player.mode !== 'boot') this.api.board(); b.moored = null; c.player.yaw = b.heading() + 0.5; c.player.pitch = -0.12; c.player.cam.init = false; this.grab(l);
   }
   grab(l) {
-    const c = this.ctx, b = c.boat, S = c.seaMonsters; this.api.setGear(0); b.schub.stop(); this.stay = 0; this.lair = l; this.seen.add(l); this.pick(S.lairs.indexOf(l)); l.kraken = c.time + D.kraken.rest; l.rest = D.kraken.rest; l.awake = false; S.arms.length = 0; S.hunter = null; this.go('griff'); this.cue = {};
+    const c = this.ctx, b = c.boat, S = c.seaMonsters; this.api.setGear(0); b.schub.stop(); this.stay = 0; this.over = null; this.lair = l; this.seen.add(l); this.pick(S.lairs.indexOf(l)); l.kraken = c.time + D.kraken.rest; l.rest = D.kraken.rest; l.awake = false; S.arms.length = 0; S.hunter = null; this.go('griff'); this.cue = {};
     const y = c.player.yaw + 0.25; this.hold = { x: b.pos[0], y: b.pos[1], z: b.pos[2], h: b.heading(), q: [...b.q], dir: [-Math.sin(y), -Math.cos(y)] }; this.from = null; this.gen = this.build(); this.done = false;
   }
   * build() {

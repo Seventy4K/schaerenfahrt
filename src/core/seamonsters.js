@@ -25,6 +25,8 @@ export class SeaMonsters {
   }
   emit(type, o = {}) { this.events.push({ type, ...o }); }
   drain() { const e = this.events; this.events = []; return e; }
+  foot(l, k) { const a = k / 8 * TAU, r = data.fangarme.ring; return [l.x + Math.cos(a) * r, l.z + Math.sin(a) * r]; } // Fuß eines der acht Arme einer Krakenstelle
+  busy(l, k) { const i = this.lairs.indexOf(l); return this.arms.some(a => a.k === k && a.i === i); }
   deep(x, z, d = data.hunt.minDepth) { return this.L.world.heightAt(x, z) < -d; }
 
   // ---------- Treffer aufs eigene Boot. Jeder Rechner prüft nur sein eigenes ----------
@@ -37,7 +39,10 @@ export class SeaMonsters {
     const b = env.boat, storm = env.storm || 0, H = this.hunter; this.graceT = Math.max(0, this.graceT - dt); this.stingT = Math.max(0, this.stingT - dt); if (!env.sailing) return; const free = this.graceT <= data.grace - 3.5, h = b.heading();
     if (H?.kind === 'rammfisch' && H.state === 'stoss' && free) { const nx = H.x - Math.sin(H.h) * 1.7, nz = H.z - Math.cos(H.h) * 1.7; if (this.strikes(H) && hullGap(b, nx, nz, h) < 0.75) { const [s, a] = hullLocal(b, nx, nz, h); this.strike('rammfisch', b, -Math.sin(H.h), -Math.cos(H.h), storm, a > 2.2 && Math.abs(s) < 1.3 ? data.rammfisch.bow : 1); this.tell(env, [1]); } }
     if (H?.kind === 'seeschlange' && H.state !== 'ab' && free) { const D = data.seeschlange, P = H.path; if (Math.hypot(b.pos[0] - H.x, b.pos[2] - H.z) < D.length + 8) for (let s = 0; s < D.length; s++) { const i = s * 4, x = P[i], z = P[i + 1]; if (this.hump(H, s) < -0.9 || hullGap(b, x, z, h) > D.radius) continue; const ux = b.pos[0] - x, uz = b.pos[2] - z, l = Math.hypot(ux, uz) || 1; this.strike('seeschlange', b, ux / l + (P[i] - P[i + 2]), uz / l + (P[i + 1] - P[i + 3]), storm); this.tell(env, [2]); break; } }
-    const D = data.fangarme; for (const a of this.arms) { const u = a.t - D.warn; if (!a.up || a.hit || !free || u > D.stay) continue; const slam = u < 0.35; if (hullGap(b, a.x, a.z, h) < (slam ? D.hitRadius - 0.95 : 0.6)) { a.hit = true; this.strike('fangarme', b, b.pos[0] - a.x || 0.1, b.pos[2] - a.z || 0.1, storm, slam ? 1 : 0.5); this.tell(env, [3, a.id]); break; } }
+    const D = data.fangarme; for (const a of this.arms) { const u = a.t - D.warn; if (!a.up || a.hit || !free || u > D.stay) continue; if (a.near) { // schlägt vom Kreis aus der Länge nach aufs Wasser
+        if (u < 0.12 || u > 0.7) continue; for (let s = 1.5; s <= D.long; s++) if (hullGap(b, a.x - Math.sin(a.a) * s, a.z - Math.cos(a.a) * s, h) < 0.5) { a.hit = true; this.strike('fangarme', b, -Math.sin(a.a), -Math.cos(a.a), storm); this.tell(env, [3, a.id]); break; } if (a.hit) break; continue; }
+      const slam = u < 0.35; if (hullGap(b, a.x, a.z, h) < (slam ? D.hitRadius - 0.95 : 0.6)) { a.hit = true; this.strike('fangarme', b, b.pos[0] - a.x || 0.1, b.pos[2] - a.z || 0.1, storm, slam ? 1 : 0.5); this.tell(env, [3, a.id]); break; } }
+    if (this.graceT <= 0) for (const l of this.lairs) { if (l.rest > 0 || Math.hypot(l.x - b.pos[0], l.z - b.pos[2]) > D.wake) continue; for (let k = 0; k < 8; k++) { const [x, z] = this.foot(l, k); if (hullGap(b, x, z, h) < D.brush && !this.busy(l, k)) { this.strike('fangarme', b, b.pos[0] - x || 0.1, b.pos[2] - z || 0.1, storm, 0.5); break; } } } // in einen Arm hineingefahren
     const Q = data.quallen; this.fields.forEach((f, i) => { if (Math.hypot(f.x - b.pos[0], f.z - b.pos[2]) > Q.radius + 12) return; f.jelly.forEach((j, k) => { if (j.gone > 0 || hullGap(b, j.x, j.z, h) > Q.touch * j.s) return; j.gone = Q.gone; b.vel[0] *= Q.slow; b.vel[2] *= Q.slow; const sting = this.stingT <= 0; if (sting) this.stingT = 1.2; this.emit('qualle', { kind: 'quallen', damage: sting ? Q.damage : 0, x: j.x, z: j.z }); this.tell(env, [4, i, k]); }); });
     const on = this.riding(b); if (on?.same) { const p = this.onWave(on, b), goal = this.crest(on, p.side), k = clamp((goal - p.side) * data.giants.hold, -data.giants.holdMax, data.giants.holdMax) * clamp(2 - Math.abs(b.tel.heel || 0) / 14, 0, 1) * dt; b.vel[0] += Math.cos(on.h) * k; b.vel[2] -= Math.sin(on.h) * k; } // Der Kamm drückt sonst seitlich hinaus, ein sanfter Zug zur Kammmitte hält den Ritt lenkbar. Bei starker Krängung lässt er nach, damit er nie zum Kentern beiträgt
     for (const g of this.giants) { const G = data.giants[g.kind], [s, a] = [(b.pos[0] - g.x) * Math.cos(g.h) - (b.pos[2] - g.z) * Math.sin(g.h), -(b.pos[0] - g.x) * Math.sin(g.h) - (b.pos[2] - g.z) * Math.cos(g.h)], q = Math.hypot(Math.max(0, Math.abs(a) - G.half), s) - G.radius - 1; if (q < 0 && g.fade > 0.4) { const k = (s < 0 ? -1 : 1) * Math.min(1, -q) * data.giants.nudge * 4 * dt; b.vel[0] += Math.cos(g.h) * k; b.vel[2] -= Math.sin(g.h) * k; } } // sanft zur Seite gedrückt
@@ -110,16 +115,19 @@ export class SeaMonsters {
   updateArms(dt, out) {
     const D = data.fangarme;
     for (const l of this.lairs) {
-      if (l.rest > 0) { l.rest -= dt; continue; } let b = null, bd = D.radius; for (const o of out) { const d = Math.hypot(l.x - o.boat.pos[0], l.z - o.boat.pos[2]); if (d < bd) { bd = d; b = o.boat; } }
+      if (l.rest > 0) { l.rest -= dt; continue; } let b = null, bd = D.wake; for (const o of out) { const d = Math.hypot(l.x - o.boat.pos[0], l.z - o.boat.pos[2]); if (d < bd) { bd = d; b = o.boat; } }
       const done = () => { l.awake = false; this.emit(l.hits ? 'weg' : 'geschafft', { kind: 'fangarme', why: l.hits ? 'satt' : 'geschafft', x: l.on.pos[0], z: l.on.pos[2] }); };
       if (!b) { if (l.awake) { if (l.left < D.strikes && out.length) { done(); l.rest = 25; } l.awake = false; l.left = D.strikes; } continue; } l.on = b;
       if (!l.awake) { l.awake = true; l.hits = 0; l.next = D.first; l.left = D.strikes; this.emit('kommt', { kind: 'fangarme', x: l.x, z: l.z }); }
       if ((l.next -= dt) > 0) continue; l.next = rnd(...D.every); if (--l.left < 0) { l.rest = D.rest; done(); continue; }
-      const x = b.pos[0] + b.vel[0] * D.warn + rnd(-0.8, 0.8), z = b.pos[2] + b.vel[2] * D.warn + rnd(-0.8, 0.8); if (this.deep(x, z, 2.5)) { this.arms.push({ id: ++this.ids, x, z, t: 0, up: false, hit: false, a: Math.atan2(-(b.pos[0] - x), -(b.pos[2] - z)), l }); this.emit('warnt', { kind: 'fangarme', x, z }); }
+      const x = b.pos[0] + b.vel[0] * D.warn + rnd(-0.8, 0.8), z = b.pos[2] + b.vel[2] * D.warn + rnd(-0.8, 0.8); if (!this.deep(x, z, 2.5)) continue;
+      // Es greift der freie Arm, der dem Ziel am nächsten steht. Reicht er vom Kreis aus hin, schlägt er von dort; sonst taucht er ab und schießt neben dem Boot hoch
+      let k = -1, kd = 1e9; for (let q = 0; q < 8; q++) { const [u, v] = this.foot(l, q), d = Math.hypot(u - x, v - z); if (d < kd && !this.busy(l, q)) { kd = d; k = q; } } if (k < 0) continue; const [fx, fz] = this.foot(l, k), near = kd < D.near, i = this.lairs.indexOf(l);
+      this.arms.push({ id: ++this.ids, x: near ? fx : x, z: near ? fz : z, t: 0, up: false, hit: false, a: near ? Math.atan2(fx - x, fz - z) : Math.atan2(-(b.pos[0] - x), -(b.pos[2] - z)), l, k, i, near }); this.emit('warnt', { kind: 'fangarme', x, z });
     }
     this.tickArms(dt);
   }
-  tickArms(dt) { const D = data.fangarme; for (let i = this.arms.length - 1; i >= 0; i--) { const a = this.arms[i]; a.t += dt; if (!a.up && a.t >= D.warn) { a.up = true; this.emit('schlag', { kind: 'fangarme', x: a.x, z: a.z }); } if (a.t > D.warn + D.stay + 1) this.arms.splice(i, 1); } }
+  tickArms(dt) { const D = data.fangarme; for (let i = this.arms.length - 1; i >= 0; i--) { const a = this.arms[i]; a.t += dt; if (!a.up && a.t >= D.warn) { a.up = true; const s = a.near ? 5 : 0; this.emit('schlag', { kind: 'fangarme', x: a.x - Math.sin(a.a) * s, z: a.z - Math.cos(a.a) * s }); } if (a.t > D.warn + D.stay + 1) this.arms.splice(i, 1); } }
   driftJelly(dt) { const Q = data.quallen, t = this.time; for (const f of this.fields) for (const j of f.jelly) { if (j.gone > 0) j.gone -= dt; else { j.x = j.hx + Math.sin(t * 0.13 + j.ph) * Q.drift; j.z = j.hz + Math.cos(t * 0.11 + j.ph * 1.7) * Q.drift; } } }
 
   // ---------- Großtiere: ziehen schnell vorbei, ihre Bugwelle schiebt oder bremst das Boot. Die Welle selbst liegt in core/ocean.js ----------
@@ -165,7 +173,7 @@ export class SeaMonsters {
   // ---------- Multiplayer: der Gastgeber rechnet und schickt snapshot(), Gäste übernehmen mit apply() und rechnen nur kurz weiter ----------
   coast(dt) { const H = this.hunter; if (H) { H.t += dt; this.advance(H, H.v, dt); if (H.path) this.trail(H, dt); } for (const g of this.giants) this.moveGiant(g, dt); this.tickArms(dt); }
   snapshot() {
-    const H = this.hunter; return { t: r1(this.time), h: H && [H.id, KIND.indexOf(H.kind), STATE.indexOf(H.state), H.t, H.x, H.z, H.h, H.v, H.y, H.S, H.dive, H.acc, H.why === 'geschafft' ? 1 : 0, ...(H.path ? H.path.filter((_, i) => i % 8 < 2) : H.aim ? [...H.aim, H.dash] : [])].map(r1), a: this.arms.map(a => [a.id, a.x, a.z, a.t, a.a].map(r1)), g: this.giants.map(g => [g.id, KIND.indexOf(g.kind), g.x, g.z, g.h, g.v, g.t, g.end, g.same ? 1 : 0, g.pull].map(r1)),
+    const H = this.hunter; return { t: r1(this.time), h: H && [H.id, KIND.indexOf(H.kind), STATE.indexOf(H.state), H.t, H.x, H.z, H.h, H.v, H.y, H.S, H.dive, H.acc, H.why === 'geschafft' ? 1 : 0, ...(H.path ? H.path.filter((_, i) => i % 8 < 2) : H.aim ? [...H.aim, H.dash] : [])].map(r1), a: this.arms.map(a => [a.id, a.x, a.z, a.t, a.a, a.k ?? -1, a.i ?? -1, a.near ? 1 : 0].map(r1)), g: this.giants.map(g => [g.id, KIND.indexOf(g.kind), g.x, g.z, g.h, g.v, g.t, g.end, g.same ? 1 : 0, g.pull].map(r1)),
       j: this.fields.flatMap((f, i) => f.jelly.flatMap((j, k) => j.gone > 0 ? [[i, k, Math.ceil(j.gone)]] : [])), l: this.lairs.map(l => l.rest > 0 ? 1 : 0) };
   }
   apply(s) {
@@ -173,7 +181,7 @@ export class SeaMonsters {
     if (num(s.h) && s.h.length > 12) { const [id, kind, state, t, x, z, h, v, y, S, dive, acc, won, ...p] = s.h, H = { id, kind: KIND[kind], state: STATE[state], t, x, z, h, v, y, S, dive, acc, hits: 0 }; if (H.kind === 'rammfisch' && p.length > 2) { H.aim = [p[0], p[1]]; H.dash = p[2]; } if (H.kind === 'seeschlange') { if (p.length < 8) return; const n = Math.ceil(data.seeschlange.length / 0.5) + 2, q = H.path = []; for (let i = 0; q.length < n * 2; i += 2) for (let k = 0; k < 4 && q.length < n * 2; k++) { const a = Math.min(i, p.length - 2), b = Math.min(i + 2, p.length - 2); q.push(lerp(p[a], p[b], k / 4), lerp(p[a + 1], p[b + 1], k / 4)); } }
       this.hunter = H; if (old?.id !== id) this.emit('kommt', { kind: H.kind, x, z }); else if (old.state !== H.state) { const e = { zielen: 'peilt', fest: 'warnt', queren: 'warnt', stoss: 'stoss', ab: won ? 'geschafft' : 'weg' }[H.state]; if (e) this.emit(e, { kind: H.kind, x, z, why: won ? 'geschafft' : 'satt' }); }
     } else this.hunter = null;
-    const was = new Map(this.arms.map(a => [a.id, a])); this.arms = list(s.a, 5).map(([id, x, z, t, a]) => { const o = was.get(id); if (!o) this.emit('warnt', { kind: 'fangarme', x, z }); return { id, x, z, t: Math.max(t, o?.t || 0), a, up: o?.up || t > data.fangarme.warn + 0.4, hit: o?.hit || false }; });
+    const was = new Map(this.arms.map(a => [a.id, a])); this.arms = list(s.a, 5).map(([id, x, z, t, a, k, i, near]) => { const o = was.get(id); if (!o) this.emit('warnt', { kind: 'fangarme', x, z }); return { id, x, z, t: Math.max(t, o?.t || 0), a, k, i, near: !!near, up: o?.up || t > data.fangarme.warn + 0.4, hit: o?.hit || false }; });
     const gs = new Set(this.giants.map(g => g.id)); this.giants = list(s.g, 8).map(([id, kind, x, z, h, v, t, end, same, pull]) => { if (!gs.has(id)) this.emit('kommt', { kind: KIND[kind], x, z, same: !!same }); return { id, kind: KIND[kind], x, z, h, v, t, end, same: !!same, pull, fade: clamp(Math.min(t, end - t) / data.giants.fade, 0, 1) }; }).filter(g => data.giants[g.kind]);
     if (Array.isArray(s.l)) this.lairs.forEach((l, i) => { l.rest = s.l[i] ? 1 : 0; }); for (const f of this.fields) for (const j of f.jelly) if (j.gone < data.quallen.gone - 2) j.gone = 0; for (const [i, k, g] of list(s.j, 3)) { const j = this.fields[i]?.jelly[k]; if (j) j.gone = g; }
   }

@@ -1,9 +1,9 @@
 {
   "klang": { "hall": 4.6, "fall": 0.21, "gischt": 0.06, "raum": 0.012, "streicher": 0.55, "weichen": 0.5, "pause": 240 },
- "_hinweis": "Kraken und Höhle. Längen in m, Zeiten in s. Der Kraken greift an den Fangarmen, wer dort länger als hold Sekunden im Umkreis reach bleibt.",
+ "_hinweis": "Kraken und Höhle. Längen in m, Zeiten in s. Der Kraken greift, wer hold Sekunden auf seinem Schatten (Halbmesser shadow) bleibt, der in der Mitte der acht Fangarme liegt.",
  "kraken": {
-  "reach": 30,
-  "hold": 4,
+  "shadow": 16,
+  "hold": 8,
   "rest": 420,
   "arms": 8,
   "times": {
