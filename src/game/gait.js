@@ -1,6 +1,6 @@
 // Gangarten der Figur: Gehen, Laufen, Sprint, Sprungbein, Hanglage. player.js mischt das Ergebnis mit Kampf, Schwimmen usw.
 // Phase 0 = linker Fuß setzt vorn auf, 0.5 = rechter. Arme schwingen gegengleich (linker Fuß vorn -> rechte Hand vorn).
-import { pose, blend, clamp01, smooth, lerp } from './rigmath.js';
+import { pose, blend, clamp01, smooth, lerp } from './rigmath.js'; import { idlePose } from './idle.js';
 
 // A = linker Fuß vorn, B = rechter Fuß vorn. Aufbau siehe pose()
 const RUN_A = pose({ p: [0, 0.895, 0, -0.08, -0.13, -0.03], c: [-0.13, 0.3, 0.02], h: [0.17, -0.15], R: [0.25, 0.2, -0.33], a: [[0.16, 0.85, -0.6], [0, -0.6, -0.85]], L: [-0.35, 0.05, 0.1], s: [[0, 1, -0.1], [-1, 0, 0]] });
@@ -44,7 +44,7 @@ export function bodyGait(o, s) {
   o[1] -= Math.cos((s.phase - s.duty / 2) * Math.PI * 4 - 0.35) * (0.013 + 0.017 * s.run + 0.012 * s.sprint) * s.mv; o[0] += Math.sin((s.phase - s.duty / 2) * Math.PI * 2 + Math.PI / 2) * -0.016 * s.mv * (1 - 0.5 * s.sprint); // tief im Stand, hoch im Flug; Gewicht über dem Standbein
   const lean = Math.max(-0.26, Math.min(0.2, s.acc * 0.01)); o[3] -= lean * 0.55; o[6] -= lean * 0.45; o[9] += lean * 0.6; if (lean < 0) { o[1] += lean * 0.28; o[2] -= lean * 0.2; } // Antritt nach vorn, Bremsen nach hinten und in die Knie
   const up = clamp01(s.g / 0.9) * s.mv, dn = clamp01(-s.g / 0.9) * s.mv; o[3] -= 0.2 * up - 0.1 * dn; o[6] -= 0.2 * up - 0.08 * dn; o[9] += 0.22 * up; o[2] -= 0.08 * up; o[1] -= 0.03 * dn; // Hang
-  if (s.idle > 0.01) { const a = Math.sin(s.t * 0.62) * s.idle, b = Math.sin(s.t * 0.37 + 1) * s.idle; o[0] += a * 0.018; o[5] -= a * 0.022; o[8] += a * 0.03; o[7] += b * 0.05; o[10] += (b * 0.75 + 0.25 * Math.sin(s.t * 0.93)) * 0.22 * s.idle; o[13] += a * 0.012; }
+  idlePose(o, s.t, s.idle); // Ruhe im Stand
 }
 
 // Sprung aus dem Lauf: weiter Satz, das vordere Bein führt. side: 0 = links vorn, 1 = rechts vorn; fall 0..1
