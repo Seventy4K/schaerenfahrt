@@ -32,7 +32,7 @@ export class Boat {
     this.schub = new Schub(); this.crew = true; this.moored = null; this.righting = 0; this.capsized = false; this.time = 0;
     this.water = 0; this.slosh = [0, 0]; this.hike = 0; this.bail = false; this.help = { bail: 0, hike: 0 }; this.swing = 0; this.events = []; // Wasser im Boot (kg), Hinauslehnen 0..1, Ösfass; events: brecher, halse, kentern
     this.sunk = 0; this.safe = false; // sunk: Sekunden seit dem Volllaufen (0 = schwimmt), safe: kann nicht sinken
-    this.hitWait = 0; this.capSide = 1; this.ease = 0; this.song = 0; this.stroke = 0; this.beat = null; this.turn = 0; this.risk = 0; // aus core/takt.js: ease Anteil Widerstand, den guter Trimm abnimmt, song Tempozuwachs durch das Seelied, beat Schlagfolge des Lieds; stroke: Phase des Riemenschlags, turn: geglättete Drehrate, risk: Kurve in Kipprichtung 0..1
+    this.hitWait = 0; this.capSide = 1; this.ease = 0; this.song = 0; this.stroke = 0; this.beat = null; this.turn = 0; this.risk = 0; // aus core/takt.js: ease Anteil Widerstand, den guter Trimm abnimmt, song fester Tempobonus des Trommellieds in m/s, beat Schlagfolge des Lieds; stroke: Phase des Riemenschlags, turn: geglättete Drehrate, risk: Kurve in Kipprichtung 0..1
     this.tel = { speed: 0, leeway: 0, heel: 0, pitch: 0, tw: 0, twa: 0, aw: 0, awa: 0, alpha: 0, luff: 0, drive: 0, side: 0, best: 45, grounded: false, water: 0, forces: [] };
     this._s = {}; this._w = {}; this.F = [0, 0, 0]; this.T = [0, 0, 0]; this.setShip(ship);
   }
@@ -86,7 +86,9 @@ export class Boat {
     const up = this.rot([0, 1, 0]), vl = this.unrot(this.vel);
     // pace: Das Boot legt pace-mal so viel Strecke zurück, wie Segel, Kiel und Widerstand rechnen. So bleiben Krängung, Trimm und Drehrate beim höheren Tempo gleich.
     // vel und tel.speed sind echte m/s; vs, vw, u, v und alle Werte in boat.json (hullSpeed, maxSpeed …) sind Rechenfahrt = echte Fahrt / pace
-    const full = this.full, P = d.pace * (1 + this.song) * (1 - waterLoss(full, fl.loss)), vs = this.unrot([this.vel[0] / P, this.vel[1], this.vel[2] / P]);
+    const full = this.full, P = d.pace * (1 - waterLoss(full, fl.loss)), vs = this.unrot([this.vel[0] / P, this.vel[1], this.vel[2] / P]);
+    // song: fester Vortrieb des Trommellieds in m/s. Alle Kräfte rechnen, als liefe das Wasser so schnell mit: Das Boot wird genau um diesen Betrag schneller, Krängung und Trimm bleiben gleich
+    vs[2] += this.song / P;
     const surf = [0, 0]; // Schub der Wellen: wirkt in echten m/s, sonst würde das schnelle Boot auf jeder Welle davonschießen
     if (this.sunk) this.sunk += dt; const down = smooth(0, fl.sinkTime, this.sunk), lift = d.buoyancy.fill * (1 - fl.low * full * full) * (1 - down); // volles Boot liegt tiefer, bei 100 % trägt es nicht mehr
     const wet = { n: 0 }, cur = [0, 0, 0]; let near = 0, ship = 0, hit = 0, hitX = 0; // cur: Bahngeschwindigkeit der Wellen am Rumpf
@@ -245,7 +247,7 @@ export class Boat {
     this.vel[0] += (this.F[0] - surf[0] * (1 - d.buoyancy.surf)) / mass * (P - 1) * dt; this.vel[2] += (this.F[2] - surf[1] * (1 - d.buoyancy.surf)) / mass * (P - 1) * dt;
     if (this.row > 0 && this.song > 0) { // Rudern vor der See: sonst hängt das schnellere Boot auf dem Wellenrücken fest. Im Lied zieht die Crew über den Kamm
       const f = this.rot([0, 0, -1]), hold = surf[0] * f[0] + surf[1] * f[2], astern = clamp((-wl[2] / (Math.hypot(wl[0], wl[2]) || 1) - 0.8) * 5, 0, 1);
-      if (hold < 0) { const k = -hold * this.song * d.oars.crest * astern / mass * (1 + d.buoyancy.surf * (P - 1)) * dt; this.vel[0] += f[0] * k; this.vel[2] += f[2] * k; }
+      if (hold < 0) { const k = -hold * Math.min(0.5, this.song / 4) * d.oars.crest * astern / mass * (1 + d.buoyancy.surf * (P - 1)) * dt; this.vel[0] += f[0] * k; this.vel[2] += f[2] * k; }
     }
     if (this.sunk) { this.vel[1] = Math.max(this.vel[1], -fl.sinkSpeed); const k = Math.exp(-dt * 1.5); this.vel[0] *= k; this.vel[2] *= k; for (let i = 0; i < 3; i++) w[i] *= k; } // langsam und ruhig, damit man es sieht
     const I = [d.inertia.pitch, d.inertia.yaw, d.inertia.roll], L = [I[0] * w[0], I[1] * w[1], I[2] * w[2]];
@@ -259,7 +261,7 @@ export class Boat {
 
     // --- Telemetrie ---
     const twl = Math.atan2(wl[0], wl[2]);
-    Object.assign(tel, { speed: u * P, leeway: Math.abs(u) > 0.4 ? Math.atan2(v, Math.abs(u)) / D : 0, heel: heel / D, pitch: Math.asin(clamp(this.rot([0, 0, -1])[1], -1, 1)) / D, tw: W.speed, twa: twl / D, aw: q0, awa: phi / D,
+    Object.assign(tel, { speed: u * P + this.song, leeway: Math.abs(u) > 0.4 ? Math.atan2(v, Math.abs(u)) / D : 0, heel: heel / D, pitch: Math.asin(clamp(this.rot([0, 0, -1])[1], -1, 1)) / D, tw: W.speed, twa: twl / D, aw: q0, awa: phi / D,
       alpha: al / D, drive: -Fz * live, side: Fx * live, water: this.water, luff: area && Math.abs(al) < 5 * D ? 1 : 0, wind: [W.x, W.z] });
   }
 }
