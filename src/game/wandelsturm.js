@@ -3,19 +3,19 @@ import * as THREE from 'three';
 import { Wandelsturm as Core } from '../core/wandelsturm.js';
 import data from '../data/storm.json';
 import { clamp, hash2, lerp, smooth } from '../core/noise.js';
-import { berth } from './shipyard.js';
+import { berth } from './shipyard.js'; import { RIDGE, Sturmblick } from './sturmblick.js';
 const TAU = Math.PI * 2, $ = id => document.getElementById(id);
 
 // Umriss um die Mittellinie: s läuft 0..1 einmal herum, R ist der Abstand. Lokal: x quer über den Ring (nach außen), z in Zugrichtung
 const CAP = `uniform float uL; vec4 cap(float s,float R){ float P=4.*uL+6.28318*R, d=fract(s)*P, q=3.14159*R;
   if(d<2.*uL) return vec4(-uL+d,R,0.,1.); d-=2.*uL; if(d<q){ float a=d/R; return vec4(uL+sin(a)*R,cos(a)*R,sin(a),cos(a)); } d-=q;
   if(d<2.*uL) return vec4(uL-d,-R,0.,-1.); d-=2.*uL; float a=d/R; return vec4(-uL-sin(a)*R,-cos(a)*R,-sin(a),-cos(a)); }`;
-const WALL_V = `${CAP} uniform float uT,uH; attribute float aShell; varying vec2 vS; varying float vD,vK,vF; varying vec3 vN;
+const WALL_V = `${CAP} uniform float uT,uH; attribute float aShell; varying vec3 vW; varying vec2 vS; varying float vD,vK,vF; varying vec3 vN;
 void main(){ float h=position.y, a=position.x*6.28318, R=${data.killAt.toFixed(1)}-aShell*15.; R+=(6.5*sin(a*3.+h*5.-uT*.17+aShell*2.)+4.5*sin(a*7.-h*9.-uT*.29+aShell)+2.5*sin(a*13.+h*15.-uT*.4))*(.35+h); R*=.97-.16*sin(min(h*1.35,1.)*3.14159)+.62*h*h*h; // unten Säule, Taille, oben Amboss
-  vec4 c=cap(position.x,R); vec3 p=vec3(c.x,-9.+h*uH*(1.-.07*aShell),c.y); vec4 w=modelMatrix*vec4(p,1.); vS=vec2(position.x,h); vK=aShell; vD=distance(w.xz,cameraPosition.xz); vN=mat3(modelMatrix)*vec3(c.z,0.,c.w);
+  vec4 c=cap(position.x,R); vec3 p=vec3(c.x,-9.+h*uH*(1.-.07*aShell),c.y); vec4 w=modelMatrix*vec4(p,1.); vW=w.xyz; vS=vec2(position.x,h); vK=aShell; vD=distance(w.xz,cameraPosition.xz); vN=mat3(modelMatrix)*vec3(c.z,0.,c.w);
   vF=abs(dot(normalize(vN.xz),(cameraPosition.xz-w.xz)/(vD+.01))); gl_Position=projectionMatrix*viewMatrix*w; gl_Position.z=min(gl_Position.z,gl_Position.w*.99995); }`; // auch hinter der Sichtweite noch zeichnen
-const WALL_F = `uniform sampler2D uNoise; uniform vec3 uFog,uSunDir; uniform float uT,uFlash,uFlashS; varying vec2 vS; varying float vD,vK,vF; varying vec3 vN;
-void main(){ float k=vK, h=vS.y, sp=uT*(.0052+.0016*k); float u=vS.x+h*.33-sp; vec2 q=vec2(u*2.,h*.62+k*.37); // Schlieren steigen schräg auf und drehen sich
+const WALL_F = `${RIDGE} uniform sampler2D uNoise; uniform vec3 uFog,uSunDir; uniform float uT,uFlash,uFlashS; varying vec2 vS; varying float vD,vK,vF; varying vec3 vN;
+void main(){ float open=ridge(); if(open<=0.) discard; float k=vK, h=vS.y, sp=uT*(.0052+.0016*k); float u=vS.x+h*.33-sp; vec2 q=vec2(u*2.,h*.62+k*.37); // Schlieren steigen schräg auf und drehen sich
   float a=texture2D(uNoise,q).r, b=texture2D(uNoise,vec2((u-sp*.7)*5.+a*.35,h*1.7+k*.21-uT*.004)).g, c=texture2D(uNoise,vec2((u-sp*1.6)*14.+b*.4,h*4.6-uT*.009)).b;
   float n=smoothstep(.27,.73,a*.46+b*.36+c*.18), roll=smoothstep(.2,.8,fract(h*5.5+vS.x*3.+a*1.4-uT*.012))*smoothstep(1.,.86,fract(h*5.5+vS.x*3.+a*1.4-uT*.012));
   float body=n*.75+roll*.35, edge=smoothstep(.02,.55,vF+(n-.5)*.55), top=smoothstep(1.,.55,h+(.5-n)*.5);
@@ -24,7 +24,7 @@ void main(){ float k=vK, h=vS.y, sp=uT*(.0052+.0016*k); float u=vS.x+h*.33-sp; v
   vec3 col=mix(vec3(.050,.060,.085),vec3(.50,.54,.60),crest*(.40+.60*h))*(lum*1.15+.02)*(.62+.62*lit); col+=vec3(.06,.13,.11)*lum*pow(1.-h,3.)*(.4+n); // grünlicher Schein über dem Boden
   float ds=abs(fract(vS.x-uFlashS+.5)-.5), fl=uFlash*exp(-ds*ds*170.)*(1.-h*.6); col+=vec3(.55,.60,1.)*fl*(.12+1.1*crest);
   float bolt=abs(fract(vS.x-uFlashS+.5)-.5+(a-.5)*.09+(c-.5)*.022); col+=vec3(.95,.95,1.)*uFlash*smoothstep(.0028,.0004,bolt)*step(h,.62)*step(k,.5);
-  al*=1.-.5*smoothstep(300.,1900.,vD); col=mix(col,uFog,.60*smoothstep(170.,1700.,vD)); if(al<.004) discard; col=clamp(col,0.,1.);
+  al*=open*(1.-.5*smoothstep(300.,1900.,vD)); col=mix(col,uFog,.60*smoothstep(170.,1700.,vD)); if(al<.004) discard; col=clamp(col,0.,1.);
   gl_FragColor=vec4(mix(col*12.92,1.055*pow(col,vec3(.41666))-.055,step(.0031308,col)),al); }`;
 const BITS_V = `${CAP} uniform float uT,uPx; attribute vec4 aB; varying float vA,vK; // aB: Platz, Abstand, Höhe, Zufall
 void main(){ float R=${(data.killAt + 3).toFixed(1)}+aB.y*aB.y*85., sp=uT*(.022+.016*aB.w)*(1.-.5*aB.y); vec4 c=cap(aB.x-sp,R); float up=fract(aB.z+uT*(.03+.05*aB.w)); vec3 p=vec3(c.x,.4+up*(9.+46.*(1.-aB.y))+2.*sin(uT*1.7+aB.w*40.),c.y);
@@ -47,9 +47,9 @@ export class Wandel {
     const low = this.ctx.quality === 'niedrig', shells = low ? 2 : 3, n = 96, m = 18, P = [], K = [], I = [], U = this.ctx.sky.uniforms, L = (this.core.r1 - this.core.r0) / 2;
     for (let s = shells - 1; s >= 0; s--) { const o = P.length / 3; for (let j = 0; j <= m; j++) for (let i = 0; i <= n; i++) { P.push(i === n ? 0.99999 : i / n, j / m, 0); K.push(s); } for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) { const a = o + j * (n + 1) + i; I.push(a, a + n + 1, a + 1, a + 1, a + n + 1, a + n + 2); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aShell', new THREE.Float32BufferAttribute(K, 1)); g.setIndex(I);
-    const u = this.u = { uL: { value: L }, uT: { value: 0 }, uH: { value: data.height }, uNoise: U.uNoise, uFog: U.uFog, uSunDir: U.uSunDir, uFlash: { value: 0 }, uFlashS: { value: 0 }, uPx: { value: 700 } };
+    const u = this.u = { uL: { value: L }, uT: { value: 0 }, uH: { value: data.height }, uNoise: U.uNoise, uFog: U.uFog, uSunDir: U.uSunDir, uFlash: { value: 0 }, uFlashS: { value: 0 }, uPx: { value: 700 } }; this.blick = new Sturmblick(this.ctx, L, data.killAt, low); Object.assign(u, this.blick.uniforms);
     const mat = new THREE.ShaderMaterial({ uniforms: u, vertexShader: WALL_V, fragmentShader: WALL_F, transparent: true, depthWrite: false, side: THREE.DoubleSide }); this.wall = new THREE.Mesh(g, mat); this.wall.frustumCulled = false; this.wall.renderOrder = -6; // nach dem Himmel, vor dem Wasser
-    this.twin = new THREE.Mesh(g, mat); this.twin.frustumCulled = false; this.ctx.sky.haze.scene.add(this.twin); // im Dunstbild: was im Dunst vor der Wand liegt, nimmt ihre Farbe an
+    this.twin = new THREE.Mesh(g, mat); this.twin.frustumCulled = false; this.twin.onBeforeRender = (r, s, cam) => this.blick.update(cam, this.pos); const [front, back] = this.blick.ghosts(U.uFog); this.ctx.scene.add(front); this.ctx.sky.haze.scene.add(this.twin, back); // im Dunstbild: was im Dunst vor der Wand liegt, nimmt ihre Farbe an
     const c = low ? 350 : 900, B = new Float32Array(c * 4); for (let i = 0; i < B.length; i++) B[i] = Math.random(); const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(c * 3), 3)); b.setAttribute('aB', new THREE.BufferAttribute(B, 4));
     this.bits = new THREE.Points(b, new THREE.ShaderMaterial({ uniforms: u, vertexShader: BITS_V, fragmentShader: BITS_F, transparent: true, depthWrite: false })); this.bits.frustumCulled = false; this.bits.renderOrder = 4; this.ctx.scene.add(this.wall, this.bits);
   }
@@ -114,5 +114,5 @@ export class Wandel {
     const w = this.ctx.world, t = this.t; let best = null; for (let i = 0; i < 2600; i++) { const a = this.pos.angle + (hash2(5, i, 1) - 0.35) * 1.1, r = lerp(w.core - 150, w.edge - 60, hash2(5, i, 2)), x = Math.cos(a) * r, z = Math.sin(a) * r, d = this.core.distance(x, z, t), h = w.heightAt(x, z); if (d < 240 || d > 420 || h < 1.5) continue; const v = Math.abs(d - 260) + (w.normalAt(x, z)[1] < 0.8 ? 90 : 0) - Math.min(h, 25); if (!best || v < best.v) best = { x, z, v }; }
     const p = best || { x: this.pos.c * (w.core - 160), z: this.pos.s * (w.core - 160) }, mx = this.pos.x - p.x, mz = this.pos.z - p.z; return { x: p.x, z: p.z, heading: Math.atan2(-mx, -mz), land: !!best };
   }
-  dispose() { this.hum?.s.stop(); this.hum = null; this.wall.geometry.dispose(); this.wall.material.dispose(); }
+  dispose() { this.hum?.s.stop(); this.hum = null; this.wall.geometry.dispose(); this.wall.material.dispose(); this.blick.dispose(); }
 }
