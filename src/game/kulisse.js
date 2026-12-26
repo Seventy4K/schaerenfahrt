@@ -19,9 +19,13 @@ export class Kulisse {
 uniform sampler2D uPano,uInfo,uNoise; uniform float uTime,uDim,uVeil,uDa; varying vec3 vD; ${MAP_GLSL}${GAP_GLSL}
 void main(){ vec3 d=normalize(vD); vec2 uv=pano(d); if(uDa<.5||abs(uv.x-.5)>.4995){ gl_FragColor=vec4(vec3(.05,.07,.08)*uDim,1.); return; }
   vec3 c=texture2D(uPano,uv).rgb; c*=1.-.45*smoothstep(.10,.35,min(c.g,c.b)-c.r); // Adern in der Ferne nur ahnen lassen
-  vec2 q=texture2D(uInfo,uv).rg; float far=q.r; // far 0..1 = 100 m bis 17 km, logarithmisch
-  float a=atan(d.x,-d.z), e=d.y; float s=mix(1.4,.45,far); // ferne Fälle strömen scheinbar langsamer
-  float w=texture2D(uNoise,vec2(a*9.,e*2.6+uTime*.030*s)).r*.6+texture2D(uNoise,vec2(a*23.,e*5.5+uTime*.062*s)).g*.4; c*=1.+q.g*(w-.5)*1.5;
+  vec3 info=texture2D(uInfo,uv).rgb; vec2 q=info.rg; float far=q.r; // far 0..1 = 100 m bis 17 km, logarithmisch
+  // Wasserfälle: das Bild liefert weiche Bahnen, hier fließen Strähnen langsam hinab, ferne langsamer. Zwei feste Tempi statt eines je Bildpunkt, sonst verzerrt sich das Muster mit der Zeit
+  float a=atan(d.x,-d.z), e=d.y, t=uTime, dist=smoothstep(.46,.62,far);
+  float n1=texture2D(uNoise,vec2(a*21.,(e+t*.0085)*3.4)).r*.45+texture2D(uNoise,vec2(a*39.+.3,(e+t*.0120)*6.5)).g*.35+texture2D(uNoise,vec2(a*64.+.7,(e+t*.0150)*13.)).b*.20;
+  float n2=texture2D(uNoise,vec2(a*52.+.2,(e+t*.0032)*8.)).g*.55+texture2D(uNoise,vec2(a*86.,(e+t*.0045)*17.)).b*.45, w=smoothstep(.28,.74,mix(n1,n2,dist));
+  c=mix(c,mix(c*vec3(.46,.53,.56),c*1.16+.01,w),smoothstep(.04,.55,q.g));
+  float puff=texture2D(uNoise,vec2(a*6.+t*.0016,(e-t*.0016)*7.)).r*.6+texture2D(uNoise,vec2(a*15.-t*.0024,(e-t*.0028)*16.)).g*.4; c*=1.+info.b*(puff-.5)*.9; // Gischt am Fuß quillt langsam hoch
   // Wolkenbänke in zwei Entfernungen: sie ziehen hinter nahen Felsen durch, reißen auf und schließen sich
   float n=texture2D(uNoise,vec2(a*.42+uTime*.0011,e*1.5)).r*.6+texture2D(uNoise,vec2(a*1.25-uTime*.0016,e*3.6+.3)).g*.4, m=texture2D(uNoise,vec2(a*.85-uTime*.0007+.5,e*2.7)).b*.6+texture2D(uNoise,vec2(a*2.3+uTime*.001,e*6.+.7)).r*.4;
   float th=mix(.66,.50,uVeil), hang=smoothstep(.62,.10,abs(e-.10)), k1=smoothstep(th,th+.26,n)*smoothstep(.38,.46,far)*hang*.72, k2=smoothstep(th-.05,th+.2,m)*smoothstep(.56,.66,far)*hang*.62;

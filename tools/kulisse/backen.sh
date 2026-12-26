@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rechnet src/data/kulisse.webp (Farbe) und src/data/kulisse-daten.webp (R Entfernung, G Wasserfall) neu. Dauert auf vier Kernen gut eine halbe Minute.
+# Rechnet src/data/kulisse.webp (Farbe) und src/data/kulisse-daten.webp (R Entfernung, G Wasserfall, B Gischt) neu. Dauert auf vier Kernen gut eine halbe Minute.
 set -e; cd "$(dirname "$0")"; T=$(mktemp -d)
 gcc -O3 -march=native -ffast-math -fopenmp kulisse.c -lm -o "$T/kulisse" && "$T/kulisse" 4096 1536 "$T/c.ppm" "$T/d.ppm"
 python3 - "$T" <<'P'
