@@ -32,7 +32,9 @@ export class Abstieg {
   have(s, kind) { let n = 0; for (const i of s.stoff) if (D.hut.mats[i]?.kind === kind) n++; return n; }
   get bag() { const N = D.hut.need, s = this.on && this.site; return !s || s.haus ? '' : Object.keys(N).filter(k => this.have(s, k)).map(k => `, ${D.hut.names[k]} ${this.have(s, k)}`).join(''); }
   resume() { const w = this.was; if (!w) return; this.pick(w.i); if (this.sites[w.ort || 'schacht']?.haus) this.drop(w); } // nach dem Laden direkt am Haus unten weiter
-  jump() { this.abort(); this.api.home(); const l = this.next(); if (l) { this.seen.add(l); this.lair = l; this.pick(this.ctx.seaMonsters.lairs.indexOf(l)); } this.drop({ boot: true, teile: D.parts.map(p => p.id), fahrt: true }); } // Testpanel: im Boot kurz vor der großen Halle
+  get name() { // Name der Höhle zum Weitersagen: Welt-Seed und Nummer der Krakenstelle (ab 1). „alt“: Höhle aus einem alten Spielstand, sie entsteht nicht allein aus diesen beiden Angaben
+    if (!this.on) return null; const i = this.ctx.seaMonsters.lairs.indexOf(this.lair); return `${this.ctx.world.seed}, Höhle ${i < 0 ? '?' : i + 1}${this.key === 'heim' || this.caves.get(this.key).form < FORM ? ' (alt)' : ''}`; }
+  jump(i) { this.abort(); this.api.home(); const l = this.ctx.seaMonsters.lairs[i] || this.next(); if (l) { this.seen.add(l); this.lair = l; this.pick(this.ctx.seaMonsters.lairs.indexOf(l)); } this.drop({ boot: true, teile: D.parts.map(p => p.id), fahrt: true }); } // Testpanel: im Boot kurz vor der großen Halle
   mark() { // Dev-Panel: was man braucht, um an genau diese Stelle zurückzukommen
     return this.on && this.free ? { i: this.ctx.seaMonsters.lairs.indexOf(this.lair), teile: [...this.found], boot: !!this.built, halle: !!this.halle } : null; }
   goto(h) { // zu einer gemerkten Stelle h = { x, z, h, afloat, tief: mark() }; liegt sie in einer anderen Höhle oder ist man oben, wird die Höhle neu aufgebaut
