@@ -35,7 +35,7 @@ export class Dev {
   }
   lines() {
     const c = this.ctx(), L = [], r = c.renderer, cv = r.domElement, p = c.player, w = c.wind, x = p.pos.x, z = p.pos.z;
-    if (this.s.leistung) L.push(`Rechenzeit ${n(this.cpu, 1)} ms`, `${c.calls || 0} Aufrufe, ${n(c.tris / 1000)}k Dreiecke`, `${r.info.memory.geometries} Formen, ${r.info.memory.textures} Texturen`, `${cv.width} × ${cv.height}, ${c.quality}`);
+    if (this.s.leistung) L.push(`Rechenzeit ${n(this.cpu, 1)} ms`, `${c.calls || 0} Aufrufe, ${n(c.tris / 1000)}k Dreiecke`, `${r.info.memory.geometries} Formen, ${r.info.memory.textures} Texturen`, `${cv.width} × ${cv.height}, ${c.quality}`); { const b = this.s.leistung && c.cave.hole?.bild; if (b) L.push(`Höhlenbild ${b.ready || 'rechnet'}${(b.times || []).map(([W, t]) => `, ${W}: ${n(t / 1000)} s`).join('')}`); }
     if (this.s.welt) {
       const boat = p.mode === 'boot', v = boat ? c.boat.tel.speed : p.speed, h = c.day * 24, foes = (c.cave.inner || c).enemies?.list?.filter(e => !e.dead).length || 0, below = c.cave.on;
       L.push(`${MODE[p.mode] || p.mode}, ${n(v, 1)} m/s${boat ? ` (${n(v * 1.944)} kn)` : ''}`, `x ${n(x)}, z ${n(z)}, Höhe ${n(p.pos.y, 1)}`, below ? `Höhle: ${c.cave.state}` : `Wind ${windName(w.dir)} ${n(w.speed, 1)} m/s`);
