@@ -13,7 +13,7 @@
   <div id="gear"></div>
   <div id="sail" hidden><canvas id="rose" width="360" height="360"></canvas><div id="sailTxt"></div></div>
   <div id="takt" hidden><canvas></canvas></div>
-  <p id="fps"></p><pre id="tele" hidden></pre><p id="keys"></p>
+  <div id="devBox" hidden><div><p id="fps"></p><canvas id="devGraph" width="240" height="36"></canvas><pre id="devText"></pre></div><pre id="tele" hidden></pre></div><p id="keys"></p>
 </div>
 <div id="toasts" aria-live="polite"></div><div id="hurt"></div><div id="dark"></div><div id="spy"></div>
 <section id="menu"><div class="card">
@@ -31,6 +31,7 @@
     <div id="coopOn" hidden><p id="coopCode"></p><div class="row"><button id="coopCopy">Code kopieren</button><button id="coopLink">Link kopieren</button></div><button id="coopLeave">Verlassen</button></div>
     <p id="coopArt" hidden>Hier in Claude sind Verbindungen zu anderen Spielern gesperrt. Zusammen spielen geht mit der Spieldatei oder der GitHub-Seite.</p>
     <p id="coopMsg" role="status"></p></div></details>
+  <div class="row"><label for="dev">Dev-Modus</label><input id="dev" type="checkbox"><span id="devWo"><span>Panel: Taste P</span><span>Panel: im Spiel oben „Mehr“</span></span></div>
   <details><summary>Steuerung</summary><dl id="help"></dl></details>
 </div></section>
 <section id="map" hidden><div class="sheet"><canvas id="mapC" width="1000" height="1000"></canvas><p id="seen"></p><div id="layers"></div></div></section>

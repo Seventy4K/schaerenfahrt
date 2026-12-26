@@ -96,7 +96,7 @@ Prüfung: `node tools/koop-boot.mjs <ordner> [schiff ...]`.
 
 ## Wetter und Sturm – core/weather.js, core/wind.js, game/storm.js, data/weather.json
 Wetter ist eine reine Funktion von (Seed, ctx.time): gleiche Uhr = gleicher Wind, Böen, Seegang, Regen, Blitze. `ctx.time` steht im Spielstand (`time`).
-`new Wind(heightAt, prevailing, seed)`: Felder `speed, dir, gustAmp, squall, rain, dark, thunder (0..1), sea, seaDir, kind, coming, until`; `forecast()`; `save()`/`load(o)` nur nötig, wenn im Testpanel ein Wetter erzwungen ist, `load` darf oft kommen. `wind.local = (x, z, out) => {}` verändert den Wind örtlich (Wandelsturm).
+`new Wind(heightAt, prevailing, seed)`: Felder `speed, dir, gustAmp, squall, rain, dark, thunder (0..1), sea, seaDir, kind, coming, until`; `forecast()`; `save()`/`load(o)` nur nötig, wenn im Dev-Panel ein Wetter erzwungen ist, `load` darf oft kommen. `wind.local = (x, z, out) => {}` verändert den Wind örtlich (Wandelsturm).
 `ctx.sky.stormBoost` 0..1 verdunkelt zusätzlich, `ctx.sky.flash` ist das Blitzlicht. `ctx.storm` (Regen, Blitz, Donner, Ansagen) läuft VOR sky.update.
 Meer: 18 Wellen (`WAVE_N`), aktive zuerst im Uniform. `ocean.sample` liefert zusätzlich `br` (brechender Kamm 0..1).
 Örtliche Wellen: `ocean.setPackets([{x,z,dx,dz,v,amp,len,long,wide,curve,flow}])`, höchstens 6, je Bild vor der Bootsphysik setzen; wirken in Physik und Bild gleich (`uPacket`).
@@ -223,7 +223,7 @@ Koop: Tat `takt` = [0 bis 2 Trommel, 3 nur Stand; 0; Lied; Stelle in s; 1 = Bonu
 - Prüfen: `node test/physics.test.mjs`, `node tools/baeume.mjs <ordner> [folge]`, nach dem Bauen `node tools/klinge-spiel.mjs <ordner> [fels,baum,schild]`.
 
 ## Kraken und Schacht – core/hohlraum.js, game/abstieg.js, hoehle.js, kraken.js, schleier.js, data/hoehle.json
-- `c.cave` (Abstieg) führt den Ablauf: `watch` (länger als `hold` Sekunden über einer Lauerstelle) oder `call()` (Testpanel) → griff → warten → sturz → aufprall → erwachen → ufer → dock → bau → boot → tor (Lichtstrahl) → auf. `busy` = irgendwo im Ablauf, `drives` = Kraken hält das Schiff (Bootsphysik ruht), `on` = unten, `free` = Figur steuerbar. `abort()` geht jederzeit und bringt nach Hause.
+- `c.cave` (Abstieg) führt den Ablauf: `watch` (länger als `hold` Sekunden über einer Lauerstelle) oder `call()` (Dev-Panel) → griff → warten → sturz → aufprall → erwachen → ufer → dock → bau → boot → tor (Lichtstrahl) → auf. `busy` = irgendwo im Ablauf, `drives` = Kraken hält das Schiff (Bootsphysik ruht), `on` = unten, `free` = Figur steuerbar. `abort()` geht jederzeit und bringt nach Hause.
 - Laden ohne Ladebild: `buildCavity` ist ein Generator und rechnet ab dem Griff wenige ms je Bild, der Rest unter dem Schleier. Dort werden alle Objekte der Oberwelt unsichtbar (Ausnahmeliste in `hide()`) und ihre Rechnungen ausgelassen (`caveStep` in main.js). Shader werden vorab mit `compileAsync` übersetzt.
 - Unten sehen Figur, Wasser, Effekte und Klang einen Ersatz-`ctx` mit Höhen der Höhle; der echte `ctx` bleibt. `c.boat`/`c.boatView` sind unten das neue Boot, das eigene Schiff liegt unverändert zu Hause (`cave.real.boat`).
 - Ankunft: Im Zustand `erwachen` gleitet die Kamera in einer Bewegung vom Boden hinter die Figur, der Blick sinkt dabei nur. Kein Hinweis zum Hochschauen. Blickfang sind die Wracks in der Wand (`wrack.js`), je Welt per Strahl vom Aufwachplatz aus gesetzt.

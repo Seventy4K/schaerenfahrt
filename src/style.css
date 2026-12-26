@@ -36,12 +36,11 @@ kbd{white-space:nowrap;font:600 14px "Segoe UI",system-ui,sans-serif;background:
 @media(orientation:landscape){.touch #toasts{left:calc(max(14px,env(safe-area-inset-left)) + clamp(120px,19vw,190px) + 10px);right:calc(max(14px,env(safe-area-inset-right)) + 278px);top:70px;width:auto;translate:none}.touch.yarding #toasts{left:50vw;right:12px;top:auto;bottom:12px}}
 @media(orientation:portrait){.touch #toasts{top:calc(312px + env(safe-area-inset-top));width:min(340px,86vw)}.touch #rose{width:clamp(84px,27vmin,112px);height:clamp(84px,27vmin,112px)}.touch #compass{width:min(92vw,370px);top:calc(124px + env(safe-area-inset-top))}.touch #goal,.touch #goal:empty+#storm{top:calc(164px + env(safe-area-inset-top))}.touch #vitals{width:38vw}.touch :is(#gear,#sail){top:calc(190px + env(safe-area-inset-top))}.touch #mates{top:calc(190px + env(safe-area-inset-top))}}
 @media(max-height:480px){.touch #mapC{width:min(64vh,92vw);height:min(64vh,92vw)}.touch #layers button{min-height:38px;padding:4px 10px}.touch .sheet{gap:6px}.touch #seen{font-size:13px}.touch #map{padding:8px}}
-#tele{position:absolute;left:22px;top:90px;margin:0;font:13px/1.5 Consolas,monospace;background:#0b1a1fb8;padding:10px 12px;border-radius:4px}
+#tele{margin:0;font:13px/1.5 Consolas,monospace;background:#0b1a1fb8;padding:10px 12px;border-radius:4px}
 #toasts{position:fixed;left:50%;top:22%;translate:-50%;display:grid;gap:6px;justify-items:center;pointer-events:none;width:min(560px,90vw)}
 #toasts p{background:#0b1a1fd0;padding:9px 18px;border-radius:4px;text-align:center;font-size:17px;transition:opacity .5s}
 #dark{position:fixed;inset:0;pointer-events:none;opacity:0;background:#050b0e}
 #goal:empty+#storm{top:58px}.touch #goal:empty+#storm{top:46px;font-size:13px}
-#hud #fps{position:absolute;top:10px;right:22px;font-size:14px;font-variant-numeric:tabular-nums}.touch #hud #fps{top:calc(max(10px,env(safe-area-inset-top)) + 80px);right:auto;left:max(14px,env(safe-area-inset-left))}
 #hurt{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(transparent 45%,#7d1610cc)}
 section{position:fixed;inset:0;display:grid}
 #neu{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--gold);border-radius:3px}#neu[hidden]{display:none}#neu p{margin:0;font-size:15px}
@@ -56,8 +55,14 @@ button{cursor:pointer}button:hover{background:#2a505a}button.on{background:var(-
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 summary{cursor:pointer;padding:6px 0}dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:4px 0;font-size:15px}dt{font-weight:600}dd{margin:0}
 #map{place-items:center;background:#0b1a1fc0;padding:16px}.sheet{display:grid;gap:10px;justify-items:center}#mapC{width:min(78vh,92vw);height:min(78vh,92vw)}#layers{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-#panel{position:fixed;right:0;top:0;bottom:0;width:min(330px,90vw);background:#0b1c22ee;padding:18px;overflow:auto;display:grid;gap:10px;align-content:start}
-#panel h2{font-size:19px;margin:0}#panel .btns{display:flex;flex-wrap:wrap;gap:6px}#panel label{display:flex;gap:10px;align-items:center;justify-content:space-between}#panel button{min-height:38px}#polar{width:100%}
+/* Dev-Modus (dev.js). --e: Maßeinheit des Panels, am Touchgerät fest in pt, damit es am Tablet nicht mitwächst */
+#panel{--e:1px;position:fixed;right:0;top:0;bottom:0;width:min(calc(280*var(--e)),90vw);background:#0b1c22ee;padding:0 calc(12*var(--e)) calc(12*var(--e));overflow:auto;display:grid;gap:calc(6*var(--e));align-content:start;font-size:calc(13*var(--e));line-height:1.3}.touch #panel{--e:.8pt;padding-right:max(calc(12*var(--e)),env(safe-area-inset-right))}
+#panel header{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;background:#0b1c22;padding:max(calc(8*var(--e)),env(safe-area-inset-top)) 0 calc(6*var(--e))}#panel h2{font-size:calc(16*var(--e));margin:0}#panel>div:not([class]){font-weight:600;margin-top:calc(4*var(--e))}
+#panel .btns{display:flex;flex-wrap:wrap;gap:calc(5*var(--e))}#panel button{min-height:calc(29*var(--e));padding:calc(3*var(--e)) calc(8*var(--e))}#panel label{display:flex;gap:calc(8*var(--e));align-items:center;justify-content:space-between;min-height:calc(27*var(--e))}#panel input[type=range]{min-height:calc(26*var(--e));width:calc(150*var(--e));flex:none}#panel input[type=checkbox]{width:calc(16*var(--e));height:calc(16*var(--e));flex:none}#polar{width:100%}
+#devOff{margin-top:calc(6*var(--e))}#dev{flex:none!important}label[for=dev]{white-space:nowrap}#devWo{font-size:14px;color:#c9c2b0}.touch #devWo>:first-child,body:not(.touch) #devWo>:last-child{display:none}
+#devBox{position:absolute;top:10px;right:22px;display:grid;gap:8px;justify-items:end;font-size:13px;line-height:1.35;font-variant-numeric:tabular-nums}#devBox>div{display:grid;gap:3px;width:230px;padding:4px 6px;border-radius:4px;background:#0b1a1f66}#devGraph{width:100%;height:28px;background:#0b1a1f80}#devText{margin:0;font:inherit;white-space:pre-wrap}body:has(#panel:not([hidden])):not(.touch) #devBox{right:300px}
+.touch #devBox{top:calc(max(10px,env(safe-area-inset-top)) + 80px);right:auto;left:max(14px,env(safe-area-inset-left));display:flex;align-items:start;font-size:10.5px;line-height:1.25}.touch #devBox>div{width:clamp(150px,19vw,190px)}.touch #devGraph{height:16px}.touch #tele{font-size:10px;line-height:1.25;padding:5px 7px}.touch.dev #mates{left:calc(max(14px,env(safe-area-inset-left)) + 200px)}
+@media(orientation:portrait){.touch #devBox{top:calc(190px + env(safe-area-inset-top));flex-direction:column}.touch.dev #mates{left:max(14px,env(safe-area-inset-left));top:calc(400px + env(safe-area-inset-top))}}
 #load{position:fixed;inset:0;display:grid;place-items:center;background:#10262d;font:24px Constantia,Georgia,serif}
 @media(max-width:900px){#keys{display:none}}
 #seen{margin:0}
