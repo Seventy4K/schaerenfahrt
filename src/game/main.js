@@ -369,5 +369,5 @@ const boot = async (d = {}) => {
   $('seed').value = store.save?.seed || 'Nebelholm-12'; await start($('seed').value, store.save); showMenu(true); if (invited) { $('coop').open = true; $('coopIn').scrollIntoView?.({ block: 'center' }); if (version.arrived()) joinGame(); } requestAnimationFrame(t => { last = t; frame(t); });
 };
 const hot = window.claude?.hot; hot?.snapshot?.(() => ({ save: ctx && playing ? snapshot() : null }));
-window.__t = { dev, styles, coop, saveGame, store, get visiting() { return visiting; }, get ctx() { return ctx; }, tick, input, get gear() { return gear; }, setGear, board, leaveBoat, start, yard, begin() { playing = true; showMenu(false); }, camera, renderer };
+window.__t = { dev, melden, styles, coop, saveGame, store, get visiting() { return visiting; }, get ctx() { return ctx; }, tick, input, get gear() { return gear; }, setGear, board, leaveBoat, start, yard, begin() { playing = true; showMenu(false); }, camera, renderer };
 hot?.ready ? hot.ready(d => boot(d || {})) : boot(hot?.data || {});
