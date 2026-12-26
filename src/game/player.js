@@ -9,7 +9,7 @@ import { Trail } from './fx.js';
 import { weaponStats } from '../core/gear.js'; import { TRAIL, swingKeys } from './weapons.js';
 import { NP, basisQuat, pose, blend } from './rigmath.js'; import { stride, footPath, bodyGait, leapPose, steadyLong } from './gait.js';
 import { design as figur, hueterKopf, hueterFell, hueterSchild } from './figuren.js';
-import { evadeSpec, evadeSpeed, rollSpin, rollPose, groundRoll, stepPose, stepFoot } from './evade.js'; import { Inertia } from './inertia.js'; import { sampleCurve } from './rigmath.js'; import { Clash } from './clash.js'; import { BAU, Cape, Impact, Ragdoll } from './ragdoll.js';
+import { Wurf } from './wurf.js'; import { evadeSpec, evadeSpeed, rollSpin, rollPose, groundRoll, stepPose, stepFoot } from './evade.js'; import { Inertia } from './inertia.js'; import { sampleCurve } from './rigmath.js'; import { Clash } from './clash.js'; import { BAU, Cape, Impact, Ragdoll } from './ragdoll.js';
 export { basisQuat, pose, blend };
 const C = data.player, R = C.response, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2;
 const damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt);
@@ -161,9 +161,9 @@ export class Player {
     this.m = buildWanderer(look); ctx.scene.add(this.m.root); this.trail = new Trail(ctx.scene, 0xe9efe9, 16, 0.55);
     this.o = new Float32Array(REST); this.tmp = new Float32Array(NP); this.w = { run: 0, sprint: 0, air: 0, block: 0, atk: 0, roll: 0, swim: 0, move: 0, dead: 0, broken: 0, eat: 0, leg: 0, step: 0 };
     this.phase = 0; this.dip = 0; this.dipV = 0; this.capeA = 0.1; this.capeV = 0; this.sideA = 0; this.gy = [0, 0]; this.ws = { y: 0 }; this.cam = { p: V(), d: 3.9, fov: 60, init: false }; this.off = V();
-    this._reset(); this.camera = ctx.camera;
+    this.wurf = new Wurf(this); this._reset(); this.camera = ctx.camera;
   }
-  _reset() { this.deck = this.ride = null; this.leaning = this.bailing = false;
+  _reset() { this.wurf?.end(); this.deck = this.ride = null; this.leaning = this.bailing = false;
     this.clash ||= new Clash(this.ctx); this.imp = new Impact(0.8); this.lastBlow = null; if (this.rag) this._rise();
     this.vel.set(0, 0, 0); this.grounded = true; this.airT = 0; this.atk = null; this.roll = null; this.combo = 0; this.comboT = -9; this.buf = null; this.regenAt = 0; this.heal = 0; this.hurtT = -9; this.guardT = -9; this.parryT = -9; this.eatT = -9; this.deadT = -9; this.knock = 0; this.climb = null;
     this.jumpBuf = -9; this.stepSide = [false, false]; this.smoothY = 0; this.exhausted = false; this.def.guard.reset(); this.def.posture.value = 0; this.def.chain.clear(); this.def.brokenUntil = -99; this.sliding = false; this.wasHeld = false; this.gear(true);
@@ -231,6 +231,7 @@ export class Player {
     this.def.update(t, dt);
     if (this.heal > 0 && this.alive) { const h = Math.min(this.heal, C.berryHeal / C.berryTime * dt); this.heal -= h; this.hp = Math.min(this.maxHp, this.hp + h); }
     if (this.mode === 'boot') this._boat(dt); else if (this.mode === 'gast') c.aboard.seat(this, dt); else if (this.mode === 'tot') this._dead(dt); else { c.aboard?.carry(this); this._control(dt, I); c.aboard?.settle(this); }
+    this.wurf.update(dt, I);
     this._animate(dt);
   }
   _boat() { const s = this.ctx.boatView?.seat, b = this.ctx.boat; if (s) { s.updateWorldMatrix(true, false); s.getWorldPosition(this.pos); } else if (b) this.pos.fromArray(b.pos); const h = b?.heading?.() ?? 0; this.yaw = wrapAngle(this.yaw + wrapAngle(h - this.boatYaw)); this.boatYaw = this.heading = h; this.stamina = Math.min(this.maxStamina, this.stamina + C.staminaRegen * 0.016); this.speed = 0; }
@@ -259,7 +260,7 @@ export class Player {
         this._endAttack(); if (G.up) G.lower(t); this.spend(C.dodge.cost); if (!wish) { wx = -fx; wz = -fz; } this.roll = { t: 0, x: wx, z: wz }; this.buf = null; this._sfx('rolle'); c.fx?.dust(P, 5);
       } else if (this.buf.k === 'schritt' && this.grounded && t > (this.stepT ?? -9) && this.stamina >= C.dodge.step.cost * 0.6 && canEvade) {
         this._endAttack(); if (G.up) G.lower(t); this.spend(C.dodge.step.cost); this.roll = { t: 0, x: -fz * this.buf.s, z: fx * this.buf.s, step: true }; this.stepT = t + C.dodge.step.time + C.dodge.step.pause; this.buf = null; this._sfx('rolle', { vol: 0.55, pitch: 1.5 }); c.fx?.dust(P, 3);
-      } else if (this.buf?.k === 'axt' && this.stamina >= this.wp.cost * 0.5 && (!this.atk || this.atk.t > this.wp.startup + this.wp.active + this.wp.recovery * R.comboFrom)) {
+      } else if (this.buf?.k === 'axt' && !this.wurf.on && this.stamina >= this.wp.cost * 0.5 && (!this.atk || this.atk.t > this.wp.startup + this.wp.active + this.wp.recovery * R.comboFrom)) {
         this.roll = null; c.loot?.beforeSwing(); const cont = t - this.comboT < 0.45 || this.atk; this.combo = cont ? (this.combo + 1) % 3 : 0; this.atk = { t: 0, p: 0, i: this.combo, hit: new Set(), tree: false, snd: false }; this.spend(this.wp.cost); this.buf = null; if (G.up) G.lower(t); this.aim = this._aim();
       }
     }
@@ -368,6 +369,7 @@ export class Player {
     if (W.dead > 0.001) { const g = clamp((t - this.deadT) / 0.75, 0, 1); T.set(BROKEN); T[1] = 0.55; blend(T, DEAD, g * g); blend(o, T, clamp((t - this.deadT) / 0.18, 0, 1)); }
     this.dipV += (-this.dip * 190 - this.dipV * 19) * dt; this.dip += this.dipV * dt; if (onG) o[1] += clamp(this.dip, -0.3, 0.05);
     this.imp.step(dt); if (!boot) this.imp.pose(o); // Treffer schwingen im Körper nach
+    if (this.wurf.on) this._throw(o, boot, swim);
     // Knochen setzen
     if (!boot) { m.root.position.set(this.pos.x, this.pos.y + this.smoothY, this.pos.z); m.root.rotation.set(0, this.heading, 0); }
     const spin = this.roll && !step ? rollSpin(ru) : 0; m.spin.position.set(0, 0, 0); m.spin.rotation.x = 0;
@@ -386,7 +388,7 @@ export class Player {
     o[1] += low * (0.9 - 0.4 * run) * (1 - legW);
     const yHip = o[1], rw = this.roll && !step ? 1 : W.roll; if (rw > 0.01) { m.spin.rotation.x = spin; m.spin.position.set(0, yHip + 0.1 * W.roll, -0.2 * W.roll); m.pelvis.position.set(o[0], -0.1 * W.roll, o[2] + 0.2 * W.roll); } else m.pelvis.position.set(o[0], yHip, o[2]);
     m.pelvis.quaternion.setFromEuler(_eu.set(o[3], o[4], o[5])); m.chest.quaternion.setFromEuler(_eu.set(o[6], o[7], o[8])); m.head.quaternion.setFromEuler(_eu.set(o[9], o[10], 0));
-    if (boot && this.mode === 'boot') this._boatHands(o, W.rowing || 0);
+    if (boot && this.mode === 'boot') { this._boatHands(o, W.rowing || 0); if (this.wurf.on) this._throw(o, boot, true); }
     { const k = Math.max(run, W.sprint) * (1 - Math.max(W.atk, W.block, W.air, legW)) * 0.75; setHand(m.aR, o, 11, _pr.copy(POLE_R).lerp(BACK_R, k)); setHand(m.aL, o, 18, _pr.copy(POLE_L).lerp(BACK_L, k)); }
     const qp = _q1.copy(m.pelvis.quaternion).invert(); let back = 0, a0 = 0, a1 = 0;
     for (let i = 0; i < 2; i++) {
@@ -403,6 +405,13 @@ export class Player {
     this._cape(dt, boot ? this.pos.y + o[1] - 0.14 : null); m.braid.rotation.set(clamp(-(this.capeA * 0.45) - o[9] * 0.7 * (1 - W.roll) + 0.05, -1, 0.1), 0, this.sideA * -0.8);
     if (this.trail.mesh.visible || this.atk) { const on = !!this.atk && this.akT > 0.9 && this.akT < 2.12 && !this.atk.clash; if (on) { m.root.updateMatrixWorld(true); const [i, e] = TRAIL[this.wp.kind]; _a.fromArray(i).applyMatrix4(m.axe.matrixWorld); _b.fromArray(e).applyMatrix4(m.axe.matrixWorld); } this.trail.update(dt, on, _a, _b); if (on) this.clash.blade(this, _a, _b); }
     if (dead && t - this.deadT < 1) { const b = this.lastBlow || {}; this.rag = new Ragdoll(this.ctx, m.root, BAU.mensch(m), { vel: this.vel, dir: b.dir, kick: b.kick, density: 0.95, loose: this.inHand ? [m.axe, m.shield] : [], water: (x, z) => this._water(x, z) }); }
+  }
+  _throw(o, boot, hand = false) { // Wurf über die Schulter: nur Oberkörper und rechter Arm, die Beine laufen weiter
+    const w = this.wurf, k = w.weight * (1 - w.haul), q = this.tmpW ||= new Float32Array(NP); if (w.haul > 0.01) this._haul(o, w.haul, w.reach, boot, hand); if (k < 0.01) return; sampleCurve(q, SWINGS[2], w.stroke, [1, 1, 1]); if (!hand) for (let i = 6; i < 11; i++) o[i] += (q[i] - o[i]) * k * (boot ? 0.8 : 1); if (hand || !boot) for (let i = 11; i < 18; i++) o[i] += (q[i] - o[i]) * k; if (boot && !hand) o[7] += clamp(wrapAngle(this.yaw - this.heading), -1.2, 1.2) * 0.8 * k;
+  }
+  _haul(o, k, u, boot, hand) { // Seil einholen: die rechte Hand zieht vom Greifen weit vorn bis an die Hüfte, die linke greift derweil vor, der Rumpf dreht mit
+    const to = (i, v, w = k) => { o[i] += (v - o[i]) * w; }, l = 1 - u; to(11, lerp(0.1, 0.36, u)); to(12, lerp(0.34, 0.06, u) + 0.1 * Math.sin(Math.PI * u)); to(13, lerp(-0.6, 0.1, u)); if (hand) return; if (!boot) { to(18, lerp(-0.12, -0.34, l), k * 0.8); to(19, lerp(0.3, 0.12, l), k * 0.8); to(20, lerp(-0.52, -0.12, l), k * 0.8); to(3, lerp(-0.12, 0.1, u), k * 0.7); }
+    const turn = clamp(wrapAngle(Math.atan2(this.pos.x - this.wurf.pos.x, this.pos.z - this.wurf.pos.z) - this.heading), -1.1, 1.1); to(6, lerp(-0.16, 0.1, u), k * 0.8); to(7, turn * (boot ? 1 : 0.6) + lerp(0.34, -0.42, u), k * 0.85); to(10, turn * 0.3 - lerp(0.25, -0.3, u), k * 0.8);
   }
   // Wechsel der Bewegung: je schneller die Eingabe wirken muss, desto kürzer klingt der alte Schwung nach
   _transition(dead, boot, step) {

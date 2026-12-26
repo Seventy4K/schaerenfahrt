@@ -149,8 +149,8 @@ export class Loot {
   }
   update(dt) {
     const c = this.ctx, p = c.player, I = c.input; if (!p) return; const boat = p.mode === 'boot', reach = boat ? W.loot.pickupBoat : W.loot.pickup;
-    if (p.mode === 'land' && !p.atk && !p.roll) KINDS.forEach((k, i) => { if (I?.pressed?.has('Digit' + (i + 1))) this.choose(k); });
-    if (this.tool && !p.atk && (this.toolT -= dt) < 0) { this.tool = null; this.wear(); }
+    if (p.mode === 'land' && !p.atk && !p.roll && !p.wurf?.on) KINDS.forEach((k, i) => { if (I?.pressed?.has('Digit' + (i + 1))) this.choose(k); });
+    if (this.tool && !p.atk && !p.wurf?.on && (this.toolT -= dt) < 0) { this.tool = null; this.wear(); }
     const cam = c.camera;
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i]; it.t += dt; const d = Math.hypot(it.x - p.pos.x, it.z - p.pos.z); it.g.visible = d < 140; if (it.g.visible) { it.y = this._floor(it.x, it.z); const u = Math.min(1, it.t / 0.55); it.g.position.y = it.y; it.turn.position.y = 0.32 + Math.sin(u * Math.PI) * 0.9 + Math.sin(it.t * 2.1) * 0.05; it.turn.rotation.y += dt * (1.1 + 9 * (1 - u)); it.beam.material.opacity = u * (0.38 + 0.1 * Math.sin(it.t * 2.7)); if (cam) it.beam.rotation.y = Math.atan2(cam.position.x - it.x, cam.position.z - it.z); }

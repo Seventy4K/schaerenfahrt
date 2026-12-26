@@ -2,7 +2,15 @@
   "_hinweis": "Fliegende und nistende Tiere der großen Halle. schwarm: Glimmflügler, nur Leben und Maßstab, rechnet die Grafikkarte. segler: der große Dunstsegler. Nachtschwinge: Gegner im Nahkampf, hängt am Fels, stürzt herab und landet. Zeiten in s, Längen in m.",
   "schwarm": { "colonies": 5, "each": 64, "low": 0.5, "rest": [150, 260], "out": [15, 20], "startle": 26, "calm": 240, "pause": 90, "voyage": { "from": 35, "lead": 30, "again": 20, "near": 60, "far": 200, "ahead": 75 } },
   "sacks": 7,
-  "segler": { "count": 2, "lap": 84, "span": 13 },
+  "segler": { "count": 2, "lap": 84, "span": 13, "anger": 55, "first": 2.2, "wait": [3.2], "dive": 19, "lock": 0.75, "ground": [15, 22], "pause": [0.7, 1.5], "turn": 1.15, "lose": 34, "boatPasses": 3, "boatDamage": 11, "push": 4.5, "lie": 14,
+    "arten": [{ "hp": 260, "tier": 4 }, { "hp": 170, "tier": 3 }],
+    "wert": { "name": "Dunstsegler", "hp": 200, "speed": 3, "sight": 60, "leash": 200, "postureMax": 46, "stagger": 4.2,
+      "attacks": [
+        { "id": "sturz", "class": "schwer", "damage": 26, "startup": 0.9, "active": 0.25, "recovery": 0.5, "range": 0, "weight": 0 },
+        { "id": "stoss", "class": "leicht", "damage": 15, "startup": 0.7, "active": 0.2, "recovery": 0.9, "range": 0, "weight": 1 },
+        { "id": "fluegel", "class": "schwer", "damage": 23, "startup": 1.1, "active": 0.2, "recovery": 1.2, "range": 0, "weight": 1 },
+        { "id": "schweif", "class": "leicht", "damage": 16, "startup": 0.8, "active": 0.18, "recovery": 0.9, "range": 0, "weight": 1 }
+      ] } },
   "roost": { "west": 2, "ost": 2, "insel": 1 }, "view": 100, "wake": 19, "away": 40, "ground": [11, 17], "back": [7, 12], "maxDive": 1, "speed": 13,
   "nachtschwinge": { "name": "Nachtschwinge", "tier": 3, "hp": 78, "speed": 4.6, "sight": 24, "leash": 44, "postureMax": 30, "stagger": 2.6, "turn": 6,
     "attacks": [

@@ -267,8 +267,14 @@ Koop: Tat `takt` = [0 bis 2 Trommel, 3 nur Stand; 0; Lied; Stelle in s; 1 = Bonu
 ## Flieger und Nester – core/nester.js, game/flieger.js, data/flieger.json
 - `colonies()` und `roosts()` suchen je Seed Fels an Decke, Wänden und Säulen (`ray()` durch `cav.sample`). `Tiere` legt damit `luft` (Schwärme, Dunstsegler, Nestbeutel) und die Nachtschwingen an.
 - `Luft`: Glimmflügler hängen am Fels, brechen je Kolonie gemeinsam auf und kehren an denselben Platz zurück. Flug und Flügelschlag rechnet der Shader aus `uOut` (Anteil Flug, Richtung), auf niedriger Qualität halb so viele. Mit Seglern und Nestern zusammen vier Zeichenaufrufe. Es fliegt immer nur eine Kolonie (`launch`), selten von selbst (`rest`), nach Aufscheuchen (`startle(x, z, R)`) oder einmal je Ausfahrt weit voraus (`voyage`, nur nach Abstand und Fahrtrichtung, darum für jeden Seed). `bahn()` ist die Runde der Segler; wer Fels in die Halle setzt, prüft sie mit dem Test.
+- `Segler` (game/segler.js), die beiden Dunstsegler: `air` = bahn, heim, jagd, anflug, aus, fall, boden, tot. Friedlich, bis `provoke()` sie reizt (Waffenwurf). Dann Sturz, Landung und Nahkampf, danach zurück auf die Bahn. Ein parierter Sturz endet taumelnd am Boden. Am Boden steht ein Stellvertreter (`Leib`) in `mgr.list`, den die Nahkampfwaffen treffen. Das Ruderboot rammen sie höchstens `boatPasses` Mal. Flügel, Zorn und Schwanz bewegt der Shader über `aZ` und `aW`.
 - `Schwinge` (Nachtschwinge): `air` = hang, sturz, aus, boden, fall, heim. Hängt schlafend, stürzt auf die Figur, landet, kämpft zu Fuß und fliegt ans Nest zurück. Ein parierter Sturz endet immer taumelnd am Boden, ein Treffer beim Abflug holt sie herunter. Höchstens `maxDive` zugleich im Sturz. Kein Fernkampf.
-- Bilder: `NUR=f,g,p,h` in tools/tiere.mjs (f Schwärme und Segler, g Nachtschwinge, p Parade, h Zeichenaufrufe). z-tritt nur einzeln mit `NUR=z`.
+- Bilder: `NUR=f,g,p,h` in tools/tiere.mjs (f Schwärme und Segler, r Kampf mit dem Segler an Land, s am Ruderboot, t Wurf auf andere Tiere, u Seil, g Nachtschwinge, p Parade, h Zeichenaufrufe). z-tritt nur einzeln mit `NUR=z`.
+
+## Waffenwurf am Seil – game/wurf.js, game/seil.js, Werte `wurf` in data/weapons.json
+- `player.wurf`: `phase` = null, holen, flug, fall, liegt, zurueck. KeyG wirft, KeyG (oder ein Schlag) holt ein. Solange `on`, sind Schlag und Waffenwechsel gesperrt. An Land überall, im Boot nur unter Tage. `_reset()` der Figur beendet den Wurf.
+- `lure(e)`: wenig Schaden (`damage` mal Stufe, tötet nie), Lebensleiste auch auf Entfernung (`barT`), das Tier kommt allein. Ein Tier mit `provoke()` regelt den Rest selbst.
+- `Seil`: Verlet-Kette, die Enden führt der Wurf, `slack` ist die Überlänge. Waffe und Seil liegen in `wurf.group` direkt in der Szene; diese Gruppe steht in der Liste der sichtbaren Dinge in abstieg.js `hide()`.
 
 ## Ton wach halten – game/tonwache.js
 - Meldet den Ton in Safari als Medienwiedergabe an (Stumm-Modus schaltet ihn sonst ab) und weckt ihn bei jeder Berührung, Taste und Rückkehr auf die Seite. Zustände des AudioContext immer gegen 'running' prüfen, Safari kennt auch 'interrupted'.

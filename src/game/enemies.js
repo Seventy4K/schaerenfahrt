@@ -94,7 +94,7 @@ export class Wurzling {
 
   // Treffer durch die Figur. hit: {damage, posture, ambush, bonus, dir:{x,z}}
   takeHit(hit) {
-    if (this.dead) return null; const t = this.mgr.t, fx = this.ctx.fx, unaware = !this.aware && this.state !== 'heimkehr', r = this.foe.receive(hit, t, unaware); this.combatT = t; this.hitT = t; const dir = hit.dir || { x: 0, z: 0 };
+    if (this.dead) return null; const t = this.mgr.t, fx = this.ctx.fx, unaware = !hit.wurf && !this.aware && this.state !== 'heimkehr', r = this.foe.receive(hit, t, unaware); this.combatT = t; this.hitT = t; const dir = hit.dir || { x: 0, z: 0 };
     const p = _p.set(this.pos.x - dir.x * 0.25, this.pos.y + 1.05, this.pos.z - dir.z * 0.25), big = r.kind !== 'treffer', top = _b.set(this.pos.x, this.pos.y + 2.05, this.pos.z);
     fx?.splinters(p, { n: big ? 15 : 8, color: this.debris[0], color2: this.debris[1], dir }); if (!this.dry) fx?.leaves(p, big ? 7 : 3); if (!hit.by) { fx?.hitstop(r.killed ? 120 : big ? 95 : 62); fx?.shake(r.killed ? 0.55 : big ? 0.45 : 0.25); } this.sfx('treffer', { pitch: big ? 0.8 : 1, big: big || r.killed || r.broke, weapon: hit.weapon, tier: hit.tier });
     if (r.kind === 'hinterhalt') fx?.text('Hinterhalt!', top, { color: '#c9e08a', size: 1.1 }); else if (r.kind === 'konter' && (hit.bonus || 1) > 1) fx?.text('Konter!', top, { color: '#ffd873' });
@@ -136,7 +136,7 @@ export class Wurzling {
   think(dt) {
     const T = this.mgr.target(this), P = this.pos, t = this.mgr.t, dx = T ? T.pos.x - P.x : 999, dz = T ? T.pos.z - P.z : 0, d = Math.hypot(dx, dz) || 1e-3, live = !!T && (T.mode === 'land' || T.mode === 'schwimmen'), toT = Math.atan2(-dx, -dz), home = Math.hypot(P.x - this.home.x, P.z - this.home.z); this.st += dt; this.foe.update(dt);
     if (this.foe.staggered(t)) { if (this.state !== 'taumeln') this.set('taumeln'); this.move(0, 0, 0, dt); return; }
-    if (this.aware && this.state !== 'angriff' && (!live || home > this.d.leash || d > this.d.sight * 2)) { this.set('heimkehr'); this.attack = null; }
+    if (this.aware && this.state !== 'angriff' && (!live || home > this.d.leash || d > this.d.sight * 2) && t > (this.lureT || -9)) { this.set('heimkehr'); this.attack = null; }
     switch (this.state) {
       case 'wandern': case 'heimkehr': {
         const back = this.state === 'heimkehr', gx = back ? this.home.x : this.goal.x, gz = back ? this.home.z : this.goal.z, gd = Math.hypot(gx - P.x, gz - P.z);
@@ -213,7 +213,7 @@ export class Wurzling {
     this.drawBar();
   }
   drawBar() {
-    const m = this.model, mt = this.mgr.t, P = this.pos, sc = this.scale, stag = this.foe.staggered(mt), bar = m.bar, on = mt - this.combatT < 5 && this.cd < 32; bar.visible = on; if (on) { const a = Math.round(this.foe.hp / this.d.hp * 100), b = stag ? 100 : Math.round(this.foe.posture.share * 50) * 2, key = a + '|' + b + stag; if (key !== this.barKey) { this.barKey = key; const g = m.cv.getContext('2d'); g.clearRect(0, 0, 160, 34); g.fillStyle = 'rgba(18,15,12,.78)'; g.beginPath(); g.roundRect(2, 3, 156, 17, 5); g.fill(); g.fillStyle = '#b8402f'; g.fillRect(6, 7, 148 * a / 100, 9); g.fillStyle = 'rgba(255,220,190,.28)'; g.fillRect(6, 7, 148 * a / 100, 3); if (b) { g.fillStyle = 'rgba(18,15,12,.7)'; g.beginPath(); g.roundRect(20, 22, 120, 9, 4); g.fill(); g.fillStyle = stag ? '#ffd873' : '#e0a03c'; const q = 114 * b / 100; g.fillRect(80 - q / 2, 24, q, 5); } m.tex.needsUpdate = true; } const s = 0.058 * clamp(this.cd, 4, 14) ** 0.8; bar.position.set(P.x, P.y + this.barY * sc + 0.1, P.z); bar.scale.set(s * 4.7, s, 1); }
+    const m = this.model, mt = this.mgr.t, P = this.pos, sc = this.scale, stag = this.foe.staggered(mt), bar = m.bar, far = mt - (this.barT ?? -9) < 7, on = mt - this.combatT < 5 && (this.cd < 32 || far); bar.visible = on; if (on) { const a = Math.round(this.foe.hp / this.d.hp * 100), b = stag ? 100 : Math.round(this.foe.posture.share * 50) * 2, key = a + '|' + b + stag; if (key !== this.barKey) { this.barKey = key; const g = m.cv.getContext('2d'); g.clearRect(0, 0, 160, 34); g.fillStyle = 'rgba(18,15,12,.78)'; g.beginPath(); g.roundRect(2, 3, 156, 17, 5); g.fill(); g.fillStyle = '#b8402f'; g.fillRect(6, 7, 148 * a / 100, 9); g.fillStyle = 'rgba(255,220,190,.28)'; g.fillRect(6, 7, 148 * a / 100, 3); if (b) { g.fillStyle = 'rgba(18,15,12,.7)'; g.beginPath(); g.roundRect(20, 22, 120, 9, 4); g.fill(); g.fillStyle = stag ? '#ffd873' : '#e0a03c'; const q = 114 * b / 100; g.fillRect(80 - q / 2, 24, q, 5); } m.tex.needsUpdate = true; } const s = 0.058 * clamp(this.cd, 4, far ? 14 + Math.max(0, this.cd - 14) * 0.8 : 14) ** 0.8; bar.position.set(P.x, P.y + this.barY * sc + 0.1, P.z); bar.scale.set(s * 4.7, s, 1); }
   }
 }
 
