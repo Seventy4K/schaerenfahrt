@@ -440,7 +440,7 @@ export class Player {
     if (look < 1) for (; el < 1.05; el += 0.09) { const c = Math.cos(el) * want, tx = sx - hx * c, tz = sz - hz * c, ty = sy + Math.sin(el) * want; let ok = true; for (let i = 1; i <= N && ok; i++) { const u = i / N; ok = lerp(K.p.y - 0.75, ty, u) > this._ground(lerp(K.p.x, tx, u), lerp(K.p.z, tz, u)); } if (ok) break; } // Figur bleibt sichtbar
     K.lift = K.lift === undefined || !this.camReady ? el + this.pitch : damp(K.lift, el + this.pitch, el + this.pitch > K.lift ? 14 : 4, dt); this.camReady = true;
     const pitch = this.pitch - K.lift, cp = Math.cos(pitch), sp = Math.sin(pitch), fx = hx * cp, fz = hz * cp; let free = want; for (let i = 1; i <= N; i++) { const d = want * i / N; if (sy - sp * d < this._ground(sx - fx * d, sz - fz * d) + 0.2) { free = Math.max(0.5, want * (i - 0.75) / N); break; } }
-    if (sp > 0.05) free = Math.min(free, Math.max(0.5, (sy - Math.max(this._ground(sx, sz) + 0.3, this._water(sx, sz) + 0.42 + K.m * 0.85)) / sp)); // im Boot über der Bordwand bleiben
+    if (sp > 0.05) { const over = add => Math.max(0.5, (sy - Math.max(this._ground(sx, sz) + 0.3, this._water(sx, sz) + 0.42 + add)) / sp), out = over(0); free = Math.min(free, K.m > 0.5 && out < 5.2 ? over(K.m * 0.85) : out); } // im Boot über der Bordwand bleiben
     K.d = free < K.d ? damp(K.d, free, 30, dt) : damp(K.d, free, 3.5, dt); if (dt === 0) K.d = free;
     let cx = sx - fx * K.d, cy = sy - sp * K.d, cz = sz - fz * K.d; if (boot) cy += K.m * clamp((this.ctx.wind?.sea ?? 0) - 1, 0, 3) * 0.8; /* über die Sturmwellen hinwegsehen */ cy = Math.max(cy, this._ground(cx, cz) + 0.28, this._water(cx, cz) + 0.4);
     cam.position.set(cx, cy, cz); _b.set(sx + fx * 6, sy + sp * 6, sz + fz * 6); cam.up.set(0, 1, 0); cam.lookAt(_b);

@@ -95,7 +95,7 @@ export class Touch {
   update(dt) {
     if (!this.on) return; const c = this.ctx(), live = !!c && this.playing() && ['menu', 'map', 'panel', 'yard'].every(id => !$(id) || $(id).hidden);
     if (live !== this.live) { this.live = live; this.el.hidden = !live; this.release(); this.sig = ''; } if (!live) return;
-    this.t += dt; const p = c.player, b = c.boat, boat = p.mode === 'boot', up = p.mode === 'land', placing = !!c.home?.placing;
+    this.t += dt; const p = c.player, b = c.boat, boat = p.mode === 'boot', up = p.mode === 'land', placing = !!(c.home?.placing || c.cave?.placing);
     if (this.spy && (p.mode === 'tot' || p.mode === 'schwimmen')) { this.spy = false; key('KeyV', false); }
     const s = this.state = { boat, gast: p.mode === 'gast' && !this.spy, swim: p.mode === 'schwimmen', land: up && !placing && !this.spy, placing: up && placing, sail: boat && !b.capsized && !this.spy, water: b.water > 5, trim: !b.autoTrim, ride: p.mode === 'gast' && !this.spy, food: p.food, proviant: c.vorrat?.n || 0, schub: b.schub.ready, weapons: KINDS.filter(k => c.loot?.gear.owned[k]).length };
     const vis = this.btn.map(x => !!x.when(s)), more = MORE.map(m => !!m[2](s)), use = this.spy ? 'Fernrohr weglegen' : $('prompt').hidden ? '' : this.say($('prompt').dataset.t || ''), sig = vis.concat(more).map(Number).join('') + use + s.food + '|' + s.proviant;
@@ -106,7 +106,7 @@ export class Touch {
     this.run(!!this.sprint && !boat && !placing && p.mode !== 'gast'); this.follow(c, p, dt);
   }
   follow(c, p, dt) { // Kamera hilft mit, solange der rechte Daumen nicht selbst schaut
-    if (p.mode !== 'land' || this.spy || c.home?.placing) return; const guard = this.input.buttons.right, st = this.input.stick; if (!guard && this.t - this.lookAt < T.wait) return;
+    if (p.mode !== 'land' || this.spy || c.home?.placing || c.cave?.placing) return; const guard = this.input.buttons.right, st = this.input.stick; if (!guard && this.t - this.lookAt < T.wait) return;
     let foe = null, d = guard ? T.foe.guardRange : T.foe.range; for (const e of c.enemies?.list || []) { if (e.dead || e.state === 'wandern') continue; const q = e.pos.distanceTo(p.pos); if (q < d) { d = q; foe = e; } }
     if (foe && !this.sprint && !(st && st.z < -0.5 && !guard)) { const a = wrap(Math.atan2(-(foe.pos.x - p.pos.x), -(foe.pos.z - p.pos.z)) - p.yaw); p.yaw = wrap(p.yaw + a * (1 - Math.exp(-(guard ? T.foe.guardRate : T.foe.rate) * dt))); }
     else if (st && !guard && st.z > -0.6) p.yaw = wrap(p.yaw - st.x * st.q * T.follow * dt);

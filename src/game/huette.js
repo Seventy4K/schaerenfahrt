@@ -42,21 +42,22 @@ function pile(kind, seed) { const b = new Build(seed), R = b.r; // Fundstücke a
   else for (let i = 0; i < 6; i++) { const a = i * 1.26, d = i > 4 ? 0 : 0.36, s = 0.2 + R() * 0.09; b.blob(Math.cos(a) * d, i > 4 ? 0.36 : 0.12, Math.sin(a) * d, s * 1.25, s * 0.85, s, 1, 0.3, () => mul(mix(STONE, STONE2, R()), 1.15)); }
   return b.done(); }
 
+export function piles(mats, y, mat) { return mats.map((q, i) => { const m = new THREE.Mesh(pile(q.kind, 60 + i), mat); m.position.set(q.x, y(q.x, q.z) - 0.03, q.z); m.rotation.y = i * 1.9; m.castShadow = m.receiveShadow = true; return m; }); }
+export const hutMaterial = () => new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+export function ghost() { const g = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ color: 0x7fe0a0, transparent: true, opacity: 0.3, depthWrite: false }); for (const q of stages(0.6)) g.add(new THREE.Mesh(q, mat)); g.userData.mat = mat; g.visible = false; return g; }
+
 export class Huette {
-  // spot { x, z, heading, floor, drop }, mats [{ kind, x, z }], y(x, z) Bodenhöhe, light = Punktlicht
-  constructor(spot, mats, y, light) {
-    this.spot = spot; this.light = light; this.group = new THREE.Group(); this.k = -1; this.mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); this.glow = new THREE.MeshBasicMaterial({ color: 0xffa24a, toneMapped: false });
-    const g = this.house = new THREE.Group(); g.position.set(spot.x, spot.floor, spot.z); g.rotation.y = spot.heading; this.group.add(g); this.parts = stages(spot.drop).map(q => { const m = new THREE.Mesh(q, this.mat); m.castShadow = m.receiveShadow = true; m.visible = false; g.add(m); return m; });
-    const inside = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2), new THREE.MeshBasicMaterial({ color: 0x9a4a16 })); inside.position.set(0, 1.05, HUT.front + 0.16); inside.rotation.y = Math.PI; const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.22, 8), this.glow); lamp.position.set(1.5, 1.8, HUT.front - 0.48); this.warm = [inside, lamp]; for (const o of this.warm) { o.visible = false; g.add(o); }
-    // Bauplatz: Steinkreis mit zwei Stangen und einem roten Tuch
-    const b = new Build(9), at = (x, z) => { const [a, c] = toWorld(spot, x, z); return y(a, c) - spot.floor; }; for (let i = 0; i < 20; i++) { const a = i / 20 * 6.2832, x = Math.cos(a) * 2.1, z = Math.sin(a) * 2.5; b.blob(x, at(x, z) + 0.06, z, 0.2, 0.14, 0.2, 1, 0.3, () => mul(mix(STONE, STONE2, b.r()), 1.2)); } for (const s of [-1, 1]) b.limb([s * 0.8, at(s * 0.8, -2.5) - 0.2, -2.5], [s * 0.72, at(s * 0.8, -2.5) + 2.1, -2.5], 0.06, 0.05, 6, PALE); b.quad([-0.7, at(0, -2.5) + 2.0, -2.5], [0.7, at(0, -2.5) + 2.0, -2.5], [0.62, at(0, -2.5) + 1.5, -2.45], [-0.62, at(0, -2.5) + 1.42, -2.45], RED);
-    this.site = new THREE.Mesh(b.done(), this.mat); this.site.castShadow = true; g.add(this.site); this.piles = mats.map((q, i) => { const m = new THREE.Mesh(pile(q.kind, 60 + i), this.mat); m.position.set(q.x, y(q.x, q.z), q.z); m.rotation.y = i * 1.9; m.castShadow = m.receiveShadow = true; this.group.add(m); return m; });
-    const [lx, lz] = toWorld(spot, 0.9, HUT.front - 1.1); light.position.set(lx, spot.floor + 1.7, lz);
+  // spot { x, z, heading, floor, drop }. lightAt = Ort des Feuerscheins, f = seine Stärke
+  constructor(spot, mat) {
+    this.spot = spot; this.group = new THREE.Group(); this.k = -1; this.mat = mat;
+    const g = this.group; g.position.set(spot.x, spot.floor, spot.z); g.rotation.y = spot.heading; this.parts = stages(spot.drop).map(q => { const m = new THREE.Mesh(q, this.mat); m.castShadow = m.receiveShadow = true; m.visible = false; g.add(m); return m; });
+    const inside = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2), new THREE.MeshBasicMaterial({ color: 0x9a4a16 })); inside.position.set(0, 1.05, HUT.front + 0.16); inside.rotation.y = Math.PI; const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.22, 8), new THREE.MeshBasicMaterial({ color: 0xffa24a, toneMapped: false })); lamp.position.set(1.5, 1.8, HUT.front - 0.48); this.warm = [inside, lamp]; for (const o of this.warm) { o.visible = false; g.add(o); }
+    const [lx, lz] = toWorld(spot, 0.9, HUT.front - 1.1); this.lightAt = new THREE.Vector3(lx, spot.floor + 1.7, lz);
   }
   get stands() { return this.k >= 1; } get building() { return this.k >= 0 && this.k < 1; }
-  build(done = false) { this.k = done ? 1 : 0; this.site.visible = false; this.shown = 0; for (const p of this.piles) p.visible = false; if (done) this.pose(); }
+  build(done = false) { this.k = done ? 1 : 0; this.shown = 0; if (done) this.pose(); }
   pose() { this.parts.forEach((m, i) => { const u = clamp(this.k * 4.6 - i, 0, 1), e = 1 - (1 - u) ** 3; m.visible = u > 0; m.position.y = (i === 2 ? 1.6 : 0.5) * (1 - e) * (i ? 1 : -1); m.scale.setScalar(lerp(0.9, 1, e)); }); for (const o of this.warm) o.visible = this.stands; }
-  update(dt, time, step) { if (this.building) { this.k = Math.min(1, this.k + dt / 4.2); this.pose(); const n = Math.min(4, Math.floor(this.k * 4.6 + 0.25)); if (n > this.shown) { this.shown = n; step(n); } if (this.stands) step(5); } const f = this.stands ? 0.9 + 0.1 * Math.sin(time * 9.1) * Math.sin(time * 5.7) : 0; this.light.intensity = 15 * f; return f; }
+  update(dt, time, step) { if (this.building) { this.k = Math.min(1, this.k + dt / 4.2); this.pose(); const n = Math.min(4, Math.floor(this.k * 4.6 + 0.25)); if (n > this.shown) { this.shown = n; step(n); } if (this.stands) step(5); } const f = this.stands ? 0.9 + 0.1 * Math.sin(time * 9.1) * Math.sin(time * 5.7) : 0; return this.f = f; }
   collide(x, z, r) { if (this.k < 0) return [x, z]; const s = this.spot, [lx, lz] = toLocal(s, x, z), dx = HUT.hx + r - Math.abs(lx), a = lz - HUT.front + r, b = HUT.back + r - lz; if (dx <= 0 || a <= 0 || b <= 0) return [x, z]; return dx < a && dx < b ? toWorld(s, lx + Math.sign(lx || 1) * dx, lz) : a < b ? toWorld(s, lx, lz - a) : toWorld(s, lx, lz + b); }
   near(p) { const [x, z] = toLocal(this.spot, p.x, p.z); return Math.abs(x) < 2.4 && z < HUT.front + 0.4 && z > HUT.front - 2.6; }
   door() { const s = this.spot, [x, z] = toWorld(s, 0.7, HUT.front - 1.5); return { x, z, heading: s.heading, yaw: s.heading + Math.PI - 0.75 }; } // davor stehen, Blick schräg auf das Haus

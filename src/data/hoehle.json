@@ -67,6 +67,7 @@
   "z": 145
  },
  "hut": {
+  "distance": 7,
   "need": {
    "holz": 4,
    "stein": 3
@@ -122,5 +123,21 @@
     "z": 150
    }
   ]
+ },
+ "cell2": {
+  "niedrig": 6,
+  "mittel": 5,
+  "hoch": 4.2
+ },
+ "halle": {
+  "names": {
+   "west": "Das Westfeuer",
+   "ost": "Das Ostfeuer",
+   "insel": "Das Inselfeuer"
+  },
+  "fog": {
+   "open": 11,
+   "closed": 24
+  }
  }
 }

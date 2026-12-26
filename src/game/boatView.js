@@ -87,10 +87,10 @@ export class BoatView {
     for (let i = 0; i < NB; i++) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); bl.geometry.setIndex(ix); bl.frustumCulled = false; bl.visible = false; bl.receiveShadow = true; g.add(bl);
     // Mast
     let b = new Build(8); b.color('#8c6640', 0.03); const mh = LK.mast.h, mr = mh / 4.55, mf = sy + FLOOR; b.tube([[0, mf - 0.065, 0], [0, mh * 0.35, 0], [0, mh * 0.75, 0], [0, mh, 0]], [0.075 * mr, 0.07 * mr, 0.055 * mr, 0.035 * mr], 8); b.color(IRON, 0); b.tube([[0, sy + 0.04, 0], [0, sy + 0.14, 0]], 0.095 * mr, 8); b.color('#b08a3e', 0); b.tube([[0, mh - 0.05, 0], [0, mh + 0.05, 0], [0, mh + 0.13, 0]], [0.03, 0.055, 0.015], 6);
-    const mast = b.mesh(wood); mast.position.z = mz; g.add(mast);
+    const mast = this.mast = b.mesh(wood); mast.position.z = mz; g.add(mast);
     // Stage (Tauwerk)
     b = new Build(9); b.color(ROPE, 0.02); const top = mh * 0.95, st = parts.stem[3]; b.tube([[0, top, mz], [0, st[1] + 0.23, st[2] + 0.06]], 0.012, 4); if (this.sq) { const q = parts.post[3]; b.tube([[0, top, mz], [0, q[1] + 0.1, q[2] - 0.06]], 0.012, 4); }
-    for (const d of this.sq ? [0.35, 1.0] : [0.28]) for (const e of [-1, 1]) { const q = H.point((mz + d) / H.hl, 1, e); b.tube([[0, top - 0.05, mz], q], 0.012, 4); b.color(DARK, 0); const f = 0.2 / Math.hypot(q[0], top - q[1]); b.tube([[q[0] * (1 - f), lerp(q[1], top, f), lerp(q[2], mz, f)], q], 0.03, 5); b.color(ROPE, 0.02); } g.add(b.mesh(wood));
+    for (const d of this.sq ? [0.35, 1.0] : [0.28]) for (const e of [-1, 1]) { const q = H.point((mz + d) / H.hl, 1, e); b.tube([[0, top - 0.05, mz], q], 0.012, 4); b.color(DARK, 0); const f = 0.2 / Math.hypot(q[0], top - q[1]); b.tube([[q[0] * (1 - f), lerp(q[1], top, f), lerp(q[2], mz, f)], q], 0.03, 5); b.color(ROPE, 0.02); } this.stays = b.mesh(wood); g.add(this.stays);
     // Rigg: dreht um den Mast, Sehne lokal +z
     const rig = this.rig = new THREE.Group(); rig.position.z = mz; rig.scale.setScalar(S); g.add(rig); this.side = 0; this.psi = 0;
     if (this.sq) this.squareRig(LK.rig, wood); else { b = new Build(10); b.color('#8c6640', 0.03); b.tube([BOOM_A, [0.07, 1.06, 1], BOOM_B], [0.035, 0.045, 0.03], 7); this.boom = b.mesh(wood); rig.add(this.boom);
