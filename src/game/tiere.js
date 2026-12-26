@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import D from '../data/tiere.json';
 import { Foe, attackPhase, wrapAngle } from '../core/combat.js'; import { clamp, lerp, smooth } from '../core/noise.js'; import { herd, wade, wadeLine } from '../core/tiere.js';
-import { bake, ball, cyl, ik2 } from './player.js'; import { Enemies, TYPES, Wurzling, root } from './enemies.js'; import { Beast, Fahlwolf, drawRing, land } from './foes.js'; import { BAU } from './ragdoll.js';
+import { bake, ball, cyl, ik2 } from './player.js'; import { Enemies, TYPES, Wurzling, root } from './enemies.js'; import { Beast, Fahlwolf, drawRing, land } from './foes.js'; import { BAU } from './ragdoll.js'; import { Luft } from './flieger.js'; import F from '../data/flieger.json'; import { roosts } from '../core/nester.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, E = D.enemies, rnd = (a, b) => a + Math.random() * (b - a), damp = (a, b, k, dt) => b + (a - b) * Math.exp(-k * dt);
 const _a = V(), _b = V(), _t = V(), _pl = V(), _m = new THREE.Matrix4(), GLOW = 0x62f0e4;
 const grp = (p, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; }, bump = (k, a, b) => smooth(a, b, k);
@@ -133,7 +133,7 @@ class Stelzer extends Beast {
     if (this.foe.staggered(t)) { if (this.state !== 'taumeln') this.set('taumeln'); this.free4(); return this.move(0, 0, 0, dt); } if (this.state === 'taumeln') { this.set('umkreisen'); this.pause = 0.8; }
     if (this.angry && this.state !== 'angriff' && (T.mode !== 'land' || d > C.calm)) { this.angry = false; this.set('wandern'); this.goal = null; this.wait = 4; }
     if (this.state === 'angriff') return this.strike(dt); if (this.angry) { this.graze = 0; this.combatT = t; this.move(dx, dz, d > 5 ? C.angry : 0, dt, Math.atan2(-dx, -dz), 1); this.pause -= dt; if (d < this.d.attacks[0].range && this.pause <= 0) { const A = this.d.attacks[0]; this.attack = { a: A, t: 0, leg: null }; this.set('angriff'); this.cue(A); } return; }
-    this.foe.hp = Math.min(this.d.hp, this.foe.hp + 6 * dt); if ((this.quiet -= dt) < 0) { this.quiet = rnd(...C.call); this.graze = 0; this.wait = Math.max(this.wait, 5); this.ruf(clamp(1.1 - d / 260, 0.25, 0.9)); }
+    this.foe.hp = Math.min(this.d.hp, this.foe.hp + 6 * dt); if ((this.quiet -= dt) < 0) { this.quiet = rnd(...C.call); this.graze = 0; this.wait = Math.max(this.wait, 5); this.mgr.luft.startle(P.x, P.z, 60); this.ruf(clamp(1.1 - d / 260, 0.25, 0.9)); }
     if (this.goal) { const gx = this.goal.x - P.x, gz = this.goal.z - P.z, g = Math.hypot(gx, gz); if (g < 1.5 || this.blocked || this.st > 60) { this.goal = null; this.blocked = false; this.wait = rnd(...C.graze); this.graze = Math.random() < 0.75 ? 1 : 0; } else { const h = Math.atan2(-gx, -gz), off = Math.abs(wrapAngle(h - this.heading)); this.move(gx, gz, C.walk * smooth(1.4, 0.3, off), dt, h, 0.8); } return; }
     this.move(0, 0, 0, dt); if ((this.wait -= dt) < 0) { this.graze = 0; this.wait = 3; this.st = 0; for (let i = 0; i < 12; i++) { const c = this.cells[Math.random() * this.cells.length | 0], q = c && Math.hypot(c.x - P.x, c.z - P.z); if (q > 9 && q < 45 && wadeLine(this.mgr.cav, P, c)) { this.goal = c; break; } } }
   }
@@ -168,14 +168,14 @@ export class Tiere extends Enemies {
   // lands: Länder mit Anlegeplatz und Feuer. Alles hängt an einer eigenen Gruppe, damit der Ablauf der Höhle es nicht mit der Oberwelt ausblendet
   constructor(halle, cav, lands) {
     const cave = halle.cave, inner = cave.inner, group = new THREE.Group(), world = Object.create(inner.world, { start: { value: null }, enemySpawns: { value: [] } }); super(Object.create(inner, { scene: { value: group }, world: { value: world } }));
-    this.cave = cave; this.cav = cav; this.group = group; halle.group.add(group); this.all = []; const huts = [cave.sites.halle].filter(s => s.haus && s.platz).map(s => ({ x: s.platz[0], z: s.platz[1] })); this.queue = herd(this.cav, inner.world.seed, lands, huts); inner.enemies = this;
+    this.cave = cave; this.cav = cav; this.group = group; halle.group.add(group); this.all = []; const huts = [cave.sites.halle].filter(s => s.haus && s.platz).map(s => ({ x: s.platz[0], z: s.platz[1] })); this.queue = herd(this.cav, inner.world.seed, lands, huts); const R = roosts(cav, inner.world.seed, lands, huts); this.queue.push(...R); this.luft = new Luft(this, R.map(q => q.nest)); inner.enemies = this;
   }
   add(s) { const e = new TYPES[s.type](this, s.x, s.z, this.all.length, s); e.type = s.type; this.all.push(e); this.list.push(...(e.hits || [e])); return e; }
   update(dt) {
-    dt = Math.min(dt, 0.05); this.t += dt; const c = this.ctx, P = c.player.pos, C = c.camera.position; if (this.queue.length) this.add(this.queue.shift()); const low = c.quality === 'niedrig' ? D.lowView : 1;
+    dt = Math.min(dt, 0.05); this.t += dt; const c = this.ctx, P = c.player.pos, C = c.camera.position; if (this.queue.length) this.add(this.queue.shift()); this.luft.update(dt); const low = c.quality === 'niedrig' ? D.lowView : 1;
     for (let i = this.all.length - 1; i >= 0; i--) {
       const e = this.all[i], big = e.type === 'stelzer', d = Math.hypot(e.pos.x - P.x, e.pos.z - P.z); e.cd = Math.hypot(e.pos.x - C.x, e.pos.y - C.y, e.pos.z - C.z); if (e.dead && (e.gone || (!e.rag && e.st > 30))) { e.free(); this.all.splice(i, 1); this.list = this.list.filter(o => o !== e && o.e !== e); continue; }
-      const see = e.cd < D.view[e.type] * (big ? 1 : low); if (!e.dead && !see) { e.show(false); if (d < D.think) e.think(dt); continue; } if (!e.vis && !e.dead) { e.feet.fresh = true; e.show(true); e.animate(0.016); }
+      const see = e.cd < (D.view[e.type] || F.view) * (big ? 1 : low); if (!e.dead && !see) { e.show(false); if (d < D.think) e.think(dt); continue; } if (!e.vis && !e.dead) { e.feet.fresh = true; e.show(true); e.animate(0.016); }
       if (!e.dead && (big || d < D.think)) e.think(dt); const every = e.cd > (big ? 150 : 45) ? 2 : 1; e.lag = (e.lag || 0) + dt; if (e.dead || ++e.n % every === 0 || !e.n) { e.n ||= 0; e.animate(e.lag); e.lag = 0; }
     }
   }
