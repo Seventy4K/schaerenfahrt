@@ -8,12 +8,12 @@ const grp = (p, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.positio
 
 // ---------- Glimmflügler: hängen in Kolonien am Fels, brechen gemeinsam auf, ziehen ihre Runde und kehren an denselben Platz zurück ----------
 const SW_V = `
-attribute vec3 aP,aN; attribute vec4 aS; attribute float aG; uniform float uTime; uniform vec2 uOut[${S.colonies}]; varying vec3 vW; varying float vG,vL;
-vec3 bahn(float t){ float g=aS.w, w=t*.115+g*1.9+aS.x*.34, s=t*(1.1+aS.y*.5)+aS.x*40.; // gemeinsame Runde, darin kreist jeder um die Mitte des Schwarms
+attribute vec3 aP,aN; attribute vec4 aS; attribute float aG; uniform float uTime; uniform vec3 uOut[${S.colonies}]; varying vec3 vW; varying float vG,vL;
+vec3 bahn(float t,float ph){ float g=aS.w, w=t*.115+ph+aS.x*.34, s=t*(1.1+aS.y*.5)+aS.x*40.; // gemeinsame Runde, darin kreist jeder um die Mitte des Schwarms
   float wide=5.+7.*(.5+.5*sin(t*.31+g*2.)); return vec3(4.+44.*sin(w)+3.*sin(w*3.+g),44.+13.*sin(w*2.+g*1.7)+5.*sin(t*.4+g),-112.+84.*cos(w))+vec3(cos(s)*wide*(.4+aS.z),sin(s*1.3+aS.y*9.)*wide*.55,sin(s)*wide*(.4+aS.y)); }
-vec3 ort(float t,float f){ float e=f*f*(3.-2.*f); return mix(aP,bahn(t),e)+aN*9.*sin(3.1416*min(e*1.6,1.)); }
-void main(){ int g=int(aS.w+.5); vec2 o=uOut[0]; ${Array.from({ length: S.colonies - 1 }, (_, i) => `if(g==${i + 1}) o=uOut[${i + 1}];`).join(' ')}
-  float f=smoothstep(aS.x*.55,aS.x*.55+.45,o.x), air=smoothstep(.0,.06,f); vec3 p=ort(uTime,f), d=ort(uTime+.06,clamp(f+o.y*.06,0.,1.))-p; d=normalize(mix(vec3(0.,-1.,0.),d/max(length(d),1e-4),air)+vec3(0.,0.,1e-4));
+vec3 ort(float t,float f,float ph){ float e=f*f*(3.-2.*f); return mix(aP,bahn(t,ph),e)+aN*9.*sin(3.1416*min(e*1.6,1.)); }
+void main(){ int g=int(aS.w+.5); vec3 o=uOut[0]; ${Array.from({ length: S.colonies - 1 }, (_, i) => `if(g==${i + 1}) o=uOut[${i + 1}];`).join(' ')}
+  float f=smoothstep(aS.x*.55,aS.x*.55+.45,o.x), air=smoothstep(.0,.06,f); vec3 p=ort(uTime,f,o.z), d=ort(uTime+.06,clamp(f+o.y*.06,0.,1.),o.z)-p; d=normalize(mix(vec3(0.,-1.,0.),d/max(length(d),1e-4),air)+vec3(0.,0.,1e-4));
   vec3 u=normalize(mix(aN,vec3(0.,1.,0.),air)+vec3(1e-3,0.,0.)), r=normalize(cross(d,u)); u=cross(r,d); float k=(1.15+.6*aS.z), wing=abs(position.x), fl=sin(uTime*(15.+6.*aS.y)+aS.x*50.)*(.35+.65*smoothstep(-.4,.5,sin(uTime*.9+aS.x*30.)));
   vec3 q=position; q.x*=mix(.30,1.,air); q.y+=wing*fl*.75*air+(1.-air)*wing*-.12+(1.-air)*.18+.03*sin(uTime*1.3+aS.x*20.)*(1.-air); vW=p+(r*q.x+u*q.y-d*(q.z-(1.-air)*.35))*k; vG=aG*(.55+.45*sin(uTime*2.+aS.x*60.))*mix(1.5,1.,air); vL=.5+.5*u.y*sign(q.y+.02); gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.); }`;
 const FAR = `vec3 d=vW-cameraPosition; float l=length(d); d/=l; float fog=1.-exp(-pow(l*.0026,1.15));`;
@@ -38,7 +38,7 @@ function rochen() { // Einheitsgröße: halbe Spannweite 1, Schwanz bis z = 1.9
 
 export class Luft {
   constructor(tiere, nests) {
-    this.mgr = tiere; this.cave = tiere.cave; const c = tiere.ctx, low = c.quality === 'niedrig' ? S.low : 1, U = this.cave.hole.uniforms, r = rng(hashString(c.world.seed + '|flug')); this.col = colonies(tiere.cav, c.world.seed).map((q, i) => ({ ...q, k: 0, on: false, wait: i ? rnd(...S.rest) * (0.4 + 0.3 * i) : S.first })); this.out = { value: Array.from({ length: S.colonies }, () => new THREE.Vector2()) };
+    this.mgr = tiere; this.cave = tiere.cave; const c = tiere.ctx, low = c.quality === 'niedrig' ? S.low : 1, U = this.cave.hole.uniforms, r = rng(hashString(c.world.seed + '|flug')); this.col = colonies(tiere.cav, c.world.seed).map(q => ({ ...q, k: 0, on: false, left: 0, calm: 0 })); this.rest = rnd(...S.rest); this.pause = 0; this.lead = 0; this.seen = false; this.bz = null; this.out = { value: Array.from({ length: S.colonies }, () => new THREE.Vector3()) };
     const g = new THREE.InstancedBufferGeometry(), { P, G } = vogel(), aP = [], aN = [], aS = []; this.col.forEach((q, i) => q.spots.slice(0, S.each * low | 0).forEach(p => { aP.push(p.x, p.y, p.z); aN.push(...p.n); aS.push(r(), r(), r(), i); })); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aG', new THREE.Float32BufferAttribute(G, 1)); g.setAttribute('aP', new THREE.InstancedBufferAttribute(new Float32Array(aP), 3)); g.setAttribute('aN', new THREE.InstancedBufferAttribute(new Float32Array(aN), 3)); g.setAttribute('aS', new THREE.InstancedBufferAttribute(new Float32Array(aS), 4)); g.instanceCount = aP.length / 3;
     const add = (geo, o, n) => { const m = n ? new THREE.InstancedMesh(geo, o, n) : new THREE.Mesh(geo, o); m.frustumCulled = false; tiere.group.add(m); return m; }; if (aP.length) add(g, new THREE.ShaderMaterial({ uniforms: { ...U, uOut: this.out }, vertexShader: SW_V, fragmentShader: SW_F, side: THREE.DoubleSide }));
     // Segler
@@ -51,13 +51,22 @@ export class Luft {
   }
   // Punkt neben einem Schlafplatz auf den Fels zurückführen
   fels(cav, p) { const d = [-p.n[0], -p.n[1], -p.n[2]], q = ray(cav, [p.x - d[0] * 4, p.y - d[1] * 4, p.z - d[2] * 4], d, 12); return q ? { x: q.x, y: q.y, z: q.z, n: q.n } : {}; }
-  startle(x, z, R) { for (const q of this.col) if (!q.on && q.k < 0.05 && Math.hypot(q.x - x, q.z - z) < R) q.wait = Math.min(q.wait, rnd(0, 0.5)); }
+  get busy() { return this.col.some(q => q.on || q.k > 0); }
+  // Kolonie bricht auf. Es fliegt immer nur eine. ahead: so weit vor der Figur (Richtung Abgrund) beginnt ihre Runde
+  launch(q, ahead = 40) { if (!q || this.busy) return false; const i = this.col.indexOf(q), t = this.cave.hole.uniforms.uTime.value, z = this.mgr.ctx.player.pos.z - ahead; q.on = true; q.left = rnd(...S.out); q.calm = S.calm; this.pause = S.pause; this.rest = rnd(...S.rest); this.out.value[i].z = Math.acos(clamp((z + 112) / 84, -0.9, 0.95)) - 0.3 - (t + 4) * 0.115; this.flutter(q); return true; }
+  startle(x, z, R) { if (this.pause > 0) return false; let b = null, d = R; for (const q of this.col) { const e = Math.hypot(q.x - x, q.z - z); if (e < d && !q.calm) { d = e; b = q; } } return this.launch(b); }
+  // Fahrt über den See nach vorn: einmal je Ausfahrt bricht weit voraus die Kolonie auf, die am besten in Fahrtrichtung liegt. Gilt für jeden Seed, weil nur Abstand und Richtung zählen
+  voyage() {
+    const c = this.mgr.ctx, P = c.player.pos; if (c.player.mode !== 'boot') { this.bz = null; return; } const dz = this.bz === null ? 0 : P.z - this.bz, V0 = S.voyage; this.bz = P.z; if (Math.abs(dz) < 5) this.lead = clamp(this.lead - dz, 0, 60); if (this.seen && this.lead <= 0 && P.z > V0.again) this.seen = false; if (this.seen || this.lead < V0.lead || P.z > V0.from) return;
+    let b = null, top = 0; for (const q of this.col) { const d = Math.hypot(q.x - P.x, q.z - P.z), front = (P.z - q.z) / d; if (d < V0.near || d > V0.far || front < 0.35) continue; const w = front * 2 - Math.abs(d - 110) / 110; if (!b || w > top) { b = q; top = w; } } if (b && this.launch(b, V0.ahead)) this.seen = true;
+  }
   flutter(q) { this.cave.sound(1.1, (A, d, t) => { for (let i = 0; i < 26; i++) { const u = t + i * 0.055 + Math.random() * 0.05; A._n(d, u, 0.05, 'bandpass', 900 + Math.random() * 900, 500, 1.2, 0.10, 0.006); if (i % 3 === 0) { const f = rnd(2600, 4200); A._o(d, u, 0.07, 'sine', f, f * 1.3, 0.025, 0.01); } } }, { x: q.x, y: q.y, z: q.z }); }
   path(u, i, o) { return o.set(...bahn(u, i)); }
   update(dt) {
-    const c = this.mgr.ctx, P = c.player.pos, C = c.camera.position, near = P.z < 58; this.col.forEach((q, i) => {
-      if (near || q.on) q.wait -= dt; if (!q.on && q.k < 0.02 && near && Math.hypot(q.x - P.x, q.z - P.z, (q.y - P.y) * 0.5) < S.startle && !q.calm) { q.wait = Math.min(q.wait, 0.4); q.calm = 90; } q.calm = Math.max(0, (q.calm || 0) - dt); // wer darunter ankommt, scheucht sie einmal auf
-      if (q.wait < 0) { q.on = !q.on; q.wait = q.on ? rnd(...S.out) : rnd(...S.rest); if (q.on) this.flutter(q); } const v = q.on ? 1 / 7 : -1 / 11, k = clamp(q.k + v * dt, 0, 1); this.out.value[i].set(k, k === q.k ? 0 : Math.sign(v) * 0.5); q.k = k; });
+    const c = this.mgr.ctx, P = c.player.pos, C = c.camera.position; this.pause -= dt; if (P.z < 58) { this.voyage(); if ((this.rest -= dt) < 0) this.launch(this.col[Math.random() * this.col.length | 0]); }
+    this.col.forEach((q, i) => {
+      q.calm = Math.max(0, q.calm - dt); if (!q.calm && this.pause <= 0 && P.z < 58 && Math.hypot(q.x - P.x, q.z - P.z, (q.y - P.y) * 0.5) < S.startle) this.launch(q); // wer darunter ankommt, scheucht sie auf
+      if (q.on && (q.left -= dt) < 0) q.on = false; const v = q.on ? 1 / 7 : -1 / 9, k = clamp(q.k + v * dt, 0, 1), o = this.out.value[i]; o.x = k; o.y = k === q.k ? 0 : Math.sign(v) * 0.5; q.k = k; });
     this.seg.forEach((s, i) => { s.u = (s.u + dt / (D.segler.lap * (1 + 0.23 * i))) % 1; this.path(s.u, i, s.p); this.path(s.u + 0.006, i, _a); this.path(s.u + 0.02, i, _b); _b.sub(_a).normalize(); _a.sub(s.p).normalize(); const bend = _a.x * _b.z - _a.z * _b.x; s.bank = damp(s.bank, clamp(-bend * 5, -0.7, 0.7), 1.2, dt); _c.copy(_a).negate(); _b.crossVectors(UP, _c).normalize(); _a.crossVectors(_c, _b); _m.makeBasis(_b, _a, _c); _q.setFromRotationMatrix(_m); _q.multiply(new THREE.Quaternion().setFromAxisAngle(_b.set(0, 0, 1), s.bank)); _m.compose(s.p, _q, _a.setScalar(s.s)); this.big.setMatrixAt(i, _m);
       const d = s.p.distanceTo(C); if (d < 48 && s.near >= 48) this.cave.sound(1.2 - i * 0.3, (A, o, t) => { A._n(o, t, 5, 'lowpass', 160, 420, 0.6, 0.5, 2.2, A.brown); A._o(o, t + 0.8, 3.2, 'sine', 96, 61, 0.16, 0.8); A._o(o, t + 1.2, 3.4, 'sine', 143, 92, 0.07, 0.8); }); s.near = d; }); this.big.instanceMatrix.needsUpdate = true;
     if (this.eggs) { const k = 0.55 + 0.25 * Math.sin(c.time * 0.9); this.eggs.color.setRGB(1.0 * k, 0.5 * k, 0.16 * k); }
