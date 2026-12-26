@@ -34,7 +34,7 @@ class Patch {
 }
 
 const NAMES = { rammfisch: 'Rammfisch', seeschlange: 'Seeschlange', fangarme: 'Fangarme', quallen: 'Glutquallen' }, SEGS = 13, ARMS = 6, JELLY = 256;
-const HELLO = { rammfisch: 'Ein Rammfisch umkreist dich. Sobald sein Ziel feststeht, leuchtet es rot im Wasser. Dann hast du 5 Sekunden: Dreh ab oder nimm Fahrt weg!', seeschlange: 'Eine Seeschlange kreuzt deinen Kurs. Bleib weg von ihren Buckeln!', fangarme: 'Unter dir lauern Fangarme. Wo das Wasser brodelt, schlagen sie zu. Bleib in Bewegung!', zugwal: 'Ein Zugwal', riesenrochen: 'Ein Riesenrochen' };
+const HELLO = { rammfisch: 'Ein Rammfisch umkreist dich. Sobald sein Ziel feststeht, leuchtet es rot im Wasser. Dann hast du 5 Sekunden: Dreh ab oder nimm Fahrt weg!', seeschlange: 'Eine Seeschlange kreuzt deinen Kurs. Bleib weg von ihren Buckeln!', fangarme: 'Unter dir lauern Fangarme. Wo das Wasser brodelt, schlagen sie zu. Bleib keine 4 Sekunden über dem Strudel!', zugwal: 'Ein Zugwal', riesenrochen: 'Ein Riesenrochen' };
 const WAVE = { hinten: 'kommt von hinten! Lenk seitlich vor einen weißen Kamm und reite mit.', vorn: 'kommt dir entgegen! Seine Kämme bremsen. Fahr durch eine glatte Gasse dazwischen.' };
 
 export class SeaBeasts extends SeaMonsters {
@@ -54,7 +54,7 @@ export class SeaBeasts extends SeaMonsters {
     const c = this.ctx.coop; if (!c?.on || c.guest) return []; return c.list.filter(m => m.present !== false && m.own?.boat && m.fig).map(m => { const o = m.own.boat, b = m.seaProxy?.o === o ? m.seaProxy : (m.seaProxy = Object.assign(Object.create(o), { o })), h = o.heading(), v = o.tel.speed; b.vel = [-Math.sin(h) * v, 0, -Math.cos(h) * v]; return { boat: b, sailing: m.fig.mode === 'boot' && !o.capsized }; });
   }
   step(dt) {
-    const c = this.ctx, b = c.boat, p = c.player; if (!b || !p) return; this.tt += dt; const sailing = p.mode === 'boot' && !b.capsized && !b.moored, guest = !!c.coop?.guest;
+    const c = this.ctx, b = c.boat, p = c.player; if (!b || !p) return; this.tt += dt; const sailing = p.mode === 'boot' && !b.capsized && !b.moored && !c.cave?.busy, guest = !!c.coop?.guest;
     if (dt > 0) this.update(dt, { boat: b, sailing, storm: clamp((c.wind.speed - 9) / 6, 0, 1), others: this.boats(), guest, report: a => c.coop.op('see', a) });
     c.ocean.setPackets?.(this.packets()); for (const e of this.drain()) this.react(e, sailing); this.surf(dt, b, sailing); this.draw(dt);
   }
@@ -115,6 +115,6 @@ export class SeaBeasts extends SeaMonsters {
 // Knöpfe im Testpanel
 export function beastButtons(panel, get, foe, toast) {
   const box = document.createElement('div'); box.className = 'btns'; const add = (t, f) => { const b = document.createElement('button'); b.textContent = t; b.onclick = f; box.append(b); }; for (const [k, t, d] of [['klippenkrabbe', 'Klippenkrabbe', 8], ['fahlwolf', 'Fahlwolf', 13], ['felsling', 'Felsling', 12], ['urwurz', 'Urwurz', 13]]) add(t, () => foe(k, d));
-  for (const [k, t, way] of [['rammfisch', 'Rammfisch'], ['seeschlange', 'Seeschlange'], ['fangarme', 'Fangarme'], ['zugwal', 'Zugwal von hinten', 'hinten'], ['zugwal', 'Zugwal von vorn', 'vorn'], ['riesenrochen', 'Riesenrochen von hinten', 'hinten'], ['riesenrochen', 'Riesenrochen von vorn', 'vorn']]) add(t, () => { const c = get(), S = c.seaMonsters, b = c.boat; if (c.player.mode !== 'boot') return toast('Dafür musst du im Boot sitzen.'); if (c.coop?.guest) return toast('Das kann nur, wer das Spiel eröffnet hat.'); if (k === 'fangarme') { S.lairs.push({ x: b.pos[0], z: b.pos[2], rest: 0, left: D.fangarme.strikes, next: D.fangarme.first, awake: false }); return; } if (D.giants[k]) S.giants.length = 0; else S.hunter = null; if (!S.call(k, b, way)) toast('Hier ist das Wasser zu flach. Segel weiter hinaus.'); });
+  for (const [k, t, way] of [['rammfisch', 'Rammfisch'], ['seeschlange', 'Seeschlange'], ['fangarme', 'Fangarme'], ['zugwal', 'Zugwal von hinten', 'hinten'], ['zugwal', 'Zugwal von vorn', 'vorn'], ['riesenrochen', 'Riesenrochen von hinten', 'hinten'], ['riesenrochen', 'Riesenrochen von vorn', 'vorn']]) add(t, () => { const c = get(), S = c.seaMonsters, b = c.boat; if (c.player.mode !== 'boot' || c.cave.on) return toast('Dafür musst du im Boot sitzen.'); if (c.coop?.guest) return toast('Das kann nur, wer das Spiel eröffnet hat.'); if (k === 'fangarme') { S.lairs.push({ x: b.pos[0], z: b.pos[2], rest: 0, left: D.fangarme.strikes, next: D.fangarme.first, awake: false }); return; } if (D.giants[k]) S.giants.length = 0; else S.hunter = null; if (!S.call(k, b, way)) toast('Hier ist das Wasser zu flach. Segel weiter hinaus.'); });
   const h = document.createElement('div'); h.textContent = 'Kreaturen herbeirufen'; panel.querySelector('.btns:last-of-type').after(h, box);
 }

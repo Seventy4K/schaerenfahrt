@@ -131,7 +131,10 @@ void main(){ vec3 d=normalize(vD); vec3 c=skyBase(d); vec4 cl=clouds(d); float o
     acesToRef(u.uHorizon.value, ctx.renderer?.toneMappingExposure ?? 1, u.uFog.value); const low = smooth(0.25, 0, Math.abs(e)); // Dunst in der Dämmerung
     u.uFogDensity.value = lerp(0.00115 + 0.0005 * low, 0.0029, st); ctx.scene.fog.color.copy(u.uFog.value); this.haze.update(dt, !!ctx.spy, st, low); o.uExp.value = ctx.renderer?.toneMappingExposure ?? 1; o.uHaze.value = lerp(lerp(0.2, 0.3, st), 0.07, this.haze.spy);
     o.uTime.value = (ctx.time ?? 0) % 10000;
-    // Schatten folgt dem Fokus, auf Texel gerastet (kein Flimmern)
+    this.aim(dir);
+  }
+  aim(dir) { // Schatten folgt dem Fokus, auf Texel gerastet (kein Flimmern)
+    const { ctx } = this;
     const f = ctx.focus ?? ctx.camera?.position; if (!f) return; const L = this.sun, t = L.target.position, tex = this.range * 2 / L.shadow.mapSize.x;
     const r = this._r ??= new THREE.Vector3(), up = this._u ??= new THREE.Vector3(); r.set(0, 1, 0).cross(dir).normalize(); up.copy(dir).cross(r);
     const px = Math.round(f.dot(r) / tex) * tex, py = Math.round(f.dot(up) / tex) * tex, pz = f.dot(dir); t.set(0, 0, 0).addScaledVector(r, px).addScaledVector(up, py).addScaledVector(dir, pz);

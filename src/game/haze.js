@@ -38,7 +38,7 @@ export class Haze {
   prerender() {
     const { renderer: r, camera, sky } = this.ctx; if (!this.dome) { this.dome = sky.softDome(); this.scene.add(this.dome); }
     r.getDrawingBufferSize(this.size); const w = Math.ceil(this.size.x / 5), h = Math.ceil(this.size.y / 5); if (this.rt.width !== w || this.rt.height !== h) this.rt.setSize(w, h); shared.uFogPx.value.set(1 / this.size.x, 1 / this.size.y);
-    r.setRenderTarget(this.rt); r.render(this.scene, camera); r.setRenderTarget(null);
+    r.setRenderTarget(this.rt); r.render(this.ctx.cave?.air || this.scene, camera); r.setRenderTarget(null);
   }
   dispose() { this.rt.dispose(); this.dome?.material.dispose(); }
 }

@@ -215,3 +215,11 @@ Koop: Tat `takt` = [0 Trommel, 1 Gesang, 2 nur Stand; Halbton; Lied; Stelle in s
 - `src/game/clash.js`: `player.clash`. `blade(P,a,b)` prüft die Klinge im aktiven Teil gegen Fels, Runen, Bäume, Stämme und Mauern, nur wenn kein Gegner in Reichweite ist. `foe(P,e)` lässt die Waffe an Krabbenpanzer (`e.rang`) und Felsling abprallen. `Rebound` federt nur das Bild zurück, `atk.t` läuft unverändert weiter. Gegner: `bounce()` nach `result === 'block'`. Werte: `physics.json/clash`. Ton `klirr`.
 - Neue Baumart: Eintrag in `ART` (logs.js) und in `CHOP` (terrain.js).
 - Prüfen: `node test/physics.test.mjs`, `node tools/baeume.mjs <ordner> [folge]`, nach dem Bauen `node tools/klinge-spiel.mjs <ordner> [fels,baum,schild]`.
+
+## Kraken und Schacht – core/hohlraum.js, game/abstieg.js, hoehle.js, kraken.js, schleier.js, data/hoehle.json
+- `c.cave` (Abstieg) führt den Ablauf: `watch` (länger als `hold` Sekunden über einer Lauerstelle) oder `call()` (Testpanel) → griff → warten → sturz → aufprall → erwachen → ufer → dock → bau → boot → tor → auf. `busy` = irgendwo im Ablauf, `drives` = Kraken hält das Schiff (Bootsphysik ruht), `on` = unten, `free` = Figur steuerbar. `abort()` geht jederzeit und bringt nach Hause.
+- Laden ohne Ladebild: `buildCavity` ist ein Generator und rechnet ab dem Griff wenige ms je Bild, der Rest unter dem Schleier. Dort werden alle Objekte der Oberwelt unsichtbar (Ausnahmeliste in `hide()`) und ihre Rechnungen ausgelassen (`caveStep` in main.js). Shader werden vorab mit `compileAsync` übersetzt.
+- Unten sehen Figur, Wasser, Effekte und Klang einen Ersatz-`ctx` mit Höhen der Höhle; der echte `ctx` bleibt. `c.boat`/`c.boatView` sind unten das neue Boot, das eigene Schiff liegt unverändert zu Hause (`cave.real.boat`).
+- Spielstand: Unten wird „zu Hause mit eigenem Schiff“ gespeichert, keine neuen Felder. Koop: Mitspieler sehen die Figur solange nicht, unten ist man allein.
+- Vorbereitet, noch nicht angeschlossen: Raum `kaverne` in hohlraum.js und `kulisse()` in hoehle.js (Felstore bis 3 km), gedacht für den Weg hinter dem Bogentor.
+- Prüfen: `node test/hoehle.test.mjs`, nach dem Bauen `node tools/hoehle.mjs <ordner> [breite] [höhe]`.
