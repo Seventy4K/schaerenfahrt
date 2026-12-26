@@ -4,10 +4,10 @@ import { clamp, hashString, rng, smooth } from './noise.js';
 
 // Zwei Räume in einem Koordinatensystem: ZONE.schacht (klein, 160 m hoch) und ZONE.kaverne (Halle, die nach hinten offen in die Kulisse übergeht).
 // Der gebogene Kanal liegt in beiden, dadurch sieht man nie das Ende des einen, bevor der andere da ist.
-export const SHAFT = { x: 72, z: 170, r: 27, top: 300, fall: [62, 189], sky: [66, 322, 180], gate: [47, 152] };
+export const SHAFT = { x: 72, z: 170, r: 27, foot: 5.4, top: 300, fall: [62, 189], sky: [66, 322, 180], gate: [44, 149] };
 export const HALL = { z: 62, w: 118, h: 128, light: [20, -150], sky: [20, 210, -150], left: { z: -62, top: 54 }, right: { z: -22, top: 84 } };
 export const CANAL = [[54, 156], [34, 141], [10, 132], [-1, 112], [7, 90], [2, 58]];
-export const ZONE = { schacht: { x: [-16, 114], y: [-17, 332], z: [100, 214], sky: SHAFT.sky }, kaverne: { x: [-150, 150], y: [-17, 200], z: [-226, 110], sky: HALL.sky } };
+export const ZONE = { schacht: { x: [-16, 120], y: [-17, 332], z: [100, 220], sky: SHAFT.sky }, kaverne: { x: [-150, 150], y: [-17, 200], z: [-226, 110], sky: HALL.sky } };
 const PILLARS = [[-60, -34, 9], [66, -70, 11], [-34, -108, 9], [84, -134, 12], [-88, -146, 14], [58, -192, 10], [-26, -200, 9]], ISLES = [[-30, 8, 9, 2.2], [44, 6, 7, 1.6], [-8, -84, 8, 1.8]];
 const BED = -13;
 
@@ -28,8 +28,8 @@ export function cavity(seed) {
     if (z < 40) for (const [a, b, r, t] of ISLES) h = Math.max(h, t - (Math.hypot(x - a, z - b) / r) ** 2 * 3); return h; };
   const field = (x, y, z) => {
     let a = -40;
-    if (z > 96) { const q = clamp(y / SHAFT.top, 0, 1), r = SHAFT.r - 3 * q + 3 * Math.sin(y / 23 + 1), d = Math.hypot((x - SHAFT.x) * (1 + 0.1 * q), z - SHAFT.z - 4 * Math.sin(y / 37)); a = Math.min(r - d, SHAFT.top - y); a = smax(a, Math.min(10 - Math.hypot(x - SHAFT.sky[0], z - SHAFT.sky[2]), y - 200), 8); // Röhre und Loch zum Himmel
-      a = smin(a, -Math.min(64 - y, 9 - Math.hypot(x - 92, z - 194)), 5); for (const [Y, X, Z, q] of [[104, 50, 160, 9], [158, 92, 150, 10], [216, 48, 182, 10], [262, 96, 178, 9]]) a = smin(a, -Math.min(Y - y, y - Y + 24, q - Math.hypot(x - X, z - Z)), 5); } // Absätze, damit der Blick Stufen findet
+    if (z > 96) { const q = clamp(y / SHAFT.top, 0, 1), r = SHAFT.r + SHAFT.foot * (1 - smooth(25, 120, y)) - 3 * q + 3 * Math.sin(y / 23 + 1) /* unten weiter, damit der Schacht sich öffnet statt ein Rohr zu sein */, d = Math.hypot((x - SHAFT.x) * (1 + 0.1 * q), z - SHAFT.z - 4 * Math.sin(y / 37)); a = Math.min(r - d, SHAFT.top - y); a = smax(a, Math.min(10 - Math.hypot(x - SHAFT.sky[0], z - SHAFT.sky[2]), y - 200), 8); // Röhre und Loch zum Himmel
+      a = smin(a, -Math.min(64 - y, 8 - Math.hypot(x - 97, z - 203)), 5); for (const [Y, X, Z, q] of [[104, 50, 160, 9], [158, 92, 150, 10], [216, 48, 182, 10], [262, 96, 178, 9]]) a = smin(a, -Math.min(Y - y, y - Y + 24, q - Math.hypot(x - X, z - Z)), 5); } // Absätze, damit der Blick Stufen findet
     if (z < 72) { const t = clamp((HALL.z - z) / 85, 0, 1), k = Math.sqrt(Math.max(0, 1 - (1 - t) ** 2)), rib = Math.exp(-(((z + 88) / 10) ** 2)) + Math.exp(-(((z + 172) / 11) ** 2)), W = 1 + k * HALL.w - 26 * rib + 9 * n(z / 55, 2, 2), T = 1 + k * HALL.h - 24 * rib + 10 * n(3, z / 60, x / 60);
       let b = (1 - (Math.abs(x / W) ** 2.5 + (Math.max(y, 0) / T) ** 2.2) ** (1 / 2.35)) * Math.min(W, T); if (z > HALL.z) b = Math.min(b, HALL.z - z);
       b = smax(b, Math.min(16 - Math.hypot(x - HALL.light[0], z - HALL.light[1]), y - 80), 18);
@@ -68,6 +68,14 @@ export function* buildCavity(seed, s, zone, heights) {
   // Höhenraster in Augenhöhe des Wassers: von unten bis zur ersten Luft
   const { H, N, cell: C, half } = heights; for (let j = 0; j < N; j++) { for (let i = 0; i < N; i++) { const x = i * C - half, z = j * C - half; if (x < B.x[0] + s || x > B.x[1] - s || z < B.z[0] || z > B.z[1] - s) continue; let y = -16, p = sample(x, y, z); while (y < 40) { const q = sample(x, y + 1, z); if (q > 0) { H[j * N + i] = p < 0 ? y + p / (p - q) : y; break; } p = q; y++; } } if (j % 8 === 7) yield 0.9 + 0.1 * j / N; }
   return { positions: Float32Array.from(pos), normals: nor, light: lit, index: Uint32Array.from(idx), sample, field, box: B, ...heights };
+}
+
+// Plätze für die Wrackteile: vom Aufwachplatz aus zu Fuß erreichbar, trocken, eben und mit Abstand zur Wand. Jedes Teil nimmt den freien Platz, der seinem Wunschplatz am nächsten liegt.
+export function spots({ heightAt: h, sample }, start, parts) {
+  const S = 1.5, seen = new Map(), Q = [[0, 0]], key = (i, j) => i + ',' + j, at = (i, j) => [start.x + i * S, start.z + j * S]; seen.set(key(0, 0), [0, 0]);
+  while (Q.length) { const [i, j] = Q.shift(), [x, z] = at(i, j); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = key(i + a, j + b), [u, v] = at(i + a, j + b), y = h(u, v); if (seen.has(k) || y < 0.4 || y > 3.6 || Math.abs(y - h(x, z)) > 0.9) continue; seen.set(k, [i + a, j + b]); Q.push([i + a, j + b]); } }
+  const free = [...seen.values()].map(([i, j]) => at(i, j)).filter(([x, z]) => { const y = h(x, z); if (y < 0.7) return false; for (let k = 0; k < 8; k++) { const u = x + Math.cos(k * 0.785) * 2.2, v = z + Math.sin(k * 0.785) * 2.2; if (Math.abs(h(u, v) - y) > 1 || sample(u, y + 1.6, v) < 0.8) return false; } return true; });
+  const used = [[start.x, start.z]]; return parts.map(p => { let best = null, bd = 1e9; for (const gap of [6, 3, 1.5]) { for (const q of free) { const d = Math.hypot(q[0] - p.x, q[1] - p.z); if (d < bd && used.every(o => Math.hypot(o[0] - q[0], o[1] - q[1]) >= gap)) { bd = d; best = q; } } if (best) break; } best ||= [start.x, start.z]; used.push(best); return { ...p, x: best[0], z: best[1] }; });
 }
 
 export function heightWorld(H, N, cell, half) {

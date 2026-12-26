@@ -2,7 +2,7 @@
 // Trick: Die Höhle liegt in derselben Szene. Ab dem ersten Griff wird sie in kleinen Häppchen gerechnet; hinter dem geschlossenen Schleier werden oben alle Objekte unsichtbar und ihre Rechnungen ausgesetzt.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { Boat } from '../core/boat.js'; import { hullOf } from '../core/ships.js'; import { buildCavity, HEIGHTS, SHAFT } from '../core/hohlraum.js'; import { clamp, lerp, smooth } from '../core/noise.js';
+import { Boat } from '../core/boat.js'; import { hullOf } from '../core/ships.js'; import { buildCavity, HEIGHTS, SHAFT, spots } from '../core/hohlraum.js'; import { clamp, lerp, smooth } from '../core/noise.js';
 import { BoatView } from './boatView.js'; import { Hoehle } from './hoehle.js'; import { Kraken } from './kraken.js'; import { Schleier } from './schleier.js'; import D from '../data/hoehle.json';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), rnd = (a, b) => a + Math.random() * (b - a), _a = V(), _b = V(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = V(1, 1, 1), UP = V(0, 1, 0), T = D.kraken.times, N = 30;
 const GOALS = { ufer: k => `Sammle die Wrackteile am Ufer: ${k.found.size} von ${D.parts.length}`, dock: () => 'Bau dir am Wasser ein neues Boot', boot: () => 'Paddle durch das Bogentor' };
@@ -31,7 +31,7 @@ export class Abstieg {
     const y = c.player.yaw + 0.25; this.hold = { x: b.pos[0], y: b.pos[1], z: b.pos[2], h: b.heading(), q: [...b.q], dir: [-Math.sin(y), -Math.cos(y)] }; this.from = null; this.gen = this.build(); this.done = false; c.toast('Etwas Riesiges packt dein Schiff!', 5);
   }
   * build() {
-    const c = this.ctx, q = { niedrig: D.cell.niedrig, hoch: D.cell.hoch }[c.quality] || D.cell.mittel; this.heights = HEIGHTS(); const cav = yield* buildCavity(c.world.seed, q, 'schacht', this.heights); this.hole = new Hoehle(c, D); yield; yield* this.hole.add('schacht', cav);
+    const c = this.ctx, q = { niedrig: D.cell.niedrig, hoch: D.cell.hoch }[c.quality] || D.cell.mittel; this.heights = HEIGHTS(); const cav = yield* buildCavity(c.world.seed, q, 'schacht', this.heights); this.parts = spots(cav, D.start, D.parts); this.hole = new Hoehle(c, { ...D, parts: this.parts }); yield; yield* this.hole.add('schacht', cav);
   }
   work(ms) { if (this.done) return; const end = performance.now() + ms; do if (this.gen.next().done) { this.done = true; this.gen = null; return; } while (performance.now() < end); }
   once(k, at, f) { if (this.t >= at && !this.cue[k]) { this.cue[k] = true; f(); } }
@@ -86,15 +86,16 @@ export class Abstieg {
   things() { // Planken, Riemen, Laterne; dieselben 30 Planken stürzen mit, treiben im Becken und werden das neue Boot
     const g = this.stuff = new THREE.Group(), wood = new THREE.MeshStandardMaterial({ color: '#7a5a3a', roughness: 0.8 }), iron = new THREE.MeshStandardMaterial({ color: '#2a2724', roughness: 0.6, metalness: 0.4 }), glow = new THREE.MeshBasicMaterial({ color: 0xffb060, toneMapped: false }); this.ctx.scene.add(g); const P = this.planks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.2, 0.045, 1.7), wood, N); P.frustumCulled = false; P.castShadow = true; g.add(P);
     this.pl = Array.from({ length: N }, (_, i) => ({ x: rnd(-5, 5), y: rnd(-16, 14), z: rnd(-5, 5), ax: V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), w: rnd(1.5, 5), a: rnd(0, 6), fx: SHAFT.x - rnd(-4, 16), fz: SHAFT.z + rnd(-16, 12), l: rnd(0.6, 1.2) }));
-    this.items = {}; for (const q of D.parts) { const o = new THREE.Group(), M = (geo, m, x, y, z, ry = 0, rx = 0) => { const e = new THREE.Mesh(geo, m); e.position.set(x, y, z); e.rotation.set(rx, ry, 0); e.castShadow = true; o.add(e); }; const h = this.heights.heightAt(q.x, q.z); o.position.set(q.x, h, q.z);
+    const shine = new THREE.CylinderGeometry(0.7, 0.32, 9, 18, 1, true).translate(0, 4.5, 0); // warmer Schein über jedem Teil, von überall am Ufer zu sehen
+    this.shine = new THREE.ShaderMaterial({ uniforms: { uK: { value: 0.5 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, vertexShader: 'varying vec3 vN,vP; varying float vH; void main(){ vec4 p=viewMatrix*modelMatrix*vec4(position,1.); vP=p.xyz; vN=normalMatrix*normal; vH=uv.y; gl_Position=projectionMatrix*p; }', fragmentShader: 'uniform float uK; varying vec3 vN,vP; varying float vH; void main(){ float e=abs(dot(normalize(vN),normalize(vP))); gl_FragColor=vec4(vec3(1.,.60,.24)*uK*pow(e,2.6)*pow(1.-vH,1.7)*smoothstep(0.,.04,vH),1.); }' }); this.items = {}; for (const q of this.parts) { const o = new THREE.Group(), M = (geo, m, x, y, z, ry = 0, rx = 0) => { const e = new THREE.Mesh(geo, m); e.position.set(x, y, z); e.rotation.set(rx, ry, 0); e.castShadow = true; o.add(e); }; const h = this.heights.heightAt(q.x, q.z); o.position.set(q.x, h, q.z);
       if (q.id === 'planken') for (let i = 0; i < 6; i++) M(new THREE.BoxGeometry(0.22, 0.05, 2.1), wood, rnd(-0.3, 0.3), 0.06 + i * 0.05, rnd(-0.2, 0.2), rnd(-0.5, 0.5)); else if (q.id === 'paddel') { M(new THREE.CylinderGeometry(0.03, 0.035, 2.6, 7), wood, 0, 0.35, 0, 0, 1.35); M(new THREE.BoxGeometry(0.18, 0.7, 0.03), wood, 0, 0.62, -1.35, 0, 1.35); }
-      else { M(new THREE.CylinderGeometry(0.13, 0.15, 0.05, 8), iron, 0, 0.05, 0); M(new THREE.CylinderGeometry(0.09, 0.11, 0.2, 8), glow, 0, 0.17, 0); M(new THREE.ConeGeometry(0.15, 0.12, 8), iron, 0, 0.33, 0); } g.add(o); this.items[q.id] = o; }
+      else { M(new THREE.CylinderGeometry(0.13, 0.15, 0.05, 8), iron, 0, 0.05, 0); M(new THREE.CylinderGeometry(0.09, 0.11, 0.2, 8), glow, 0, 0.17, 0); M(new THREE.ConeGeometry(0.15, 0.12, 8), iron, 0, 0.33, 0); } const s = new THREE.Mesh(shine, this.shine); s.position.y = 0.1; o.add(s); g.add(o); this.items[q.id] = o; }
     const L = this.lantern = new THREE.Group(); for (const [ge, m, y] of [[new THREE.CylinderGeometry(0.13, 0.15, 0.05, 8), iron, -0.12], [new THREE.CylinderGeometry(0.09, 0.11, 0.2, 8), glow, 0], [new THREE.ConeGeometry(0.15, 0.12, 8), iron, 0.16]]) { const e = new THREE.Mesh(ge, m); e.position.y = y; L.add(e); } L.visible = false; g.add(L);
   }
 
   // ---------- unten ----------
   prompt() { // F an Wrackteil oder Bauplatz
-    const c = this.ctx, p = c.player; if (p.mode === 'boot' || !this.free) return null; if (this.state === 'ufer') for (const q of D.parts) if (!this.found.has(q.id) && Math.hypot(p.pos.x - q.x, p.pos.z - q.z) < 2.6) return { label: `${q.name} nehmen`, act: () => this.take(q) };
+    const c = this.ctx, p = c.player; if (p.mode === 'boot' || !this.free) return null; if (this.state === 'ufer') for (const q of this.parts) if (!this.found.has(q.id) && Math.hypot(p.pos.x - q.x, p.pos.z - q.z) < 3.2) return { label: `${q.name} nehmen`, act: () => this.take(q) };
     const d = D.dock; if (this.state === 'dock' && Math.hypot(p.pos.x - d.x, p.pos.z - d.z) < d.reach) return { label: 'Boot bauen', act: () => { this.go('bau'); this.cue = {}; this.start = this.pl.map(() => [d.x + rnd(-1, 1), this.heights.heightAt(d.x, d.z) + rnd(0.1, 0.8), d.z + rnd(-1.5, 1.5)]); } };
     if (this.built && Math.hypot(p.pos.x - c.boat.pos[0], p.pos.z - c.boat.pos[2]) < 5) return { label: 'Ins Boot steigen', act: () => { this.api.board(); if (!this.cue.los) { this.cue.los = 1; c.toast('Hier unten weht kein Wind. W rudert, A und D steuern.', 6); } } }; return null;
   }
@@ -119,7 +120,7 @@ export class Abstieg {
     const flick = 0.92 + 0.08 * Math.sin(c.time * 11) * Math.sin(c.time * 7.3); this.lamp.position.copy(this.lampAt); this.lamp.intensity = D.light.lamp * on * flick;
     if (this.state === 'boot') { const g = D.gate; if (p.mode === 'boot' && Math.hypot(b.pos[0] - g.x, b.pos[2] - g.z) < 8) this.go('tor'); }
     if (this.state === 'tor') { this.veil.set(smooth(0, 1.7, this.t), 0.3, 1); if (this.t > 2) { this.leave(); this.go('auf'); c.toast('Hinter dem Bogentor liegt die große Kaverne. Sie entsteht als Nächstes. Dein Schiff wartet heil zu Hause.', 9); return; } }
-    this.ambience(dt); this.camera(); this.hole.update(dt, this.lampAt, on * flick, guide);
+    this.shine.uniforms.uK.value = 0.42 + 0.14 * Math.sin(c.time * 2.2); this.ambience(dt); this.camera(); this.hole.update(dt, this.lampAt, on * flick, guide);
   }
   ambience(dt) { // Fall nah und fern, Tropfen mit langem Hall, selten ein tiefes Grollen
     const A = this.ctx.audio, p = this.ctx.camera.position; if ((this.wet = (this.wet || 0) - dt) < 0) { this.wet = 1.1; const v = 1 / (1 + (Math.hypot(p.x - SHAFT.fall[0], p.y, p.z - SHAFT.fall[1]) / 26) ** 2); this.sound(1, (a, d, t) => { a._n(d, t, 2.6, 'lowpass', 620, 560, 0.4, 0.34 * v + 0.05, 1.1, a.brown); a._n(d, t, 2.6, 'bandpass', 1700, 1500, 0.4, 0.05 * v, 1.1); }); }

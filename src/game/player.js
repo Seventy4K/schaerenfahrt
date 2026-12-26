@@ -227,7 +227,7 @@ export class Player {
 
   update(dt) {
     dt = Math.min(dt, 0.05); const c = this.ctx, I = c.input, P = this.pos; this.t += dt; const t = this.t;
-    if (I) { this.yaw = wrapAngle(this.yaw - (I.mdx || 0) * this.sensitivity); this.pitch = clamp(this.pitch - (I.mdy || 0) * this.sensitivity, -1.25, 0.55); if (I.wheel) this.dist = clamp(this.dist + Math.sign(I.wheel) * 0.45, 2.4, 7); }
+    if (I) { this.yaw = wrapAngle(this.yaw - (I.mdx || 0) * this.sensitivity); this.pitch = clamp(this.pitch - (I.mdy || 0) * this.sensitivity, -1.25, 1.4); if (I.wheel) this.dist = clamp(this.dist + Math.sign(I.wheel) * 0.45, 2.4, 7); }
     this.def.update(t, dt);
     if (this.heal > 0 && this.alive) { const h = Math.min(this.heal, C.berryHeal / C.berryTime * dt); this.heal -= h; this.hp = Math.min(this.maxHp, this.hp + h); }
     if (this.mode === 'boot') this._boat(dt); else if (this.mode === 'gast') c.aboard.seat(this, dt); else if (this.mode === 'tot') this._dead(dt); else { c.aboard?.carry(this); this._control(dt, I); c.aboard?.settle(this); }
@@ -433,13 +433,14 @@ export class Player {
     const cam = this.ctx.camera, K = this.cam; if (!cam) return; const boot = this.mode === 'boot' || this.mode === 'gast', swim = this.mode === 'schwimmen', P = this.pos;
     const bp = boot && this.hull?.pos, py = boot ? (bp ? bp[1] : P.y) + 1.5 : P.y + (swim ? 1.75 : 1.55); _a.set(bp ? bp[0] : P.x, py, bp ? bp[2] : P.z);
     if (!K.init || K.p.distanceToSquared(_a) > 400) { K.p.copy(_a); K.d = this.dist; K.init = true; K.m = boot ? 1 : 0; } const kh = boot ? 14 : 22; K.p.x = damp(K.p.x, _a.x, kh, dt); K.p.z = damp(K.p.z, _a.z, kh, dt); K.p.y = damp(K.p.y, _a.y, boot ? 4 : 11, dt); K.m = damp(K.m, boot ? 1 : 0, 3, dt);
-    const hx = -Math.sin(this.yaw), hz = -Math.cos(this.yaw), rx = -hz, rz = hx, sh = 0.7 * (1 - K.m) * clamp(this.dist / 4, 0.7, 1.1), sx = K.p.x + rx * sh, sz = K.p.z + rz * sh, sy = K.p.y, want = lerp(this.dist, (this.hull?.d?.look.view ?? 11) + (this.dist - 3.9) * 1.6, K.m), N = 12;
+    const hx = -Math.sin(this.yaw), hz = -Math.cos(this.yaw), rx = -hz, rz = hx, sh = 0.7 * (1 - K.m) * clamp(this.dist / 4, 0.7, 1.1), sx = K.p.x + rx * sh, sz = K.p.z + rz * sh, look = smooth(0.05, 0.35, this.pitch), sy = K.p.y + K.m * look, want = lerp(this.dist, (this.hull?.d?.look.view ?? 11) + (this.dist - 3.9) * 1.6, K.m), N = 12;
     // Hang hinter der Figur: die Kamera steigt darüber (bis 50°), erst wenn das nicht reicht, rückt sie heran
     let el = -this.pitch; for (let i = 1; i <= N; i++) { const d = want * i / N; el = Math.max(el, Math.atan((this._ground(sx - hx * d, sz - hz * d) + 0.35 - sy) / d)); }
-    el = Math.min(el, Math.max(0.87, -this.pitch));
-    for (; el < 1.05; el += 0.09) { const c = Math.cos(el) * want, tx = sx - hx * c, tz = sz - hz * c, ty = sy + Math.sin(el) * want; let ok = true; for (let i = 1; i <= N && ok; i++) { const u = i / N; ok = lerp(K.p.y - 0.75, ty, u) > this._ground(lerp(K.p.x, tx, u), lerp(K.p.z, tz, u)); } if (ok) break; } // Figur bleibt sichtbar
+    el = Math.min(el, Math.max(0.87, -this.pitch)); el = lerp(el, -this.pitch, look); // Blick nach oben: nicht über den Boden steigen, sondern heranrücken (unten bei free)
+    if (look < 1) for (; el < 1.05; el += 0.09) { const c = Math.cos(el) * want, tx = sx - hx * c, tz = sz - hz * c, ty = sy + Math.sin(el) * want; let ok = true; for (let i = 1; i <= N && ok; i++) { const u = i / N; ok = lerp(K.p.y - 0.75, ty, u) > this._ground(lerp(K.p.x, tx, u), lerp(K.p.z, tz, u)); } if (ok) break; } // Figur bleibt sichtbar
     K.lift = K.lift === undefined || !this.camReady ? el + this.pitch : damp(K.lift, el + this.pitch, el + this.pitch > K.lift ? 14 : 4, dt); this.camReady = true;
     const pitch = this.pitch - K.lift, cp = Math.cos(pitch), sp = Math.sin(pitch), fx = hx * cp, fz = hz * cp; let free = want; for (let i = 1; i <= N; i++) { const d = want * i / N; if (sy - sp * d < this._ground(sx - fx * d, sz - fz * d) + 0.2) { free = Math.max(0.5, want * (i - 0.75) / N); break; } }
+    if (sp > 0.05) free = Math.min(free, Math.max(0.5, (sy - Math.max(this._ground(sx, sz) + 0.3, this._water(sx, sz) + 0.42 + K.m * 0.85)) / sp)); // im Boot über der Bordwand bleiben
     K.d = free < K.d ? damp(K.d, free, 30, dt) : damp(K.d, free, 3.5, dt); if (dt === 0) K.d = free;
     let cx = sx - fx * K.d, cy = sy - sp * K.d, cz = sz - fz * K.d; if (boot) cy += K.m * clamp((this.ctx.wind?.sea ?? 0) - 1, 0, 3) * 0.8; /* über die Sturmwellen hinwegsehen */ cy = Math.max(cy, this._ground(cx, cz) + 0.28, this._water(cx, cz) + 0.4);
     cam.position.set(cx, cy, cz); _b.set(sx + fx * 6, sy + sp * 6, sz + fz * 6); cam.up.set(0, 1, 0); cam.lookAt(_b);
