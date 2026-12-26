@@ -10,9 +10,9 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2
 
 // Farbe der Luft in Blickrichtung d, schon in Bildschirmfarbe. Zwei Lichter (Himmelsloch, Ferne) mit Stärke; im Kanal blenden die Werte der beiden Räume ineinander
 export const AIR_GLSL = `
-uniform float uDim; uniform vec3 uAirSky,uAirFar,uAirAmp;
+uniform float uDim; uniform vec3 uTint,uAirSky,uAirFar,uAirAmp;
 vec3 air(vec3 ro, vec3 d){ vec3 h=normalize(uAirSky-ro), f=normalize(uAirFar-ro); float g=max(dot(d,h),0.), w=max(dot(d,f),0.);
-  return (vec3(.024,.040,.050)*uAirAmp.x*(.55+.9*clamp(d.y*.5+.5,0.,1.))+vec3(.27,.36,.41)*uAirAmp.y*pow(g,7.)+vec3(.205,.262,.28)*uAirAmp.z*(pow(w,5.)*.75+pow(w,28.)*.55))*uDim; }`;
+  return (vec3(.024,.040,.050)*uAirAmp.x*(.55+.9*clamp(d.y*.5+.5,0.,1.))+vec3(.27,.36,.41)*uAirAmp.y*pow(g,7.)+vec3(.205,.262,.28)*uAirAmp.z*(pow(w,5.)*.75+pow(w,28.)*.55))*uTint*uDim; }`;
 const AIRS = { schacht: { sky: V(...SHAFT.sky), far: V(SHAFT.fall[0], 90, SHAFT.fall[1]), amp: V(1, 1, 0.32) }, kaverne: { sky: V(HALL.light[0], 240, HALL.light[1]), far: V(20, 60, -2600), amp: V(1.2, 0.35, 1.35) } };
 const FOG = { schacht: [0.0040, 1.1], kaverne: [0.0013, 1.15] }; // Dichte und Form: in der Kaverne steigt der Dunst langsam, damit auch in 2 km noch Ebenen zu trennen sind
 const TONE = 'gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
@@ -26,7 +26,7 @@ void main(){ vec4 p=vec4(position,1.); vec3 n=normal;
   vW=p.xyz; vN=n; vL=aLit; gl_Position=projectionMatrix*viewMatrix*p; }`;
 const ROCK_F = `
 ${AIR_GLSL}
-uniform sampler2D uNoise; uniform float uTime,uLampOn,uGuide; uniform vec3 uLamp,uSky,uFall; uniform vec2 uFog; uniform vec4 uGate,uHut,uFire[3]; uniform vec3 uMark[6]; varying vec3 vW,vN; varying vec2 vL;
+uniform sampler2D uNoise; uniform float uTime,uLampOn,uGuide; uniform vec3 uVein,uLamp,uSky,uFall; uniform vec2 uFog; uniform vec4 uGate,uHut,uFire[3]; uniform vec3 uMark[6]; varying vec3 vW,vN; varying vec2 vL;
 vec4 tri(vec3 p, vec3 w){ return texture2D(uNoise,p.zy)*w.x+texture2D(uNoise,p.xz)*w.y+texture2D(uNoise,p.xy)*w.z; }
 void main(){
   vec3 V=cameraPosition-vW; float dist=length(V); V/=dist; vec3 n=normalize(vN), fl=normalize(cross(dFdx(vW),dFdy(vW))); if(dot(fl,n)<0.) fl=-fl;
@@ -39,16 +39,16 @@ void main(){
   float moss=smoothstep(.42,.85,N.y+(b.b-.5)*1.1)*smoothstep(.2,.6,a.b); c=mix(c,vec3(.030,.058,.040)*(.6+d.g),moss*.8);
   float sand=smoothstep(.75,.95,n.y)*smoothstep(4.5,2.,vW.y); c=mix(c,vec3(.085,.082,.075)*(.55+.9*d.g),sand);
   vec3 S=uSky-vW; float sl=length(S); S/=sl; vec3 F=uFall-vW; float fd=length(F); F/=fd;
-  float sun=vL.y*max(dot(N,S),0.); vec3 L=vec3(.62,.86,1.05)*sun*4.6/(1.+sl*sl*.00003)+vec3(.11,.175,.21)*vL.x*(.55+.45*N.y)*1.35+vec3(.30,.44,.50)*max(dot(N,F)*.7+.3,0.)*vL.x*1.9/(1.+fd*fd*.0006);
+  float sun=vL.y*max(dot(N,S),0.); vec3 L=vec3(.62,.86,1.05)*sun*4.6/(1.+sl*sl*.00003)+vec3(.11,.175,.21)*vL.x*(.55+.45*N.y)*1.35+vec3(.30,.44,.50)*max(dot(N,F)*.7+.3,0.)*vL.x*1.9/(1.+fd*fd*.0006); L*=uTint;
   vec3 K=uLamp-vW; float kd=length(K); K/=kd; L+=mix(vec3(.25,.42,.46)*.9,vec3(1.,.55,.23)*5.5,uLampOn)*(max(dot(N,K),0.)*.85+.15)/(1.+kd*kd*.028);
   if(uHut.w>0.){ vec3 T=uHut.xyz-vW; float td=length(T); T/=td; L+=vec3(1.,.52,.20)*uHut.w*(max(dot(N,T),0.)*.85+.15)/(1.+td*td*.05); } // Feuerschein der Hütte
   for(int i=0;i<3;i++) if(uFire[i].w>0.){ vec3 T=uFire[i].xyz-vW; float td=length(T); T/=td; L+=vec3(1.,.50,.19)*uFire[i].w*(max(dot(N,T),0.)*.8+.2)/(1.+td*td*.012); } // die alten Feuer leuchten weit
-  if(uGate.w>0.){ vec3 T=uGate.xyz-vW; float td=length(T); T/=td; L+=vec3(.42,.80,.95)*uGate.w*(max(dot(N,T),0.)*.8+.2)/(1.+td*td*.012); } // Schein aus dem Bogentor
+  if(uGate.w>0.){ vec3 T=uGate.xyz-vW; float td=length(T); T/=td; L+=vec3(.42,.80,.95)*uTint*uGate.w*(max(dot(N,T),0.)*.8+.2)/(1.+td*td*.012); } // Schein aus dem Bogentor
   vec3 o=c*L; o+=wet*vec3(.45,.6,.7)*(pow(max(dot(reflect(-V,N),S),0.),18.)*vL.y*.35+pow(max(dot(reflect(-V,N),F),0.),10.)*vL.x*.10/(1.+fd*fd*.0002));
   // Leuchtende Adern: Grat eines verzerrten Rauschens, nur in einzelnen Gegenden, atmet langsam
   vec4 q=tri(vW*.0105+a.xyz*.10,w); float r=1.-abs(q.g*2.-1.), gate=smoothstep(.56,.72,texture2D(uNoise,vW.xz*.0047+.13).b+smoothstep(30.,0.,vW.y)*.10), g=0.;
   for(int i=0;i<6;i++) g=max(g,smoothstep(26.,3.,distance(vW,uMark[i]))); gate=max(gate,g*uGuide);
-  float pulse=.65+.35*sin(uTime*.7+q.r*22.), vein=smoothstep(.955,.996,r)*smoothstep(.42,.75,d.b*.7+b.r*.5), halo=smoothstep(.80,1.,r); vec3 cy=vec3(.03,.50,.58)*gate*pulse;
+  float pulse=.65+.35*sin(uTime*.7+q.r*22.), vein=smoothstep(.955,.996,r)*smoothstep(.42,.75,d.b*.7+b.r*.5), halo=smoothstep(.80,1.,r); vec3 cy=uVein*gate*pulse;
   o+=cy*(1.-sand*.8)*(vein*1.9+halo*halo*.05);
   c=o; ${TONE}
   float fog=1.-exp(-pow(dist*uFog.x,uFog.y)); fog=max(fog,smoothstep(26.,-2.,vW.y)*smoothstep(90.,520.,dist)*.85); gl_FragColor.rgb=mix(gl_FragColor.rgb,air(cameraPosition,-V),fog);
@@ -59,7 +59,7 @@ const FALL_F = `${AIR_GLSL}
 uniform sampler2D uNoise; uniform float uTime; uniform vec2 uFog; varying vec2 vF; varying float vS; varying vec3 vW;
 void main(){ float t=vF.y-uTime, hall=step(vW.z,90.), edgeFall=step(vW.z,-246.); vec2 p=vec2(vF.x*.045,t*mix(.16,mix(.34,.5,edgeFall),hall)); float a=texture2D(uNoise,p).r, b=texture2D(uNoise,p*vec2(3.1,2.3)+.4).g, e=texture2D(uNoise,p*vec2(9.,4.5)+.8).b;
   float surge=texture2D(uNoise,vec2(vF.x*.021+.3,t*.30)).b, body=a*.5+b*.33+e*.25+edgeFall*(surge-.33)*.55, /* Schübe, die mit dem Wasser stürzen */ edge=1.-smoothstep(.45,1.,abs(vS)+(b-.5)*.55), dens=smoothstep(.34,.72,body+.12*edge)*edge;
-  float dist=distance(cameraPosition,vW); vec3 c=mix(vec3(.10,.155,.185),vec3(.62,.78,.86),smoothstep(.45,.85,body))*(.55+.5*smoothstep(0.,150.,vW.y)); gl_FragColor=vec4(c,1.);
+  float dist=distance(cameraPosition,vW); vec3 c=mix(vec3(.10,.155,.185),vec3(.62,.78,.86),smoothstep(.45,.85,body))*mix(vec3(1.),uTint,.7)*(.55+.5*smoothstep(0.,150.,vW.y)); gl_FragColor=vec4(c,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   float fog=(1.-exp(-pow(dist*uFog.x,uFog.y)))*.80; gl_FragColor.rgb=mix(gl_FragColor.rgb,air(cameraPosition,normalize(vW-cameraPosition))*1.25,fog); gl_FragColor.a=dens*.9*smoothstep(.0,.12,vF.y+.02)*(vW.z<-246.?smoothstep(-54.,-44.,vW.y):smoothstep(-1.,7.,vW.y)); }`;
@@ -68,10 +68,10 @@ const MIST_V = `attribute vec4 aPos; attribute vec4 aMove; uniform float uTime; 
 void main(){ float u=fract(uTime*aMove.w+aPos.w); vec3 c=aPos.xyz+aMove.xyz*u; float s=position.z*(.55+.75*u); vec4 p=viewMatrix*vec4(c,1.); vU=position.xy; vR=aPos.w*40.; vA=smoothstep(0.,.2,u)*smoothstep(1.,.45,u)*smoothstep(6.,34.,-p.z); p.xy+=position.xy*s*vec2(1.25,1.); gl_Position=projectionMatrix*p; }`;
 const MIST_F = `${AIR_GLSL}
 uniform sampler2D uNoise; uniform float uTime; varying vec2 vU; varying float vA,vR; void main(){ float r=length(vU); if(r>1.) discard; float n=texture2D(uNoise,vU*.22+vec2(vR,vR*.37-uTime*.006)).r*.6+texture2D(uNoise,vU*.55+vR+uTime*.008).g*.4;
-  gl_FragColor=vec4(vec3(.215,.285,.325)*uDim,pow(1.-r,1.3)*smoothstep(.25,.8,n)*vA*.85); }`;
+  gl_FragColor=vec4(vec3(.215,.285,.325)*uTint*uDim,pow(1.-r,1.3)*smoothstep(.25,.8,n)*vA*.85); }`;
 const SHAFT_V = `attribute vec2 aT; varying vec3 vW,vN; varying float vT,vK; void main(){ vW=position; vN=normal; vT=aT.x; vK=aT.y; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`;
-const SHAFT_F = `uniform sampler2D uNoise; uniform float uTime; varying vec3 vW,vN; varying float vT,vK; void main(){ vec3 V=normalize(cameraPosition-vW); float e=abs(dot(normalize(vec3(vN.x,0.,vN.z)),normalize(vec3(V.x,0.,V.z)))), a=atan(vN.z,vN.x); float s=texture2D(uNoise,vec2(a*.35+vK,uTime*.004)).r*.6+texture2D(uNoise,vec2(a*1.2,uTime*.009+.5+vK)).g*.4;
-  float k=pow(e,2.2)*smoothstep(.3,.75,s)*smoothstep(0.,.3,vT)*smoothstep(1.,.75,vT); gl_FragColor=vec4(vec3(.22,.31,.36)*k*vK,1.); }`;
+const SHAFT_F = `uniform sampler2D uNoise; uniform float uTime; uniform vec3 uTint; varying vec3 vW,vN; varying float vT,vK; void main(){ vec3 V=normalize(cameraPosition-vW); float e=abs(dot(normalize(vec3(vN.x,0.,vN.z)),normalize(vec3(V.x,0.,V.z)))), a=atan(vN.z,vN.x); float s=texture2D(uNoise,vec2(a*.35+vK,uTime*.004)).r*.6+texture2D(uNoise,vec2(a*1.2,uTime*.009+.5+vK)).g*.4;
+  float k=pow(e,2.2)*smoothstep(.3,.75,s)*smoothstep(0.,.3,vT)*smoothstep(1.,.75,vT); gl_FragColor=vec4(vec3(.22,.31,.36)*uTint*k*vK,1.); }`;
 const AIRDOME_V = 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }';
 
 function strip(W, path, side, rows = 34, cols = 8) { // path(t) → [x,y,z] der Strahlmitte nach t Sekunden, W(t) = halbe Breite, side = Richtung der Breite
@@ -85,14 +85,14 @@ const beam = (x, z, r0, r1, h, k) => { const g = new THREE.CylinderGeometry(r0, 
 export class Hoehle {
   constructor(ctx, data) {
     this.ctx = ctx; this.data = data; this.group = new THREE.Group(); this.low = ctx.quality === 'niedrig'; this.zones = {}; this.mix = 0; this.spikes = [];
-    const u = this.uniforms = { uNoise: ctx.sky.uniforms.uNoise, uTime: { value: 0 }, uDim: { value: 1 }, uAirSky: { value: V() }, uAirFar: { value: V() }, uAirAmp: { value: V() }, uLamp: { value: V(0, -99, 0) }, uLampOn: { value: 0 }, uHut: { value: new THREE.Vector4() }, uFire: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uVeil: { value: 1 }, uGuide: { value: 1 }, uMark: { value: [...data.parts, data.dock].map(p => V(p.x, 1, p.z)).concat(V(46, 12, 143), V(39, 12, 153)) } }; this.px = { value: 800 };
+    const u = this.uniforms = { uNoise: ctx.sky.uniforms.uNoise, uTime: { value: 0 }, uDim: { value: 1 }, uTint: { value: V(...data.mood.tint) }, uVein: { value: V(...data.mood.vein) }, uAirSky: { value: V() }, uAirFar: { value: V() }, uAirAmp: { value: V() }, uLamp: { value: V(0, -99, 0) }, uLampOn: { value: 0 }, uHut: { value: new THREE.Vector4() }, uFire: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uVeil: { value: 1 }, uGuide: { value: 1 }, uMark: { value: [...data.parts, data.dock].map(p => V(p.x, 1, p.z)).concat(V(46, 12, 143), V(39, 12, 153)) } }; this.px = { value: 800 };
     // Luft hinter allem, und dieselbe Luft klein vorgerendert als Nebelfarbe für Boot, Figur und Wasser (haze.js)
     const dome = o => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({ uniforms: u, side: THREE.BackSide, depthWrite: false, vertexShader: AIRDOME_V, fragmentShader: `${AIR_GLSL} varying vec3 vD; void main(){ gl_FragColor=vec4(air(cameraPosition,normalize(vD)),1.); }`, ...o })); m.frustumCulled = false; return m; };
     const back = dome({ depthFunc: THREE.LessEqualDepth }); back.renderOrder = 900; this.group.add(back); this.air = new THREE.Scene(); this.air.add(dome({ depthTest: false })); this.tone();
   }
   // Einen Raum aufbauen, wieder in Häppchen. cav kommt aus buildCavity
   * add(name, cav) {
-    const shaft = name === 'schacht', g0 = new THREE.Group(), r = this.r = rng(hashString(this.data.seed + '|' + name)), A = AIRS[name], u = { ...this.uniforms, uSky: { value: V(...cav.box.sky) }, uFall: { value: shaft ? V(SHAFT.fall[0], 30, SHAFT.fall[1]) : V(0, 80, -430) }, uFog: { value: new THREE.Vector2(...FOG[name]) }, uGate: { value: shaft ? new THREE.Vector4(27, 6, 137, 7) : new THREE.Vector4(RIM.x, 60, RIM.z - 120, 270) } }; this.u = u; this.cav = cav; if (!shaft) this.far = u.uFog; this.at = g0;
+    const shaft = name === 'schacht', g0 = new THREE.Group(), r = this.r = rng(hashString(this.data.seed + '|' + name)), A = AIRS[name], u = { ...this.uniforms, uSky: { value: V(...cav.box.sky) }, uFall: { value: shaft ? V(SHAFT.fall[0], 30, SHAFT.fall[1]) : V(0, 80, -430) }, uFog: { value: new THREE.Vector2(FOG[name][0] * this.data.mood.fog, FOG[name][1]) }, uGate: { value: shaft ? new THREE.Vector4(27, 6, 137, 7) : new THREE.Vector4(RIM.x, 60, RIM.z - 120, 270) } }; this.u = u; this.cav = cav; if (!shaft) this.far = u.uFog; this.at = g0;
     const M = this.M = (o, g, order = 0) => { const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, ...o })); m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = order; g0.add(m); return m; };
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(cav.positions, 3)); g.setAttribute('normal', new THREE.BufferAttribute(cav.normals, 3)); g.setAttribute('aLit', new THREE.BufferAttribute(cav.light, 2)); g.setIndex(new THREE.BufferAttribute(cav.index, 1)); M({ vertexShader: ROCK_V, fragmentShader: ROCK_F }, g); if (shaft) this.glimmer(cav); else this.hollows(cav); yield; this.cones(shaft); yield;
     const F = shaft ? [strip(t => 1.6 + 2.6 * t, drop(SHAFT.sky[0] + 1, 318, SHAFT.sky[2] + 1, -1, (SHAFT.fall[0] - SHAFT.sky[0] - 2) / 8, (SHAFT.fall[1] - SHAFT.sky[2] - 5) / 8), [1, 0.25], 60, 8), strip(t => 3 + 5 * t, drop(SHAFT.sky[0], 318, SHAFT.sky[2] + 3, -1, (SHAFT.fall[0] - SHAFT.sky[0]) / 8, (SHAFT.fall[1] - SHAFT.sky[2] - 3) / 8), [1, 0.25], 70, 12), strip(t => 0.4 + 0.7 * t, drop(92, 63, 184, 1), [1, 0]), strip(t => 0.25 + 0.5 * t, drop(56, 102, 156, -1), [0.6, 0.8]), strip(t => 0.8 + 1.2 * t, drop(56, 215, 176, -1), [0.6, 0.8]), ...SIDES.map(s => this.side(s, cav))]
@@ -159,17 +159,19 @@ void main(){ vec3 d=vW-cameraPosition; float l=length(d); d/=l; float s=.0042/(1
     g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(mp, 3)); g.setAttribute('aQ', new THREE.Float32BufferAttribute(mq, 1)); const pts = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: { ...this.uniforms, uPx: this.px }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute float aQ; uniform float uTime,uPx; varying float vA; void main(){ vec3 q=position+vec3(sin(uTime*.21+aQ*40.),sin(uTime*.33+aQ*70.)*.6,cos(uTime*.17+aQ*55.))*1.6; vec4 p=viewMatrix*vec4(q,1.); vA=(.35+.65*pow(.5+.5*sin(uTime*(.5+aQ)+aQ*90.),3.))*smoothstep(90.,30.,-p.z); gl_Position=projectionMatrix*p; gl_PointSize=clamp(uPx*(.03+.05*aQ)/max(-p.z,.5),1.2,14.); }', fragmentShader: 'varying float vA; void main(){ float r=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(vec3(.16,.75,.78)*pow(max(1.-r,0.),2.)*vA,1.); }' })); pts.renderOrder = 5; pts.frustumCulled = false; this.at.add(pts);
   }
   marks(list) { this.uniforms.uMark.value.slice(-2).forEach((m, i) => list[i] && m.set(list[i].x, 2, list[i].z)); } // Adern leuchten auch am Weg in der Halle
+  dye(c) { const t = this.uniforms.uTint.value; c.isColor ? c.setRGB(c.r * t.x, c.g * t.y, c.b * t.z, THREE.LinearSRGBColorSpace) : c.multiply(t); }
   tone() { const u = this.uniforms, a = AIRS.schacht, b = AIRS.kaverne, k = this.mix; u.uAirSky.value.lerpVectors(a.sky, b.sky, k); u.uAirFar.value.lerpVectors(a.far, b.far, k); u.uAirAmp.value.lerpVectors(a.amp, b.amp, k).multiplyScalar(1 - 0.75 * Math.sin(Math.PI * k)); } // im Kanal ist es fast schwarz, danach öffnet sich das Licht
   // Licht und Wasserfarben für Figur, Boot und See
   light() {
     const s = this.ctx.sky, u = s.uniforms, k = this.mix, dark = 1 - 0.8 * Math.sin(Math.PI * k), d = u.uSunDir.value.set(-0.12, 0.88, lerp(0.3, -0.5, k)).normalize(); s.sun.color.set('#a9cfe0'); s.sun.intensity = 1.1 * dark; s.hemi.color.set('#5c8291'); s.hemi.groundColor.set('#1c2a2e'); s.hemi.intensity = 1.5 * lerp(dark, 1, 0.3);
     u.uSunColor.value.setRGB(0.30, 0.42, 0.50).multiplyScalar(dark); u.uAmbient.value.setRGB(0.055, 0.095, 0.115).multiplyScalar(dark); u.uZenith.value.setRGB(0.006, 0.013, 0.018); u.uHorizon.value.setRGB(0.020, 0.036, 0.045).multiplyScalar(lerp(1, 2.2, k) * dark); u.uStorm.value = 0; u.uCover.value = 0; u.uCloudLit.value.setRGB(0.012, 0.02, 0.026); u.uCloudDark.value.setRGB(0.008, 0.014, 0.018); u.uFog.value.setRGB(0.06, 0.09, 0.11);
-    s.aim(d); const c = this.ctx.camera.position, f = this.uniforms.uAirFar.value; u.uGlowDir.value.set(f.x - c.x, k < 0.5 ? 20 : 150, f.z - c.z).normalize(); u.uGlow.value.setRGB(0.14, 0.20, 0.235).multiplyScalar(dark * lerp(0.6, 1.2, k)); // der Fall im Schacht und das ferne Licht spiegeln sich im See
+    for (const o of [s.sun.color, s.hemi.color, s.hemi.groundColor]) this.dye(o); for (const k of ['uSunColor', 'uAmbient', 'uZenith', 'uHorizon', 'uCloudLit', 'uCloudDark', 'uFog']) this.dye(u[k].value); // Stimmung dieser Höhle auch auf Figur, Boot und See
+    s.aim(d); const c = this.ctx.camera.position, f = this.uniforms.uAirFar.value; u.uGlowDir.value.set(f.x - c.x, k < 0.5 ? 20 : 150, f.z - c.z).normalize(); u.uGlow.value.setRGB(0.14, 0.20, 0.235).multiplyScalar(dark * lerp(0.6, 1.2, k)); this.dye(u.uGlow.value); // der Fall im Schacht und das ferne Licht spiegeln sich im See
     const g = this.ctx.scene.fog; g.near = lerp(20, 30, k); g.far = lerp(190, 760, k); const cam = this.ctx.camera, far = 5600; if (cam.far !== far) { cam.far = far; cam.updateProjectionMatrix(); }
   }
   update(dt, lamp, on, guide) {
     const u = this.uniforms, z = this.ctx.camera.position.z, x = this.ctx.camera.position.x; this.mix = x > 40 && z > 125 ? 0 : 1 - smooth(74, 126, z); this.tone(); const Z = this.zones; if (Z.schacht) Z.schacht.visible = z > 84; if (Z.kaverne) Z.kaverne.visible = z < 96 || z < 138 && x < 40;
-    u.uTime.value += dt; if (this.far) this.far.value.x = FOG.kaverne[0] * (0.72 + 0.55 * u.uVeil.value); u.uLamp.value.copy(lamp); u.uLampOn.value += (on - u.uLampOn.value) * Math.min(1, dt * 2.5); u.uGuide.value += (guide - u.uGuide.value) * Math.min(1, dt); this.px.value = this.ctx.renderer.domElement.height; this.light();
+    u.uTime.value += dt; if (this.far) this.far.value.x = FOG.kaverne[0] * this.data.mood.fog * (0.72 + 0.55 * u.uVeil.value); u.uLamp.value.copy(lamp); u.uLampOn.value += (on - u.uLampOn.value) * Math.min(1, dt * 2.5); u.uGuide.value += (guide - u.uGuide.value) * Math.min(1, dt); this.px.value = this.ctx.renderer.domElement.height; this.light();
   }
   get ready() { return !!this.zones.schacht; }
   dispose() { this.pano?.dispose(); const seen = new Set(); for (const root of [this.group, this.air]) root.traverse(o => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); m.dispose(); } }); this.group.removeFromParent(); }

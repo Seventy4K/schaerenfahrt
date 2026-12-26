@@ -16,7 +16,7 @@ export class Kulisse {
   constructor(uniforms) {
     this.t = [tex(farbe), tex(daten)]; this.uniforms = { ...uniforms, uPano: { value: this.t[0] }, uInfo: { value: this.t[1] }, uDa: { value: 0 } }; this.ready = Promise.all(this.t.map(t => t.userData.p)).then(a => { this.uniforms.uDa.value = a[0] ? 1 : 0; });
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }', fragmentShader: `
-uniform sampler2D uPano,uInfo,uNoise; uniform float uTime,uDim,uVeil,uDa; varying vec3 vD; ${MAP_GLSL}${GAP_GLSL}
+uniform sampler2D uPano,uInfo,uNoise; uniform float uTime,uDim,uVeil,uDa; uniform vec3 uTint; varying vec3 vD; ${MAP_GLSL}${GAP_GLSL}
 void main(){ vec3 d=normalize(vD); vec2 uv=pano(d); if(uDa<.5||abs(uv.x-.5)>.4995){ gl_FragColor=vec4(vec3(.05,.07,.08)*uDim,1.); return; }
   vec3 c=texture2D(uPano,uv).rgb; c*=1.-.45*smoothstep(.10,.35,min(c.g,c.b)-c.r); // Adern in der Ferne nur ahnen lassen
   vec3 info=texture2D(uInfo,uv).rgb; vec2 q=info.rg; float far=q.r; // far 0..1 = 100 m bis 17 km, logarithmisch
@@ -30,7 +30,7 @@ void main(){ vec3 d=normalize(vD); vec2 uv=pano(d); if(uDa<.5||abs(uv.x-.5)>.499
   float n=texture2D(uNoise,vec2(a*.42+uTime*.0011,e*1.5)).r*.6+texture2D(uNoise,vec2(a*1.25-uTime*.0016,e*3.6+.3)).g*.4, m=texture2D(uNoise,vec2(a*.85-uTime*.0007+.5,e*2.7)).b*.6+texture2D(uNoise,vec2(a*2.3+uTime*.001,e*6.+.7)).r*.4;
   float th=mix(.66,.50,uVeil), hang=smoothstep(.62,.10,abs(e-.10)), k1=smoothstep(th,th+.26,n)*smoothstep(.38,.46,far)*hang*.72, k2=smoothstep(th-.05,th+.2,m)*smoothstep(.56,.66,far)*hang*.62;
   float lit=pow(max(dot(d,normalize(vec3(.02,.02,-1.))),0.),5.); vec3 fog=mix(vec3(.20,.28,.31),vec3(.60,.70,.72),lit); float clear=1.-.85*gap(d,n); k1*=clear; k2*=clear; c=mix(c,fog*1.05,k2); c=mix(c,fog*.88,k1);
-  c=mix(c,c*c*(3.-2.*c),.45); gl_FragColor=vec4(c*uDim,1.); }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 901; this.mesh.matrixAutoUpdate = false;
+  c=mix(c,c*c*(3.-2.*c),.45); c*=mix(uTint,vec3(dot(uTint,vec3(.333))),.55*smoothstep(.35,.85,c.g)); /* helle Stellen bleiben fast weiß, sonst wirkt es eingefärbt */ gl_FragColor=vec4(c*uDim,1.); }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 901; this.mesh.matrixAutoUpdate = false;
   }
   dispose() { this.t.forEach(t => t.dispose()); }
 }

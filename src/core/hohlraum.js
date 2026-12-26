@@ -35,6 +35,19 @@ export function shape(seed) {
   return out.sort((a, b) => (ids.indexOf(a.id) + 9) % 9 - (ids.indexOf(b.id) + 9) % 9).map((l, i) => ({ ...l, i, on: true, off: r() * 50 }));
 }
 export function lands(seed) { if (seed.includes('\n')) for (let t = 0; t < 40; t++) { const L = shape(`${seed}|${t}`); if (L) return L; } const r = rng(hashString(seed + '|land')); return LANDS.map((l, i) => { const v = [r(), r(), r(), r(), r(), r()], big = l.r > 25; return { ...l, i, on: !l.maybe || v[0] < l.maybe, x: l.x + (v[1] - 0.5) * 12, z: l.z + (v[2] - 0.5) * 14, r: l.r * (0.88 + 0.24 * v[3]), rot: v[4] * 3.14, thin: 0.72 + 0.28 * v[5], hill: big ? 2.5 + 5 * v[0] : 0, off: v[2] * 50 }; }).filter(l => l.on); }
+// Säulen und Felsbögen aus Regeln: mal wenige Riesen, mal eine schlanke Reihe am Ufer, mal verstreut, dazu bis zu zwei Bögen quer über den See. Mitte (Blick und Flugbahnen), Lichtstrahl, Einfahrt und Kante bleiben frei,
+// und nichts steht auf Land, damit Häuser und Feuer ihren Platz behalten. Die ursprüngliche Höhle behält PILLARS. -> { pillars: [[x, z, Radius]], arches: [{ z, a: [links, rechts], b: Höhe, r }] }
+const NONE = [];
+export function columns(seed, L = lands(seed)) {
+  if (!seed.includes('\n')) return { pillars: PILLARS, arches: NONE }; const r = rng(hashString(seed + '|saeulen')), pillars = [], arches = [], span = (a, b) => a + (b - a) * r();
+  const free = (x, z, rad) => Math.abs(x - 4) - rad * 1.35 > 46 && Math.abs(x) + rad < 150 && z < -14 && z > -205 && Math.hypot(x - HALL.light[0], z - HALL.light[1]) > 40 + rad && L.every(l => { const dx = x - l.x, dz = z - l.z; return Math.hypot(dx, dz) - reach(l, dx, dz) > rad * 1.35 + 5; }) && pillars.every(([u, v, q]) => Math.hypot(u - x, v - z) > (q + rad) * 1.4 + 12);
+  const n = r() < 0.35 ? 0 : r() < 0.65 ? 1 : 2; for (let t = 0; t < 400 && arches.length < n; t++) { const q = { z: span(-160, -48), a: [span(60, 126), span(60, 126)], b: span(94, 126), r: span(6, 10) }; if (arches.every(o => Math.abs(o.z - q.z) > 50) && [-1, 1].every((s, i) => free(4 + s * q.a[i], q.z, q.r))) arches.push(q); } // zuerst die Bögen, beide Füße brauchen Platz
+  const feet = arches.flatMap(o => [[4 - o.a[0], o.z, o.r], [4 + o.a[1], o.z, o.r]]), kind = r(), put = (x, z, rad) => free(x, z, rad) && feet.every(([u, v, q]) => Math.hypot(u - x, v - z) > (q + rad) * 1.4 + 12) && pillars.push([x, z, rad]);
+  if (kind < 0.33) for (let t = 0; t < 160 && pillars.length < 3; t++) put(span(-140, 140), span(-200, -20), span(15, 21) - t * 0.04); // Riesen
+  else if (kind < 0.66) { const s = r() < 0.5 ? -1 : 1, x0 = span(62, 78), gap = span(26, 36); for (const q of [s, -s]) for (let z = -26; z > -200; z -= gap) for (let k = 0; k < 10; k++) if (put(4 + q * (x0 + k * 5), z + span(-4, 4), span(6, 9))) break; } // schlanke Reihen
+  else { const n = span(4, 8); for (let t = 0; t < 200 && pillars.length < n; t++) put(span(-140, 140), span(-200, -20), span(7, 15)); }
+  return { pillars, arches };
+}
 // Rückwand rund um die Einfahrt, fest gesetzt, damit keine Stelle der anderen gleicht: Nischen [x, y, Halbbreite, Halbhöhe, Tiefe], Vorsprünge [x, Halbmesser, Höhe], Sinterorgeln [x, Halbmesser, Höhe]
 export const NICHES = [[-47, 40, 18, 13, 20], [57, 66, 13, 18, 18], [18, 96, 22, 10, 17], [-84, 88, 12, 10, 15], [92, 26, 13, 10, 17], [-17, 68, 7, 10, 12]];
 const NOSES = [[-72, 9, 135], [34, 7, 72], [74, 11, 150], [-27, 6, 50], [108, 13, 105]], ORGANS = [[-49, 10, 30], [20, 9, 84], [90, 8, 18]];
@@ -53,7 +66,7 @@ const smax = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; retu
 const path = (P, x, z) => { let d = 1e9; for (let i = 1; i < P.length; i++) { const [ax, az] = P[i - 1], [bx, bz] = P[i], ux = bx - ax, uz = bz - az, t = clamp(((x - ax) * ux + (z - az) * uz) / (ux * ux + uz * uz), 0, 1); d = Math.min(d, Math.hypot(x - ax - ux * t, z - az - uz * t)); } return d; };
 
 export function cavity(seed) {
-  const n = noise3(hashString(seed + '|hoehle')), L = lands(seed);
+  const n = noise3(hashString(seed + '|hoehle')), L = lands(seed), { pillars, arches } = columns(seed, L);
   // Boden: Kiesufer im Schacht, flach begehbar, dann steil ins Becken. In der Kaverne kleine Inseln
   const solidFloor = (x, z) => { let h = BED; if (z > 128 && x > 58) { const d = x - 79 + 2.5 * n(z / 11, 1.5, 7.7); h = Math.max(h, d > 0 ? Math.min(d * 0.2, 2.6) : d * 0.42); }
     if (z < 48) for (const l of L) { const dx = x - l.x, dz = z - l.z; if (Math.abs(dx) > l.r * 1.7 || Math.abs(dz) > l.r * 1.7) continue; const c = Math.cos(l.rot), s = Math.sin(l.rot), u = dx * c + dz * s, v = (dz * c - dx * s) / l.thin, d = Math.hypot(u, v) + l.r * (0.30 * n(x / (l.r * 0.55) + l.off, 4, z / (l.r * 0.55)) + 0.12 * n(x / 9, l.off, z / 9)), e = l.r - d; // e = Meter vom Ufer
@@ -62,7 +75,7 @@ export function cavity(seed) {
     if (z < -222) { const e = z - rimAt(x) + 3 - 1.5 * n(x / 13, 5, 2), side = smooth(RIM.w, RIM.w + 13, Math.abs(x - RIM.x)), top = -1.0 + side * (3.0 + (z < RIM.z + 4 ? 0.4 : 1.6) * n(x / 17, 8, z / 17) + 1.1 * Math.abs(n(x / 5, 3, z / 5)) - (rimAt(x) < RIM.z - 4 ? 0.4 : 1.4) * smooth(7, 1, e)); h = Math.max(h, BED + (top - BED) * smooth(6 + 15 * side, 3 + 6 * side, e), BED + 8.5 * smooth(22, 15, e)); /* breiter Sockel unter Wasser, damit die Wand darunter überall dick ist */ } return h; }; // Fahrwasser in der Mitte bleibt frei
   const niches = NICHES.map(q => [...q, backZ(q[0], q[1])]), noses = NOSES.map(q => [...q, backZ(q[0], 12)]), organs = ORGANS.map(q => [...q, backZ(q[0], q[2] * 0.6)]);
   const field = (x, y, z) => {
-    if (y < -18 && z > RIM.z + 16) return -6; let a = -40;
+    if (y < -18 && z > RIM.z + 16) return -6; let a = -40, core = 1e9;
     if (z > 96) { const q = clamp(y / SHAFT.top, 0, 1), r = SHAFT.r + SHAFT.foot * (1 - smooth(25, 120, y)) - 3 * q + 3 * Math.sin(y / 23 + 1) /* unten weiter, damit der Schacht sich öffnet statt ein Rohr zu sein */, d = Math.hypot((x - SHAFT.x) * (1 + 0.1 * q), z - SHAFT.z - 4 * Math.sin(y / 37)); a = Math.min(r - d, SHAFT.top - y); a += smooth(16, 60, y) * (2.6 * Math.sin(Math.atan2(z - SHAFT.z, x - SHAFT.x) * 5 + y / 34) + 1.8 * Math.sin(Math.atan2(z - SHAFT.z, x - SHAFT.x) * 9 - y / 21)); /* Pfeiler und Nischen */ a = smax(a, Math.min(10 - Math.hypot(x - SHAFT.sky[0], z - SHAFT.sky[2]), y - 200), 8); // Röhre und Loch zum Himmel
       a = smin(a, -Math.min(64 - y, 8 - Math.hypot(x - 97, z - 203)), 5); for (const [Y, X, Z, q] of [[104, 50, 160, 9], [158, 92, 150, 10], [216, 48, 182, 10], [262, 96, 178, 9]]) a = smin(a, -Math.min(Y - y, y - Y + 24, q - Math.hypot(x - X, z - Z)), 5);
       for (const s of SIDES) if (Math.abs(y - s.y) < 34) { const u = (x - SHAFT.x) * s.dx + (z - SHAFT.z) * s.dz, w = (z - SHAFT.z) * s.dx - (x - SHAFT.x) * s.dz, R = wall(s.y); if (u < 4) continue; const d = u - R, up = y - s.y; // Lippe aus Fels darunter, dann der Gang, der nach hinten leicht ansteigt und enger wird
@@ -75,9 +88,12 @@ export function cavity(seed) {
         for (const [X, r, top, Z] of organs) { const d = Math.hypot(x - X, (z - Z - 2) * 0.9); if (d < r * 2.4 && y < top + 8) b = smin(b, Math.max(d - r * (1.15 - 0.55 * y / top) - 1.6 * Math.abs(Math.sin(y / 4.6 + 0.8 * Math.sin(x / 3))) - 0.7 * Math.sin(Math.atan2(z - Z, x - X) * 9), y - top), 3); } }
       b = smax(b, Math.min(20 - Math.hypot(x - HALL.light[0], z - HALL.light[1]), y - 110), 24);
       const L = Math.min(HALL.left.top - y, HALL.left.x - x + 6 * n(y / 14, z / 9, 3), 42 - Math.abs(z - HALL.left.z)), R = Math.min(HALL.right.top - y, x - HALL.right.x + 6 * n(y / 14, z / 9, 6), 32 - Math.abs(z - HALL.right.z)); b = smin(b, -L, 7); b = smin(b, -R, 7);
-      for (const [px, pz, r] of PILLARS) b = smin(b, Math.hypot(x - px - 4 * Math.sin(y / 47 + px), z - pz) - r * (0.72 + 0.10 * Math.sin(y / 19 + pz) + 0.55 * ((y - 74) / 84) ** 2 * (y > 74 ? 1 : 1.25)), 12); b = smax(b, RIM.z + 1 - z + 8 * n(x / 26, y / 26, 3) + 5 * n(x / 9, y / 12, 6), 5); a = Math.max(a, b); }
+      for (const o of arches) { const dz = z - o.z - 7 * Math.sin(x / 41 + o.b); if (Math.abs(dz) > o.r + 26) continue; const w = o.a[x < 4 ? 0 : 1], q = Math.hypot((x - 4) / w, Math.max(y, 0) / o.b), foot = 1 + 0.5 * smooth(50, 0, y); const d = Math.hypot((q - 1) * Math.min(w, o.b), dz); b = smin(b, d - o.r * foot, 10); core = Math.min(core, d - o.r * 0.5); }
+      if (arches !== NONE) for (const [px, pz, r] of pillars) core = Math.min(core, Math.hypot(x - px - 4 * Math.sin(y / 47 + px), z - pz) - r * 0.5); // fester Kern: sonst frisst das Rauschen schlanke Säulen durch und Brocken schweben
+      for (const [px, pz, r] of pillars) b = smin(b, Math.hypot(x - px - 4 * Math.sin(y / 47 + px), z - pz) - r * (0.72 + 0.10 * Math.sin(y / 19 + pz) + 0.55 * ((y - 74) / 84) ** 2 * (y > 74 ? 1 : 1.25)), 12); b = smax(b, RIM.z + 1 - z + 8 * n(x / 26, y / 26, 3) + 5 * n(x / 9, y / 12, 6), 5); a = Math.max(a, b); }
     const near = Math.abs(a), big = z < 72; if (near < 26) { const w = 1 - smooth(15, 26, near), low = (big ? 1 : 0.55) * (0.35 + 0.65 * smooth(1, 14, y)); // Felsformen in drei Größen, dazu Schichtung und senkrechte Klüfte
       a += w * low * (9 * n(x / 44, y / 38, z / 44) + 4.2 * n(x / 17 + 9, y / 15, z / 17) + 1.7 * n(x / 7, y / 7 + 5, z / 7) + 1.5 * Math.sin(y / 3.1 + 2.5 * n(x / 30, y / 30, z / 30)) - 3.4 * smooth(0.55, 0.95, 1 - Math.abs(n(x / 15, y / 90, z / 15)) * 2)); }
+    if (core < 24) a = smin(a, core, 4);
     if (z < 172 && z > 40 && x < 64) { const w1 = 1.2 * n(x / 6, y / 6, z / 6), c = path(CANAL, x, z), m = Math.max(smooth(84, 60, z), smooth(24, 8, Math.hypot(x - SHAFT.gate[0], z - SHAFT.gate[1]))); a = smax(a, 6.6 + 2.5 * m + w1 * (1 - 0.6 * m) - Math.hypot(c, Math.max(0, y) * (0.95 - 0.57 * m)), 3); } // Kanal, vorn und hinten als hohes Tor
     let f = smin(a, y - solidFloor(x, z) - 0.35 * n(x / 6, 3, z / 6), 1.2); if (z < RIM.z + 16 && y < 8) { // Absturz: dieselbe Wand geht ohne Naht 50 m hinunter, unter dem Überlauf etwas zurückgesetzt
       const mid = smooth(RIM.w + 14, RIM.w, Math.abs(x - RIM.x)), q = smooth(-1.5, -11, y), out = rimAt(x) - 3 + 1.5 * n(x / 13, 5, 2) - z + q * (2.4 * mid + (1 - 0.6 * mid) * (3.6 * n(x / 12, y / 15, z / 12) + 1.3 * Math.sin(y / 3.4 + 2.5 * n(x / 30, y / 30, 1)) + 5 * n(x / 34, y / 60, 9)) - 6 * (1 - mid) * smooth(-14, -RIM.drop, y)); f = smax(f, Math.min(out, 6 - y), 1.4); }
@@ -103,6 +119,9 @@ export function* buildCavity(seed, s, zone, heights) {
   } yield 0.55 + 0.15 * k / nz; }
   const X = 1, Y = nx, Z = nx * ny; for (let k = 1; k < nz - 1; k++) { if (k % 4 === 0) yield 0.7; for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) { const o = id(i, j, k), a = G[o] > 0; for (const [d, u, v] of [[X, Y, Z], [Y, Z, X], [Z, X, Y]]) if (a !== G[o + d] > 0) { const A = cell[o], Bq = cell[o - u], C = cell[o - u - v], D = cell[o - v]; if (A < 0 || Bq < 0 || C < 0 || D < 0) continue; if (a) idx.push(A, C, Bq, A, D, C); else idx.push(A, Bq, C, A, C, D); } } }
   yield 0.72;
+  { // lose Brocken und Blasen unter 100 Punkten weglassen: Rauschen schnürt sie an Kanten ab, sie würden in der Luft schweben
+    const n = pos.length / 3, p = Int32Array.from({ length: n }, (_, k) => k), top = k => { while (p[k] !== k) k = p[k] = p[p[k]]; return k; }, size = new Uint32Array(n); for (let k = 0; k < idx.length; k += 3) { const a = top(idx[k]), b = top(idx[k + 1]); p[a] = b; p[top(idx[k + 2])] = b; if (k % 30000 === 0) yield 0.72; }
+    for (let k = 0; k < n; k++) { size[top(k)]++; if (k % 20000 === 0) yield 0.72; } let o = 0; for (let k = 0; k < idx.length; k += 3) if (size[top(idx[k])] >= 100) { idx[o] = idx[k]; idx[o + 1] = idx[k + 1]; idx[o + 2] = idx[k + 2]; o += 3; } idx.length = o; }
   // Normalen aus der Raumfunktion, Licht gebacken: x = Offenheit (Schatten in Nischen), y = Sicht zum Schacht
   const n = pos.length / 3, nor = new Float32Array(n * 3), lit = new Float32Array(n * 2), sky = B.sky;
   for (let q = 0; q < n; q++) { const x = pos[q * 3], y = pos[q * 3 + 1], z = pos[q * 3 + 2], e = s * 0.6; let a = sample(x + e, y, z) - sample(x - e, y, z), b = sample(x, y + e, z) - sample(x, y - e, z), c = sample(x, y, z + e) - sample(x, y, z - e); const l = Math.hypot(a, b, c) || 1; a /= l; b /= l; c /= l; nor[q * 3] = a; nor[q * 3 + 1] = b; nor[q * 3 + 2] = c;
