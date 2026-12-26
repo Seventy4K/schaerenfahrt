@@ -136,8 +136,9 @@
    "insel": "Das Inselfeuer"
   },
   "fog": {
-   "open": 11,
-   "closed": 24
-  }
+      "open": 45,
+      "closed": 14,
+      "least": 0.35
+    }
  }
 }

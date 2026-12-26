@@ -74,12 +74,12 @@ void main(){
 const FRAG = `
 precision highp int;
 ${WAVE_GLSL}${GROUND_GLSL}${GUST_GLSL}${SKY_GLSL}${HULL_CUT_GLSL}
-uniform sampler2D uRipple,uWake; uniform vec3 uWakeBox,uAmbient; uniform vec4 uScroll; uniform float uTime,uWind,uGustAmp,uHs,uRain;
+uniform sampler2D uRipple,uWake; uniform vec3 uWakeBox,uAmbient; uniform vec4 uScroll; uniform float uTime,uWind,uGustAmp,uHs,uRain,uCut; // hinter z = uCut ist kein Wasser (Abgrund in der Höhle)
 varying vec2 vRest; varying vec3 vW; varying float vAtt; varying float vFar;
 #include <fog_pars_fragment>
 void main(){
   vec3 V=cameraPosition-vW; float dist=length(V); V/=dist;
-  float hull=hullField(vW); if(hull<0.) discard;
+  float hull=hullField(vW); if(hull<0.||vW.z<uCut) discard;
   float px=max(length(dFdx(vRest)),length(dFdy(vRest)));
   vec3 ws=waveSlope(vRest,vAtt,max(px*2.2,(dist-90.)*.022));
   float patch_=texture2D(uNoise,vRest*.0061+uTime*.0007).b; ws.xy*=mix(1.,.35+1.3*patch_,smoothstep(40.,220.,dist)); // bricht das Wellenmuster in der Ferne
@@ -144,7 +144,7 @@ export class Water {
     const dummy = new THREE.DataTexture(new Float32Array(4).fill(-40), 2, 2, THREE.RedFormat, THREE.FloatType); dummy.needsUpdate = true;
     // uEdge.w ist immer die äußerste Stufe (dort laufen die Wellen flach aus)
     this.uniforms = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uWave: { value: Array.from({ length: WAVE_N }, () => new THREE.Vector4()) }, uWaveP: { value: new Float32Array(WAVE_N) }, uPacket: { value: Array.from({ length: PACKETS * 3 }, () => new THREE.Vector4()) }, uTime: { value: 0 },
-      uHeight: { value: dummy }, uGrid: { value: new THREE.Vector3(2, 1536, 768) }, uOrigin: { value: V2() }, uCam: { value: V2() }, uBase: { value: base }, uEdge: { value: new THREE.Vector4(ed[0], ed[1], ed[2], ed[3] ?? ed[n - 1]) },
+      uHeight: { value: dummy }, uCut: { value: -1e6 }, uGrid: { value: new THREE.Vector3(2, 1536, 768) }, uOrigin: { value: V2() }, uCam: { value: V2() }, uBase: { value: base }, uEdge: { value: new THREE.Vector4(ed[0], ed[1], ed[2], ed[3] ?? ed[n - 1]) },
       uGust: { value: V2() }, uGustAmp: { value: 0.3 }, uSquall: { value: new THREE.Vector3() }, uRain: { value: 0 }, uWind: { value: 7 }, uHs: { value: 0.5 }, uRipple: { value: rippleTexture() }, uScroll: { value: new THREE.Vector4() },
       uWake: { value: null }, uWakeBox: { value: new THREE.Vector3() }, uHullInv: { value: Array.from({ length: HULLS }, () => new THREE.Matrix4()) }, uHullOn: { value: new Float32Array(HULLS).fill(-1) }, uHullA: { value: Array.from({ length: HULLS }, () => new THREE.Vector4(3, 1, 2.5, 0.72)) }, uHullB: { value: Array.from({ length: HULLS }, () => new THREE.Vector4(0.5, 0.5, 0.34, -0.4)) } };
     this.outer = ed[n - 1]; this.uniforms.uOuter = { value: this.outer };

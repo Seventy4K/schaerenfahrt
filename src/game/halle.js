@@ -28,17 +28,16 @@ export class Halle {
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { uNoise: u.uNoise, uTime: u.uTime, uK: { value: 0 }, uSeed: { value: i * 0.37 }, uScale: { value: 1 } }, vertexShader: FLAME_V, fragmentShader: FLAME_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); m.frustumCulled = false; m.visible = false; m.renderOrder = 6; return m;
   }
   get lit() { return this.feuer.size; } get all() { return this.lit >= this.fires.length; }
-  get goal() { return this.all ? 'Fahr mit dem Boot in den großen Lichtstrahl' : `Entzünde die alten Feuer: ${this.lit} von ${this.fires.length}`; }
   prompt(p) { for (const f of this.fires) if (!this.feuer.has(f.id) && Math.hypot(p.x - f.x, p.z - f.z) < 3.6) return { label: 'Feuer entzünden', act: () => this.light(f) }; return null; }
   light(f) {
-    const c = this.cave.ctx; this.feuer.add(f.id); c.audio.play('rune', { vol: 0.9 }); c.fx.sparks({ x: f.x, y: f.y + 1.8, z: f.z }, { n: 50, speed: 6 }); c.fx.shake(0.3); this.cave.roar(0.35, 0.55); this.open = 15; // der Nebel reißt auf
-    c.toast(this.all ? 'Alle Feuer brennen, der Nebel weicht. Im großen Lichtstrahl führt der Weg nach oben.' : `${f.name} brennt. Der Nebel reißt auf. Noch ${this.fires.length - this.lit}.`, 7); this.cave.api.save();
+    const c = this.cave.ctx; this.feuer.add(f.id); c.audio.play('rune', { vol: 0.9 }); c.fx.sparks({ x: f.x, y: f.y + 1.8, z: f.z }, { n: 50, speed: 6 }); c.fx.shake(0.3); this.cave.roar(0.35, 0.55); this.open = H.fog.open; // der Nebel reißt auf
+    this.cave.api.save();
   }
-  enter() { this.in = true; const c = this.cave; if (!this.seen) { this.seen = true; this.open = 0; this.wait = 5; c.sound(1.5, (A, d, t) => { A._n(d, t, 7, 'lowpass', 90, 420, 0.5, 0.8, 3, A.brown); for (const [f, k] of [[55, 0.35], [82.5, 0.22], [110, 0.12]]) A._o(d, t + 0.4, 7, 'sine', f, f * 1.01, k, 2.4); }); c.ctx.toast('Eine Halle ohne Ende. Irgendwo hier brannten einst drei Feuer.', 7); } }
+  enter() { this.in = true; const c = this.cave; if (!this.seen) { this.seen = true; this.open = 0; this.wait = 5; c.sound(1.5, (A, d, t) => { A._n(d, t, 7, 'lowpass', 90, 420, 0.5, 0.8, 3, A.brown); for (const [f, k] of [[55, 0.35], [82.5, 0.22], [110, 0.12]]) A._o(d, t + 0.4, 7, 'sine', f, f * 1.01, k, 2.4); }); } }
   collide(x, z, r = 0.4) { for (const f of this.fires) for (const [ox, rad] of [[0, 1.45], [-2.6, 0.6], [2.6, 0.6]]) { const a = Math.atan2(f.x - HALL.light[0], f.z - HALL.light[1]), X = f.x + Math.cos(a) * ox, Z = f.z - Math.sin(a) * ox, dx = x - X, dz = z - Z, d = Math.hypot(dx, dz), m = rad + r; if (d < m && d > 1e-4) { x = X + dx / d * m; z = Z + dz / d * m; } } return [x, z]; }
-  update(dt, u) { // Nebel: meist dicht, alle paar Dutzend Sekunden ein Fenster; jedes Feuer drängt ihn weiter zurück
+  update(dt, u) { // Nebel: lange offen, dazwischen kurz dichter; jedes Feuer drängt ihn weiter zurück
     const now = this.cave.ctx.player.pos.z < 66; if (now && !this.in) this.enter(); else if (this.cave.ctx.player.pos.z > 92) this.in = false; if (!this.in) return;
-    if (this.open > 0) this.open -= dt; else if ((this.wait -= dt) < 0) { this.open = H.fog.open; this.wait = H.fog.closed * (0.8 + 0.4 * Math.random()); } const goal = Math.max(this.open > 0 ? 1 : 0, 0.18 * this.lit); this.k = (this.k ?? 0) + (goal - (this.k ?? 0)) * Math.min(1, dt * 0.45); u.uVeil.value = 1 - this.k;
+    if (this.open > 0) this.open -= dt; else if ((this.wait -= dt) < 0) { this.open = H.fog.open; this.wait = H.fog.closed * (0.8 + 0.4 * Math.random()); } const goal = Math.max(this.open > 0 ? 1 : 0, Math.min(1, H.fog.least + 0.2 * this.lit)); this.k = (this.k ?? 0) + (goal - (this.k ?? 0)) * Math.min(1, dt * 0.45); u.uVeil.value = 1 - this.k;
     this.fires.forEach((f, i) => { const on = this.feuer.has(f.id); f.k += ((on ? 1 : 0) - f.k) * Math.min(1, dt * 1.2); const v = f.k * (0.9 + 0.1 * Math.sin(this.cave.ctx.time * 8 + i * 2) * Math.sin(this.cave.ctx.time * 5.3)); f.F.visible = f.k > 0.02; f.F.material.uniforms.uK.value = v; f.F.material.uniforms.uScale.value = 1 + Math.min(2.5, this.cave.ctx.camera.position.distanceTo(f.F.position) / 90); u.uFire.value[i].set(f.x, f.y + 3, f.z, v * 3.4); });
   }
 }

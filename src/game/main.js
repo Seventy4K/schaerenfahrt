@@ -32,7 +32,7 @@ const audio = new Audio({}); for (const k of SLOTS) { // Stand einer anderen Fas
 let ctx = null, playing = false, god = false, showAll = false, gear = 0, fires = [], saveAt = 5, deadT = 0, edgeT = 0, hudT = 0, menuT = 0, holdF = false, last = 0;
 
 lockZoom(); const touch = new Touch({ input, ctx: () => ctx, playing: () => playing, store });
-function toast(text, s = 4) { const p = document.createElement('p'); p.textContent = touch.say(text); $('toasts').append(p); while ($('toasts').children.length > (touch.on ? 1 : 3)) $('toasts').firstChild.remove(); setTimeout(() => p.style.opacity = 0, s * 1000); setTimeout(() => p.remove(), s * 1000 + 600); }
+function toast(text, s = 4) { if (ctx?.cave?.busy) return; /* Kraken und Höhle erzählen sich ohne Worte */ const p = document.createElement('p'); p.textContent = touch.say(text); $('toasts').append(p); while ($('toasts').children.length > (touch.on ? 1 : 3)) $('toasts').firstChild.remove(); setTimeout(() => p.style.opacity = 0, s * 1000); setTimeout(() => p.remove(), s * 1000 + 600); }
 function resize() { fitUi(touch.on); const w = innerWidth, h = innerHeight, q = store.quality; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q === 'niedrig' ? (touch.on ? 1 : 0.75) : q === 'hoch' ? 2 : 1.25)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 
 function build(seed, save) {
@@ -234,7 +234,7 @@ let hpSeen = 100, hurt = 0;
 function hud(dt) {
   const c = ctx, p = c.player; $('hp').style.transform = `scaleX(${clamp(p.hp / p.maxHp, 0, 1)})`; $('st').style.transform = `scaleX(${clamp(p.stamina / p.maxStamina, 0, 1)})`; $('po').style.transform = `scaleX(${clamp(p.posture / p.postureMax, 0, 1)})`; $('poL').style.visibility = p.posture > 0.5 ? 'visible' : 'hidden';
   if (p.hp < hpSeen - 1) hurt = 1; hpSeen = p.hp; hurt = Math.max(0, hurt - dt * 1.8); $('hurt').style.opacity = Math.max(hurt, p.hp < 25 ? 0.45 : 0);
-  document.body.classList.toggle('szene', c.cave.scene); if ((hudT -= dt) > 0) return; hudT = 0.05; const boot = p.mode === 'boot', runes = c.terrain.runes, n = runes.filter(r => r.active).length;
+  document.body.classList.toggle('szene', c.cave.scene); document.body.classList.toggle('stumm', !!c.cave.busy); if ((hudT -= dt) > 0) return; hudT = 0.05; const boot = p.mode === 'boot', runes = c.terrain.runes, n = runes.filter(r => r.active).length;
   $('compass')?.toggleAttribute('hidden', c.cave.on); if (!c.cave.on) drawCompass(c, c.boss.marker ? [...runes, c.boss.marker] : runes, coop.list); mateList(); $('sail').hidden = !boot || c.cave.on; $('cross').hidden = boot; if (boot && !c.cave.on) drawSail(c, gear); if (!$('tele').hidden) telemetry(c);
   const bag = `Beeren ${p.food}, Holz ${p.wood}${input.touch ? '' : `, Proviant ${c.vorrat.n}`}${p.chain ? `, Parry-Kette ${p.chain}` : ''}${c.home.status}${c.cave.bag}`; if ($('bag').textContent !== bag) $('bag').textContent = bag;
   const goal = c.cave.goal || (n === runes.length ? c.boss.goal() : !boot && !n && Math.hypot(p.pos.x - c.world.start.x, p.pos.z - c.world.start.z) < 60 ? 'Geh auf den Steg und steig ins Boot' : `Finde die Runensteine: ${n} von ${runes.length}`); if ($('goal').textContent !== goal) $('goal').textContent = goal;

@@ -77,3 +77,5 @@ summary{cursor:pointer;padding:6px 0}dl{display:grid;grid-template-columns:auto 
 .touch #takt{bottom:max(10px,env(safe-area-inset-bottom));left:calc(max(14px,env(safe-area-inset-left)) + clamp(50px,16.5vmin,66px)*2 + 8px);right:calc(max(14px,env(safe-area-inset-right)) + clamp(50px,16.5vmin,66px)*4.55 + 8px);width:auto;min-width:0;translate:none}.tcB.dran{border-color:#ffe39a;box-shadow:0 0 0 5px #e6b45a80}
 @media(orientation:portrait){.touch #takt{left:12px;right:12px;bottom:auto;top:calc(372px + env(safe-area-inset-top))}.tcB[data-b=trommel]{--r:1.3!important;--b:3.6!important}.tcB[data-b=gesang]{--r:0!important;--b:3.6!important}}
 body.szene #hud>:not(#toasts),body.szene #tc{opacity:0!important;pointer-events:none;transition:opacity .4s}
+
+.stumm :is(#keys,#goal){display:none}
