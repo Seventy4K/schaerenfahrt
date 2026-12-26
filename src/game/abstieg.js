@@ -22,7 +22,7 @@ export class Abstieg {
     const M = D.moods, h = hashString(this.ctx.world.seed + '|stimmung'), m = this.mood = k === 'heim' ? M[0] : { ...M[(h + k) % M.length] }; if (k !== 'heim') { const r = rng(hashString(this.seed + '|ton')); m.tint = m.tint.map(v => v * (0.94 + 0.12 * r())); m.fog *= 0.85 + 0.3 * r(); } } // Stimmung: je Welt anders verteilt, jede Stelle eine andere
   get ort() { return this.caves.get(this.key).ort; } set ort(v) { this.caves.get(this.key).ort = v; }
   next() { // Testpanel: die nächste Stelle, die noch nicht dran war, damit man alle Höhlen nacheinander sehen kann
-    const L = this.ctx.seaMonsters.lairs, p = this.ctx.player.pos; if (this.seen.size >= L.length) this.seen.clear(); return L.filter(l => !this.seen.has(l)).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; }
+    const L = this.ctx.seaMonsters.lairs.filter(l => !l.probe), p = this.ctx.player.pos; if (this.seen.size >= L.length) this.seen.clear(); return L.filter(l => !this.seen.has(l)).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; }
   get busy() { return !!this.state; } get drives() { return this.state === 'griff'; } get scene() { return this.busy && !this.free && this.state !== 'auf'; } get free() { return ['ufer', 'dock', 'boot'].includes(this.state); }
   get air() { return this.on ? this.hole.air : null; } get goal() { return this.on ? ' ' : this.drives ? ' ' : null; }
   save() { // oben im Feld steht die ursprüngliche Höhle, so lesen es auch ältere Fassungen; die anderen stehen in weitere
@@ -33,18 +33,24 @@ export class Abstieg {
   get bag() { const N = D.hut.need, s = this.on && this.site; return !s || s.haus ? '' : Object.keys(N).filter(k => this.have(s, k)).map(k => `, ${D.hut.names[k]} ${this.have(s, k)}`).join(''); }
   resume() { const w = this.was; if (!w) return; this.pick(w.i); if (this.sites[w.ort || 'schacht']?.haus) this.drop(w); } // nach dem Laden direkt am Haus unten weiter
   jump() { this.abort(); this.api.home(); const l = this.next(); if (l) { this.seen.add(l); this.lair = l; this.pick(this.ctx.seaMonsters.lairs.indexOf(l)); } this.drop({ boot: true, teile: D.parts.map(p => p.id), fahrt: true }); } // Testpanel: im Boot kurz vor der großen Halle
+  mark() { // Dev-Panel: was man braucht, um an genau diese Stelle zurückzukommen
+    return this.on && this.free ? { i: this.ctx.seaMonsters.lairs.indexOf(this.lair), teile: [...this.found], boot: !!this.built, halle: !!this.halle } : null; }
+  goto(h) { // zu einer gemerkten Stelle h = { x, z, h, afloat, tief: mark() }; liegt sie in einer anderen Höhle oder ist man oben, wird die Höhle neu aufgebaut
+    const m = h.tief; if (this.on && this.free && this.ctx.seaMonsters.lairs.indexOf(this.lair) === m.i && (this.halle || !m.halle) && (this.built || !m.boot)) return this.stand(h);
+    this.abort(); this.api.home(); if (m.i >= 0) this.pick(m.i); this.drop({ ...m, i: Math.max(0, m.i), hier: h }); }
+  stand(h) { const c = this.ctx, p = c.player; if (this.halle) this.halle.seen = true; if (h.afloat && this.built) { this.api.setGear(0); c.boat.place(h.x, h.z, h.h); c.boat.moored = null; if (p.mode !== 'boot') this.api.board(); p.yaw = h.h; } else { this.api.setGear(0); p.respawn(h.x, h.z, h.h); this.dockAgain(); } p.cam.init = false; this.lift = 0; }
   drop(w) { const L = this.ctx.seaMonsters.lairs; if (w.i !== undefined || !this.lair) this.lair = L[w.i ?? 0] || L[0] || { x: 0, z: 0 }; /* dort sehen einen die Mitspieler */ this.back = w; this.cue = {}; this.gen = this.build(); while (!this.gen.next().done); this.gen = null; this.done = true; this.enter(); this.veil.set(1, 1); }
   go(state) { this.state = state; this.t = 0; }
 
   // ---------- oben ----------
   watch(dt) { // wer zu lange über den Fangarmen bleibt, wird geholt
     const c = this.ctx, b = c.boat; if (!c.playing || c.player.mode !== 'boot' || b.capsized || b.sunk || b.moored) { this.stay = 0; return; }
-    const l = c.seaMonsters.lairs.find(l => (l.kraken || 0) < c.time && !(l.rest > 0) && Math.hypot(l.x - b.pos[0], l.z - b.pos[2]) < D.kraken.reach); if (!l) { this.stay = Math.max(0, this.stay - dt); return; }
+    const l = c.seaMonsters.lairs.find(l => !l.probe && (l.kraken || 0) < c.time && !(l.rest > 0) && Math.hypot(l.x - b.pos[0], l.z - b.pos[2]) < D.kraken.reach); if (!l) { this.stay = Math.max(0, this.stay - dt); return; }
     this.stay += dt; if (this.stay > D.kraken.hold) this.grab(l);
   }
-  call() { // Testpanel: Schiff an die nächste Lauerstelle setzen, kurz darauf greift er zu
+  call() { // Testpanel: Schiff an die nächste Lauerstelle setzen, er greift sofort zu
     const c = this.ctx, L = c.seaMonsters.lairs; if (!L.length) return c.toast('In dieser Welt lauern keine Fangarme.'); this.abort(); const b = c.boat, l = this.next();
-    if (c.player.mode === 'boot') this.api.setGear(0); b.place(l.x, l.z, b.heading()); if (c.player.mode !== 'boot') this.api.board(); b.moored = null; c.player.yaw = b.heading() + 0.5; c.player.pitch = -0.12; c.player.cam.init = false; this.stay = D.kraken.hold - 2; l.rest = 0; l.kraken = 0;
+    if (c.player.mode === 'boot') this.api.setGear(0); b.place(l.x, l.z, b.heading()); if (c.player.mode !== 'boot') this.api.board(); b.moored = null; c.player.yaw = b.heading() + 0.5; c.player.pitch = -0.12; c.player.cam.init = false; this.grab(l);
   }
   grab(l) {
     const c = this.ctx, b = c.boat, S = c.seaMonsters; this.api.setGear(0); b.schub.stop(); this.stay = 0; this.lair = l; this.seen.add(l); this.pick(S.lairs.indexOf(l)); l.kraken = c.time + D.kraken.rest; l.rest = D.kraken.rest; l.awake = false; S.arms.length = 0; S.hunter = null; this.go('griff'); this.cue = {};
@@ -153,7 +159,7 @@ this.low = shine.clone().scale(1, 0.4, 1); this.faint = this.shine.clone(); this
   wakeUp(S) { const p = this.ctx.player, d = S.hut.door(); this.api.setGear(0); p.respawn(d.x, d.z, d.heading); p.yaw = d.yaw; p.pitch = -0.05; p.cam.init = false; this.lift = 0; } // vor der eigenen Tür zu sich kommen
   fallen() { const S = [this.sites[this.ort], this.sites.halle, this.sites.schacht].find(s => s?.hut?.stands); if (!S) return false; this.wakeUp(S); this.dockAgain(); return true; } // nach dem Tod am zuletzt benutzten Haus; ohne Haus geht es oben weiter
   comeBack() {
-    const w = this.back, c = this.ctx; this.back = null; this.cue = {}; for (const id of w.teile || []) if (this.items[id]) { this.found.add(id); this.items[id].visible = false; this.helling.grow(id, true); } if (w.boot) { this.launch(); this.cue.los = 1; this.go('boot'); } else this.go(this.found.size === D.parts.length ? 'dock' : 'ufer'); if (w.fahrt || w.ort === 'halle') this.workHall(1e9);
+    const w = this.back, c = this.ctx; this.back = null; this.cue = {}; for (const id of w.teile || []) if (this.items[id]) { this.found.add(id); this.items[id].visible = false; this.helling.grow(id, true); } if (w.boot) { this.launch(); this.cue.los = 1; this.go('boot'); } else this.go(this.found.size === D.parts.length ? 'dock' : 'ufer'); if (w.fahrt || w.ort === 'halle' || w.hier?.tief.halle) this.workHall(1e9); if (w.hier) return this.stand(w.hier);
     if (w.fahrt) { c.boat.place(3, 101, -0.35); c.boat.moored = null; this.api.board(); c.player.yaw = -0.3; c.player.pitch = -0.08; c.player.cam.init = false; this.lift = 0; return; } const S = this.sites[w.ort || 'schacht']; if (S.hut?.stands) { this.wakeUp(S); if (w.ort === 'halle') { this.halle.seen = true; this.dockAgain(); } } else { const s = D.start; c.player.respawn(s.x, s.z, s.heading); this.lift = 0; } }
   launch() { this.built = true; this.ctx.boatView.group.visible = true; this.planks.visible = false; this.lantern.visible = true; this.helling.done(); }
   dockAgain() { // eigenes Boot ins nächste tiefe Wasser holen

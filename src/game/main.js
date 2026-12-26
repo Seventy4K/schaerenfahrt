@@ -1,6 +1,6 @@
 // Zusammenbau: Zustand, Eingaben, Ablauf pro Bild, Menü und Dev-Panel.
 import * as THREE from 'three';
-import { fitUi } from './ui.js'; import { lockZoom } from './zoom.js'; import { Touch } from './touch.js';
+import { fitUi, view } from './ui.js'; import { lockZoom } from './zoom.js'; import { Touch } from './touch.js';
 import { generateWorld } from '../core/worldgen.js'; import { Ocean } from '../core/ocean.js'; import { Wind } from '../core/wind.js'; import { Boat } from '../core/boat.js';
 import { Terrain, drawMap } from './terrain.js'; import { Water } from './water.js'; import { BoatView } from './boatView.js'; import { Sky } from './sky.js';
 import { Aboard } from './aboard.js'; import { Player } from './player.js'; import { Enemies } from './enemies.js'; import './foes.js'; import { Fx } from './fx.js'; import { Audio } from './audio.js';
@@ -37,7 +37,7 @@ function note(text, s = 4) { if (ctx?.cave?.busy) return; /* Kraken und Höhle e
 const toast = (text, s) => { if (U.mitteilungen) note(text, s); };
 function nein(el) { audio.play('zu_frueh'); if (el) $(el).animate([{ color: '#ff8a76', transform: 'translateX(-4px)' }, { color: '#ff8a76', transform: 'translateX(4px)' }, { color: '#ff8a76', transform: 'none' }, {}], { duration: 700 }); } // geht gerade nicht: dumpfer Ton, die fehlende Sache zuckt rot
 function blende() { $('dark').animate([{ opacity: 1 }, { opacity: 1, offset: 0.25 }, { opacity: 0 }], { duration: 2200, easing: 'ease-out' }); } // Ortswechsel und Schlaf
-function resize() { fitUi(touch.on); const w = innerWidth, h = innerHeight, q = store.quality; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q === 'niedrig' ? (touch.on ? 1 : 0.75) : q === 'hoch' ? 2 : 1.25)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+function resize() { fitUi(touch.on); const w = view.w, h = view.h, q = store.quality; renderer.setPixelRatio(Math.min(devicePixelRatio || 1, q === 'niedrig' ? (touch.on ? 1 : 0.75) : q === 'hoch' ? 2 : 1.25)); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 
 function build(seed, save) {
   if (ctx) { ctx.cave?.dispose(); ctx.shanty.dispose(); ctx.wandel.dispose(); ctx.sky.haze.dispose(); ctx.terrain.dispose(); ctx.scene.traverse(o => { o.geometry?.dispose?.(); for (const m of [].concat(o.material || [])) m.dispose?.(); }); }
@@ -98,7 +98,7 @@ function goHome() {
   if (!bringBoat(s.x, s.z)) { const q = berth(c.world, c.boat.d); c.boat.place(q.x, q.z, q.heading); c.boat.moored = { ...q }; }
 }
 function sunken() { // untergegangen: Crew und Boot kommen zu Hause oder am Steg wieder zu sich, Gepäck bleibt
-  const c = ctx; goHome(); blende();
+  const c = ctx; dev.died('boot'); goHome(); blende();
   toast(`Du hast dich ${c.home.home ? 'nach Hause' : 'zum Steg'} gerettet. Dein Boot liegt leer geschöpft im Wasser.`, 7); saveGame();
 }
 let bailT = 0, tips = {};
@@ -253,7 +253,7 @@ function frame(now) {
 }
 function tick(real) {
   touch.update(real);
-  if (!ctx.paused) { step(real); if (playing) hud(real); touch.late(); } else audio.update(real);
+  if (!ctx.paused) { step(real); if (playing) hud(real); touch.late(); dev.tick(); } else audio.update(real);
   if (!$('map').hidden) mapDraw(); clearFrame(); renderer.info.reset(); ctx.sky.haze.prerender(); renderer.render(ctx.scene, camera); ctx.tris = renderer.info.render.triangles; ctx.calls = renderer.info.render.calls;
 }
 
@@ -290,8 +290,8 @@ $('coopLeave').onclick = async () => { if (playing) saveGame(); coop.leave(); ve
 function mateList() { const el = $('mates'), L = coop.list; while (el.children.length > L.length) el.lastChild.remove(); L.forEach((m, i) => { let d = el.children[i]; if (!d) { d = document.createElement('div'); d.append(document.createElement('span'), document.createElement('i')); d.lastChild.append(document.createElement('b')); el.append(d); } const t = m.name + (m.away ? ' (gerade weg)' : m.dist > 15 ? ` ${Math.round(m.dist)} m` : ''); if (d.firstChild.textContent !== t) d.firstChild.textContent = t; d.firstChild.style.color = m.look.farbe; d.lastChild.firstChild.style.transform = `scaleX(${m.fig ? clamp(m.fig.hp / m.fig.maxHp, 0, 1) : 1})`; }); }
 const locked = () => document.pointerLockElement === canvas; let lockOk = true, lockAt = -1e9;
 function lock() { if (touch.on) return; lockAt = performance.now(); if (locked()) return; try { const r = canvas.requestPointerLock?.(); r?.catch?.(() => { lockOk = false; }); } catch { lockOk = false; } canvas.focus(); }
-function showMenu(on) { $('menu').hidden = !on; $('hud').hidden = on || !playing; if (on) { closeOverlays(); $('go').textContent = playing ? 'Weiterspielen' : store.save?.p && store.save.seed === $('seed').value ? 'Fortsetzen' : 'Losspielen'; if (document.pointerLockElement) document.exitPointerLock(); } if (ctx) ctx.paused = on && playing && !coop.on; input.down.clear(); coopMenu(); if (on) version.check(news); }
-const closeOverlays = () => { $('map').hidden = true; $('panel').hidden = true; $('yard').hidden = true; };
+function showMenu(on) { $('menu').hidden = !on; $('hud').hidden = on || !playing; dev.show(); if (on) { closeOverlays(); $('go').textContent = playing ? 'Weiterspielen' : store.save?.p && store.save.seed === $('seed').value ? 'Fortsetzen' : 'Losspielen'; if (document.pointerLockElement) document.exitPointerLock(); } if (ctx) ctx.paused = on && playing && !coop.on; input.down.clear(); coopMenu(); if (on) version.check(news); }
+const closeOverlays = () => { $('map').hidden = true; $('yard').hidden = true; };
 const styles = new StyleYard({ ctx: () => ctx, box: $('yard'), el: $('yardStyle'), store, persist });
 let layer = 'karte', mapT = 0;
 function mapDraw() { const c = ctx, p = c.player; if (performance.now() - mapT < 120) return; mapT = performance.now(); drawMap($('mapC'), c.world, layer, { player: p.mode === 'boot' ? null : { x: p.pos.x, z: p.pos.z, heading: p.heading }, boat: c.boat, runes: [...c.terrain.runes.filter(r => r.active || c.explore.knows(r.x, r.z)), ...(c.boss.marker ? [c.boss.marker] : [])], windDir: c.wind.dir, fog: c.explore.canvas() }); c.home.drawMap($('mapC')); c.folk.drawMap($('mapC')); coop.drawMap($('mapC')); c.seaLife.drawMap($('mapC')); c.wandel.drawMap($('mapC')); $('seen').textContent = `Vom Land erkundet: ${Math.round(c.explore.share * 100)} %, Runensteine: ${c.terrain.runes.filter(r => r.active).length} von ${c.terrain.runes.length}`; }
@@ -306,7 +306,7 @@ $('panel').innerHTML = `<h2>Dev-Panel</h2><div>Anzeigen</div><div class="opt" id
 <label for="pdOn">Windrichtung selbst wählen<input type="checkbox" id="pdOn"></label><label for="pd"><span id="pdT">Wind</span><input type="range" id="pd" min="0" max="359" value="0"></label>
 <label for="pday">Tageszeit<input type="range" id="pday" min="0" max="0.999" step="0.001"></label>
 <div class="opt"><label for="pf">Kraftpfeile am Boot<input type="checkbox" id="pf"></label><label for="pa">Ganze Karte zeigen<input type="checkbox" id="pa"></label><label for="pg">Unverwundbar<input type="checkbox" id="pg"></label></div>
-<div>Springen</div><div class="btns"><button id="pr">Zum nächsten Runenstein</button><button id="pb">Zum Boss</button><button id="ph">Zum nächsten Bauplatz</button><button id="pv">Zum nächsten Bewohner</button><button id="pm">Zum Mitspieler</button><button id="ps">Zurück zum Steg</button><button id="pk">Kraken rufen</button><button id="pkk">Zur großen Kaverne</button><button id="pe">Nahkämpfer rufen</button><button id="pq">Schützen rufen</button><button id="pp5">Proviant auffüllen</button><button id="pw4">Nächste Waffenstufe geben</button><button id="pp">Segel-Messfahrt</button></div><canvas id="polar" width="580" height="620" hidden></canvas><button id="px">Schließen (P)</button>`;
+<div>Weiteres</div><div class="btns"><button id="pr">Zum nächsten Runenstein</button><button id="pb">Zum Boss</button><button id="ph">Zum nächsten Bauplatz</button><button id="pv">Zum nächsten Bewohner</button><button id="pm">Zum Mitspieler</button><button id="ptod" disabled>Zurück zum Todesort</button><button id="ps">Zurück zum Steg</button><button id="pk">Kraken zieht dich hinab</button><button id="pkk">Zur großen Kaverne</button><button id="pe">Wurzling</button><button id="pq">Dornspucker</button><button id="pp5">Proviant auffüllen</button><button id="pw4">Nächste Waffenstufe geben</button><button id="pp">Segel-Messfahrt</button></div><canvas id="polar" width="580" height="620" hidden></canvas><button id="px">Schließen (P)</button>`;
 $('pw').onclick = e => { const w = e.target.dataset.w; if (!w) return; ctx.wind.mode = w; for (const b of $('pw').children) b.className = b === e.target ? 'on' : ''; note('Der Wind dreht auf, die Wellen folgen nach etwa einer halben Minute.'.replace('dreht auf', w === 'sturm' || w === 'unwetter' ? 'frischt auf' : 'ändert sich')); };
 $('psz').onclick = e => { const f = +e.target.dataset.f; if (!f) return; ctx.wandel.fast = f; for (const b of $('psz').children) b.className = b === e.target ? 'on' : ''; note(f > 1 ? `Der Wandelsturm zieht jetzt ${f}-mal so schnell, ein Umlauf dauert ${f > 100 ? '24 Sekunden' : '2 Minuten'}.` : 'Der Wandelsturm braucht wieder eine Stunde für seine Runde.'); };
 $('psn').onclick = () => { const s = ctx.wandel.lookout(); tele(s.x, s.z, s.heading); if (!s.land) callBoat(); };
@@ -321,11 +321,12 @@ let folkI = 0; $('pv').onclick = () => { const L = ctx.folk.list, g = L[folkI++ 
 let siteI = 0; $('ph').onclick = () => { const s = ctx.home.sites[siteI++ % ctx.home.sites.length]; if (!s) return note('In dieser Welt gibt es keinen besonderen Bauplatz.'); ctx.player.wood = Math.max(ctx.player.wood, 6); const x = s.x - Math.sin(s.heading) * 10, z = s.z - Math.cos(s.heading) * 10; tele(x, z, s.heading + Math.PI); };
 $('ps').onclick = () => { const s = ctx.world.start, b = berth(ctx.world, ctx.boat.d); tele(s.x, s.z, s.heading); ctx.boat.place(b.x, b.z, b.heading); ctx.boat.moored = { ...b }; };
 const foe = (type, d) => { const p = ctx.player; if (p.mode !== 'land' || ctx.cave.on) return note('Das geht nur an Land.'); return ctx.enemies.spawn(p.pos.x - Math.sin(p.yaw) * d, p.pos.z - Math.cos(p.yaw) * d, type); };
-beastButtons($('panel'), () => ctx, foe, note); $('pk').onclick = () => { closeOverlays(); lock(); ctx.cave.call(); }; $('pkk').onclick = () => { closeOverlays(); lock(); ctx.cave.jump(); };
+beastButtons($('panel'), () => ctx, foe, note); $('pk').onclick = () => { ctx.cave.call(); }; $('pkk').onclick = () => { ctx.cave.jump(); };
+$('ptod').onclick = () => { const t = dev.tod; if (!t) return; deadT = 0; if (t.tief) return ctx.cave.goto(t); if (!t.afloat) return tele(t.x, t.z, t.h); ctx.cave.abort(); setGear(0); if (ctx.player.mode === 'boot') leaveBoat(); ctx.boat.place(t.x, t.z, t.h); board(); ctx.player.yaw = t.h; ctx.player.cam.init = false; };
 $('pe').onclick = () => foe('wurzling', 9); $('pq').onclick = () => foe('dornspucker', 13);
 $('pp5').onclick = () => { ctx.vorrat.add(9); note('Proviant ist voll.'); }; let giveT = 0; $('pw4').onclick = () => { giveT = giveT % 4 + 1; ctx.loot.give(giveT); note(`Alle Waffen bis Stufe ${giveT} liegen bereit. Tasten 1 bis 5.`); };
-$('pp').onclick = () => { $('polar').hidden = false; drawPolar($('polar'), ctx.boat.ship); }; $('px').onclick = () => toggle('panel');
-const dev = new Dev({ store, persist, ctx: () => ctx, coop, close: () => { if (!$('panel').hidden) toggle('panel'); } });
+$('pp').onclick = () => { $('polar').hidden = false; drawPolar($('polar'), ctx.boat.ship); }; $('px').onclick = () => dev.open(false);
+const dev = new Dev({ store, persist, ctx: () => ctx, coop, live: () => playing && $('menu').hidden, moved: open => { resize(); if (open) document.exitPointerLock?.(); else if (playing && $('menu').hidden) lock(); } });
 const melden = new Melden({ ctx: () => ctx, dev, // Bild im selben Zug lesen, in dem es gezeichnet wurde. Danach ruht das Spiel, zu mehreren läuft es weiter
   still() { ctx.paused = true; tick(0); const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; c.getContext('2d').drawImage(canvas, 0, 0); ctx.paused = !coop.on; input.down.clear(); return c; },
   resume() { ctx.paused = !$('menu').hidden && playing && !coop.on; if (playing && $('menu').hidden) { closeOverlays(); lock(); } } });
@@ -343,10 +344,10 @@ $('go').onclick = async () => { audio.unlock(); touch.full(); await $('seed').on
 addEventListener('keydown', e => {
   if (e.target.matches?.('input[id=seed]')) { if (e.key === 'Enter') { e.target.blur(); $('go').click(); } return; }
   if (e.target.matches?.('input[type=text]')) return; if (!playing) return; const menu = !$('menu').hidden;
-  if (e.code === 'Escape') { if (!$('map').hidden) return toggle('map'); if (!$('panel').hidden) return toggle('panel'); if (!$('yard').hidden) return toggle('yard'); if (menu) { showMenu(false); lock(); } else if (!e.repeat) showMenu(true); return; }
+  if (e.code === 'Escape') { if (!$('map').hidden) return toggle('map'); if (!$('yard').hidden) return toggle('yard'); if (menu) { showMenu(false); lock(); } else if (!e.repeat) showMenu(true); return; }
   if (e.code === 'F8') { e.preventDefault(); if (dev.on && !e.repeat) melden.open(); return; }
   if (menu) return; if (['Space', 'AltLeft', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code) || (e.ctrlKey && 'WASDEQR'.includes(e.code[3])) ) e.preventDefault();
-  if (e.repeat) return; if (e.code === 'KeyM') return toggle('map'); if (e.code === 'KeyP') return dev.on && toggle('panel'); if (e.code === 'KeyJ') return toggle('yard');
+  if (e.repeat) return; if (e.code === 'KeyM') return toggle('map'); if (e.code === 'KeyP') return dev.on && dev.open(!dev.s.offen); if (e.code === 'KeyJ') return toggle('yard');
   input.down.add(e.code); input.pressed.add(e.code);
 });
 addEventListener('keyup', e => { input.down.delete(e.code); if (e.code === 'AltLeft') e.preventDefault(); });
@@ -354,7 +355,7 @@ addEventListener('blur', () => { input.down.clear(); input.buttons.left = input.
 // Ist der Mausfang gerade angefordert, erst abwarten (die Freigabe von vorhin kann noch laufen) statt das Menü zu öffnen
 document.addEventListener('pointerlockchange', () => { if (locked()) { lockOk = true; return; } input.buttons.left = input.buttons.right = false; const check = () => { if (locked() || !playing || !$('menu').hidden || !$('map').hidden || !$('panel').hidden || !$('yard').hidden || !$('meld').hidden) return; if (lockOk && performance.now() - lockAt < 1200) { const t = lockAt; lock(); lockAt = t; return setTimeout(check, 200); } showMenu(true); }; setTimeout(check, 120); });
 document.addEventListener('pointerlockerror', () => { lockOk = false; });
-addEventListener('mousemove', e => { if (!playing || !$('menu').hidden || !$('meld').hidden || !(locked() || (!lockOk && $('panel').hidden && $('map').hidden && $('yard').hidden))) return; if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return; input.mdx += e.movementX; input.mdy += e.movementY; });
+addEventListener('mousemove', e => { if (!playing || !$('menu').hidden || !$('meld').hidden || !(locked() || (!lockOk && e.target === canvas && $('map').hidden && $('yard').hidden))) return; if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return; input.mdx += e.movementX; input.mdy += e.movementY; });
 canvas.addEventListener('mousedown', e => { if (!playing) return; if (!locked()) { closeOverlays(); const ok = lockOk; lock(); if (ok) return; } const b = e.button === 0 ? 'left' : e.button === 2 ? 'right' : null; if (b) { input.buttons[b] = true; input.clicked[b] = true; } });
 addEventListener('mouseup', e => { if (e.button === 0) input.buttons.left = false; if (e.button === 2) input.buttons.right = false; });
 addEventListener('contextmenu', e => e.preventDefault()); canvas.addEventListener('wheel', e => { e.preventDefault(); input.wheel += e.deltaY; }, { passive: false }); addEventListener('resize', resize);

@@ -1,5 +1,5 @@
 // Fenster zum Gestalten des eigenen Schiffs: Auswahl, Rundumblick, Merken je Schiffstyp.
-import * as THREE from 'three';
+import { view } from './ui.js'; import * as THREE from 'three';
 import D from '../data/shipstyle.json';
 import { LISTS, PLANKS, cleanStyle, has, packStyle, pick, randomStyle, stockStyle, unpackStyle } from '../core/shipstyle.js';
 import { styleShip } from './shipStyle.js'; import { drawCloth, drawEmblem } from './shipSail.js';
@@ -56,6 +56,6 @@ export class StyleYard {
     if (m) t.copy(m.position).add(this.p.set(0, (m.userData.size ?? 0.9) * 0.55 + (this.at === 'goetze' ? Math.max(0, v.shape.sheerAt(m.position.z / v.shape.hl) - 0.16 - m.position.y) : 0), 0)); t.applyQuaternion(v.group.quaternion).add(v.group.position); if (this.fresh) this.t = t.clone(); else this.t.lerp(t, k); this.fresh = false; const h = c.boat.heading() + I.a, ce = Math.cos(I.e) * I.d;
     const x = this.t.x - Math.sin(h) * ce, z = this.t.z - Math.cos(h) * ce; cam.position.set(x, Math.max(this.t.y + Math.sin(I.e) * I.d, c.terrain.groundAt(x, z) + 0.5, (c.ocean.sample?.(x, z, c.time, this.o ||= {})?.y ?? 0) + 0.45), z); if (cam.fov !== 50) { cam.fov = 50; cam.updateProjectionMatrix(); }
     // Schiff in die freie Bildhälfte neben dem Fenster rücken
-    const w = this.box.getBoundingClientRect(), side = (w.left + w.width / 2 > innerWidth / 2 ? 1 : -1) * w.width / innerWidth, sh = Math.tan(cam.fov * Math.PI / 360) * cam.aspect * I.d * side; cam.lookAt(this.t.x + Math.cos(h) * -sh, this.t.y, this.t.z + Math.sin(h) * sh); cam.updateMatrixWorld();
+    const w = this.box.getBoundingClientRect(), side = (w.left + w.width / 2 > view.w / 2 ? 1 : -1) * w.width / view.w, sh = Math.tan(cam.fov * Math.PI / 360) * cam.aspect * I.d * side; cam.lookAt(this.t.x + Math.cos(h) * -sh, this.t.y, this.t.z + Math.sin(h) * sh); cam.updateMatrixWorld();
   }
 }

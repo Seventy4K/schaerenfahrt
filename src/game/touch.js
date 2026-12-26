@@ -1,6 +1,6 @@
 // Bedienung per Touch: linker Daumen Stick, rechter Daumen Blick und Knöpfe. Wird aktiv, sobald ein Finger den Bildschirm berührt,
 // und gibt bei einem Mausklick wieder an Maus und Tastatur ab. Knöpfe lösen dieselben Tasten aus wie die Tastatur, neue Aktionen brauchen also nur eine Zeile in BUTTONS oder MORE.
-import T from '../data/touch.json'; import W from '../data/weapons.json'; import combat from '../data/combat.json'; import { ui } from './ui.js'; import { SONGS } from '../core/takt.js';
+import T from '../data/touch.json'; import W from '../data/weapons.json'; import combat from '../data/combat.json'; import { ui, view } from './ui.js'; import { SONGS } from '../core/takt.js';
 const $ = id => document.getElementById(id), clamp = (x, a, b) => Math.min(b, Math.max(a, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), KINDS = Object.keys(W.kinds).filter(k => k !== 'schild');
 const key = (code, on) => document.body.dispatchEvent(new KeyboardEvent(on ? 'keydown' : 'keyup', { code, bubbles: true }));
 const P = { // Zeichen, 24er Raster
@@ -64,7 +64,7 @@ export class Touch {
     if (b && !b.dataset.b && b.id !== 'tcUse') return; const def = b && this.btn.find(x => x.el === b); if (def?.tap) return;
     this.el.setPointerCapture(e.pointerId); const p = { x: e.clientX, y: e.clientY, kind: 'look' };
     if (b) { p.btn = b; this.press(b, def); if (def && !def.mouse) p.kind = 'btn'; if (b.id === 'tcUse') p.kind = 'btn'; }
-    else if (e.clientX < innerWidth * 0.45 && ![...this.ptr.values()].some(q => q.kind === 'stick')) { p.kind = 'stick'; const r = this.radius, m = r * 0.8; p.ox = Math.max(m, p.x); p.oy = Math.min(innerHeight - m, p.y); this.stickEl.style.cssText = `left:${p.ox}px;top:${p.oy}px`; this.stickEl.classList.add('an'); }
+    else if (e.clientX < view.w * 0.45 && ![...this.ptr.values()].some(q => q.kind === 'stick')) { p.kind = 'stick'; const r = this.radius, m = r * 0.8; p.ox = Math.max(m, p.x); p.oy = Math.min(view.h - m, p.y); this.stickEl.style.cssText = `left:${p.ox}px;top:${p.oy}px`; this.stickEl.classList.add('an'); }
     this.ptr.set(e.pointerId, p); if (p.kind === 'stick') this.steer(p); this.pinch = 0;
   }
   move(e) {
@@ -74,7 +74,7 @@ export class Touch {
     this.input.mdx += dx * T.look; this.input.mdy += dy * T.lookUp; if (Math.abs(dx) + Math.abs(dy) > 0.5) this.lookAt = this.t;
   }
   up(e) { const p = this.ptr.get(e.pointerId); if (!p) return; this.ptr.delete(e.pointerId); if (p.btn) this.lift(p.btn); if (p.kind === 'stick') this.center(); }
-  get radius() { return clamp(Math.min(innerWidth, innerHeight) * 0.14, 46, 64 * ui.k); }
+  get radius() { return clamp(Math.min(view.w, view.h) * 0.14, 46, 64 * ui.k); }
   steer(p) {
     const R = this.radius, dx = p.x - p.ox, dy = p.y - p.oy, l = Math.hypot(dx, dy) || 1, k = Math.min(1, R / l), q = l / R, sprint = q > T.sprint;
     this.knob.style.transform = `translate(${dx * k}px,${dy * k}px)`; this.stickEl.classList.toggle('lauf', sprint && !this.state?.boat);
@@ -98,7 +98,7 @@ export class Touch {
 
   // ---- je Bild, vor der Spiellogik
   update(dt) {
-    if (!this.on) return; const c = this.ctx(), live = !!c && this.playing() && ['menu', 'map', 'panel', 'yard', 'meld'].every(id => !$(id) || $(id).hidden);
+    if (!this.on) return; const c = this.ctx(), live = !!c && this.playing() && ['menu', 'map', 'yard', 'meld'].every(id => !$(id) || $(id).hidden);
     if (live !== this.live) { this.live = live; this.el.hidden = !live; this.release(); this.sig = ''; } if (!live) return;
     this.t += dt; const p = c.player, b = c.boat, boat = p.mode === 'boot', up = p.mode === 'land', placing = !!(c.home?.placing || c.cave?.placing);
     if (this.spy && (p.mode === 'tot' || p.mode === 'schwimmen')) { this.spy = false; key('KeyV', false); }
