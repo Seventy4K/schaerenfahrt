@@ -5,14 +5,16 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GAP_GLSL, GAPS, Kulisse } from './kulisse.js';
 import { backZ, HALL, stage, NICHES, RIM, rimAt, SHAFT, SIDES } from '../core/hohlraum.js';
-import { clamp, hashString, lerp, rng, smooth } from '../core/noise.js';
+import { mittelgrund } from './mittelgrund.js'; import { clamp, hashString, lerp, rng, smooth } from '../core/noise.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), TAU = Math.PI * 2, UPV = V(0, 1, 0), _v = V(), f1 = v => v.toFixed(1);
 
 // Farbe der Luft in Blickrichtung d, schon in Bildschirmfarbe. Zwei Lichter (Himmelsloch, Ferne) mit Stärke; im Kanal blenden die Werte der beiden Räume ineinander
 export const AIR_GLSL = `
-uniform float uDim; uniform vec3 uTint,uAirSky,uAirFar,uAirAmp;
+uniform float uDim,uLuftK; uniform sampler2D uLuft; uniform vec3 uTint,uAirSky,uAirFar,uAirAmp;
+vec3 fern(vec3 d, float weich){ return textureLod(uLuft,vec2(atan(d.x,-d.z)/6.28318+.5,asin(clamp(d.y,-1.,1.))/3.14159+.5),weich).rgb; } // weiches Rundbild (kulisse.js)
 vec3 air(vec3 ro, vec3 d){ vec3 h=normalize(uAirSky-ro), f=normalize(uAirFar-ro); float g=max(dot(d,h),0.), w=max(dot(d,f),0.);
-  return (vec3(.024,.040,.050)*uAirAmp.x*(.55+.9*clamp(d.y*.5+.5,0.,1.))+vec3(.27,.36,.41)*uAirAmp.y*pow(g,7.)+vec3(.205,.262,.28)*uAirAmp.z*(pow(w,5.)*.75+pow(w,28.)*.55))*uTint*uDim; }`;
+  vec3 a=(vec3(.024,.040,.050)*uAirAmp.x*(.55+.9*clamp(d.y*.5+.5,0.,1.))+vec3(.27,.36,.41)*uAirAmp.y*pow(g,7.)+vec3(.205,.262,.28)*uAirAmp.z*(pow(w,5.)*.75+pow(w,28.)*.55))*uTint*uDim;
+  float k=uLuftK*smoothstep(1.9,1.2,abs(atan(d.x,-d.z))); return k>0.?mix(a,fern(d,1.6),k):a; }`;
 const AIRS = { schacht: { sky: V(...SHAFT.sky), far: V(SHAFT.fall[0], 90, SHAFT.fall[1]), amp: V(1, 1, 0.32) }, kaverne: { sky: V(HALL.light[0], 240, HALL.light[1]), far: V(20, 60, -2600), amp: V(1.2, 0.35, 1.35) } };
 const FOG = { schacht: [0.0040, 1.1], kaverne: [0.0013, 1.15] }; // Dichte und Form: in der Kaverne steigt der Dunst langsam, damit auch in 2 km noch Ebenen zu trennen sind
 const TONE = 'gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
@@ -26,7 +28,7 @@ void main(){ vec4 p=vec4(position,1.); vec3 n=normal;
   vW=p.xyz; vN=n; vL=aLit; gl_Position=projectionMatrix*viewMatrix*p; }`;
 const ROCK_F = `
 ${AIR_GLSL}
-uniform sampler2D uNoise; uniform float uTime,uLampOn,uGuide; uniform vec3 uDip,uVein,uLamp,uSky,uFall; uniform vec2 uFog; uniform vec4 uGate,uHut,uFire[3]; uniform vec3 uMark[6]; varying vec3 vW,vN; varying vec2 vL;
+uniform sampler2D uNoise; uniform float uTime,uLampOn,uGuide,uRim; uniform vec3 uDip,uVein,uLamp,uSky,uFall; uniform vec2 uFog; uniform vec4 uGate,uHut,uFire[3]; uniform vec3 uMark[6]; varying vec3 vW,vN; varying vec2 vL;
 vec4 tri(vec3 p, vec3 w){ return texture2D(uNoise,p.zy)*w.x+texture2D(uNoise,p.xz)*w.y+texture2D(uNoise,p.xy)*w.z; }
 void main(){
   vec3 V=cameraPosition-vW; float dist=length(V); V/=dist; vec3 n=normalize(vN), fl=normalize(cross(dFdx(vW),dFdy(vW))); if(dot(fl,n)<0.) fl=-fl;
@@ -50,8 +52,10 @@ void main(){
   for(int i=0;i<6;i++) g=max(g,smoothstep(26.,3.,distance(vW,uMark[i]))); gate=max(gate,g*uGuide);
   float pulse=.65+.35*sin(uTime*.7+q.r*22.), vein=smoothstep(.955,.996,r)*smoothstep(.42,.75,d.b*.7+b.r*.5), halo=smoothstep(.80,1.,r); vec3 cy=uVein*gate*pulse;
   o+=cy*(1.-sand*.8)*(vein*1.9+halo*halo*.05);
+  float aus=uLuftK*smoothstep(uRim+190.,uRim+10.,vW.z); if(aus>0.){ vec3 e=fern(normalize(vec3(N.x,N.y*.5,-abs(N.z)-.35)),3.5); o+=c*e*e*aus*vL.x*(.9+.6*max(-N.z,0.))*4.; } // Licht aus der Weite, in ihrer Farbe
   c=o; ${TONE}
-  float fog=1.-exp(-pow(dist*uFog.x,uFog.y)); fog=max(fog,smoothstep(26.,-2.,vW.y)*smoothstep(90.,520.,dist)*.85); gl_FragColor.rgb=mix(gl_FragColor.rgb,air(cameraPosition,-V),fog);
+  float fog=1.-exp(-pow(dist*uFog.x,uFog.y)); if(aus>0.) fog=1.-(1.-fog)*(1.-uLuftK*smoothstep(12.,110.,dist)*(.42*smoothstep(uRim+120.,uRim-20.,vW.z+(a.g-.5)*70.)+.46*smoothstep(uRim-10.,uRim-420.,vW.z)+.30*smoothstep(uRim+40.,uRim-90.,vW.z)*smoothstep(10.,-46.,vW.y))); // zur Kante hin und dahinter löst sich der Fels in der Luft der Ferne auf
+  fog=max(fog,smoothstep(26.,-2.,vW.y)*smoothstep(90.,520.,dist)*.85); gl_FragColor.rgb=mix(gl_FragColor.rgb,air(cameraPosition,-V),fog);
 }`;
 const FALL_V = `attribute vec2 aFlow; attribute float aSide; varying vec2 vF; varying float vS; varying vec3 vW; void main(){ vF=aFlow; vS=aSide; vW=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`;
 // aFlow = (Meter quer, Sekunden im Fall): das Muster wird nach unten von selbst länger, wie bei echtem Wasser
@@ -85,7 +89,7 @@ const beam = (x, z, r0, r1, h, k) => { const g = new THREE.CylinderGeometry(r0, 
 export class Hoehle {
   constructor(ctx, data) {
     this.ctx = ctx; this.data = data; const P = this.plan = stage(data.seed); this.neu = P.form > 1; this.group = new THREE.Group(); this.low = ctx.quality === 'niedrig'; this.zones = {}; this.mix = 0; this.spikes = [];
-    const u = this.uniforms = { uNoise: ctx.sky.uniforms.uNoise, uTime: { value: 0 }, uDim: { value: 1 }, uDip: { value: V(...P.dip) }, uBend: { value: new THREE.Vector4(P.bow[0], P.bow[1], P.fly, P.x0) }, uRun: { value: new THREE.Vector2(...P.run) }, uTint: { value: V(...data.mood.tint) }, uVein: { value: V(...data.mood.vein) }, uAirSky: { value: V() }, uAirFar: { value: V() }, uAirAmp: { value: V() }, uLamp: { value: V(0, -99, 0) }, uLampOn: { value: 0 }, uHut: { value: new THREE.Vector4() }, uFire: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uVeil: { value: 1 }, uGap: { value: [0, 3, 6].map(i => V(...GAPS.slice(i, i + 3))) }, uGuide: { value: 1 }, uMark: { value: [...data.parts, data.dock].map(p => V(p.x, 1, p.z)).concat(V(46, 12, 143), V(39, 12, 153)) } }; this.px = { value: 800 };
+    const u = this.uniforms = { uNoise: ctx.sky.uniforms.uNoise, uTime: { value: 0 }, uDim: { value: 1 }, uDip: { value: V(...P.dip) }, uBend: { value: new THREE.Vector4(P.bow[0], P.bow[1], P.fly, P.x0) }, uRun: { value: new THREE.Vector2(...P.run) }, uTint: { value: V(...data.mood.tint) }, uVein: { value: V(...data.mood.vein) }, uAirSky: { value: V() }, uAirFar: { value: V() }, uAirAmp: { value: V() }, uLamp: { value: V(0, -99, 0) }, uLampOn: { value: 0 }, uHut: { value: new THREE.Vector4() }, uFire: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, uVeil: { value: 1 }, uLuft: { value: null }, uLuftK: { value: 0 }, uRim: { value: this.plan?.rim ?? RIM.z }, uGap: { value: [0, 3, 6].map(i => V(...GAPS.slice(i, i + 3))) }, uGuide: { value: 1 }, uMark: { value: [...data.parts, data.dock].map(p => V(p.x, 1, p.z)).concat(V(46, 12, 143), V(39, 12, 153)) } }; this.px = { value: 800 };
     // Luft hinter allem, und dieselbe Luft klein vorgerendert als Nebelfarbe für Boot, Figur und Wasser (haze.js)
     const dome = o => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({ uniforms: u, side: THREE.BackSide, depthWrite: false, vertexShader: AIRDOME_V, fragmentShader: `${AIR_GLSL} varying vec3 vD; void main(){ gl_FragColor=vec4(air(cameraPosition,normalize(vD)),1.); }`, ...o })); m.frustumCulled = false; return m; };
     const back = dome({ depthFunc: THREE.LessEqualDepth }); back.renderOrder = 900; this.group.add(back); this.air = new THREE.Scene(); this.air.add(dome({ depthTest: false })); this.tone();
@@ -97,7 +101,7 @@ export class Hoehle {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(cav.positions, 3)); g.setAttribute('normal', new THREE.BufferAttribute(cav.normals, 3)); g.setAttribute('aLit', new THREE.BufferAttribute(cav.light, 2)); g.setIndex(new THREE.BufferAttribute(cav.index, 1)); M({ vertexShader: ROCK_V, fragmentShader: ROCK_F }, g); if (shaft) this.glimmer(cav); else this.hollows(cav); yield; this.cones(shaft); yield;
     const F = shaft ? [strip(t => 1.6 + 2.6 * t, drop(SHAFT.sky[0] + 1, 318, SHAFT.sky[2] + 1, -1, (SHAFT.fall[0] - SHAFT.sky[0] - 2) / 8, (SHAFT.fall[1] - SHAFT.sky[2] - 5) / 8), [1, 0.25], 60, 8), strip(t => 3 + 5 * t, drop(SHAFT.sky[0], 318, SHAFT.sky[2] + 3, -1, (SHAFT.fall[0] - SHAFT.sky[0]) / 8, (SHAFT.fall[1] - SHAFT.sky[2] - 3) / 8), [1, 0.25], 70, 12), strip(t => 0.4 + 0.7 * t, drop(92, 63, 184, 1), [1, 0]), strip(t => 0.25 + 0.5 * t, drop(56, 102, 156, -1), [0.6, 0.8]), strip(t => 0.8 + 1.2 * t, drop(56, 215, 176, -1), [0.6, 0.8]), ...SIDES.map(s => this.side(s, cav))]
       : this.neu ? this.falls(cav) : [strip(t => 3 + 3 * t, drop(HALL.left.x - 22, 168, -72, HALL.left.top), [0, 1]), strip(t => 11 + 3 * t, drop(HALL.left.x + 3, HALL.left.top + 1, -78, -1, 3.4), [0, 1], 34, 14), strip(t => 3 + 1.5 * t, drop(HALL.left.x + 3, HALL.left.top + 1, -46, -1, 2.6), [0, 1]), strip(t => 8 + 3 * t, drop(HALL.right.x - 2, HALL.right.top + 1, -40, -1, -3.2), [0, -1], 38, 12), strip(t => 2 + 2 * t, drop(HALL.right.x + 18, 176, -40, HALL.right.top), [0, -1]), strip(t => 0.7 + 1.3 * t, drop(-30, 172, -66, -1), [1, 0]), strip(t => 0.8 + 1.6 * t, drop(60, 168, -150, -1), [1, 0]), strip(t => 5 + 3 * t, drop(-76, 180, -244, -1), [1, 0.1], 40, 10)];
-    if (!shaft) { F.push(...this.brink(), ...(this.neu ? this.plan.niches.map((q, i) => [i, 0.5 + q[2] * 0.09]).filter(([i]) => i % 3 < 2) : [[0, 1.6], [2, 2.2], [3, 0.9], [5, 0.6]]).map(([i, w]) => { const [x, y, , h] = this.niches[i], s = y - h; let z = this.back(x, y) + 2; while (z > -40 && cav.sample(x, s - 2.5, z) < 0) z -= 0.5; return strip(t => w * (0.7 + 0.6 * t), drop(x, s + 1.2, z + 0.5, -1, 0, -1.7), [1, 0], 34, 6); })); this.pano = new Kulisse(this.uniforms, this.ctx.renderer, this.bild, cav.blick); g0.add(this.pano.mesh); } M({ vertexShader: FALL_V, fragmentShader: FALL_F, transparent: true, depthWrite: false, side: THREE.DoubleSide }, mergeGeometries(F), 1); yield; this.mist(M, shaft); if (!shaft) this.curtains(M); this.life(M, shaft);
+    if (!shaft) { F.push(...this.brink(), ...(this.neu ? this.plan.niches.map((q, i) => [i, 0.5 + q[2] * 0.09]).filter(([i]) => i % 3 < 2) : [[0, 1.6], [2, 2.2], [3, 0.9], [5, 0.6]]).map(([i, w]) => { const [x, y, , h] = this.niches[i], s = y - h; let z = this.back(x, y) + 2; while (z > -40 && cav.sample(x, s - 2.5, z) < 0) z -= 0.5; return strip(t => w * (0.7 + 0.6 * t), drop(x, s + 1.2, z + 0.5, -1, 0, -1.7), [1, 0], 34, 6); })); this.pano = new Kulisse(this.uniforms, this.ctx.renderer, this.bild, cav.blick); g0.add(this.pano.mesh); this.uniforms.uLuft.value = this.pano.luft.texture; } M({ vertexShader: FALL_V, fragmentShader: FALL_F, transparent: true, depthWrite: false, side: THREE.DoubleSide }, mergeGeometries(F), 1); yield; this.mist(M, shaft); if (!shaft) this.curtains(M); this.life(M, shaft);
     const B = shaft ? [beam(SHAFT.sky[0], SHAFT.sky[2] - 4, 8, 22, 315, 0.55)] : [beam(...this.plan.light, 14, 26, 280, 0.8)];
     M({ vertexShader: SHAFT_V, fragmentShader: SHAFT_F, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }, mergeGeometries(B), 3); this.group.add(g0); this.zones[name] = g0; g0.visible = false;
   }
@@ -180,7 +184,24 @@ void main(){ vec3 d=vW-cameraPosition; float l=length(d); d/=l; float s=.0042/(1
   }
   update(dt, lamp, on, guide) {
     const u = this.uniforms, z = this.ctx.camera.position.z, x = this.ctx.camera.position.x; this.mix = x > 40 && z > 125 ? 0 : 1 - smooth(74, 126, z); this.tone(); const Z = this.zones; if (Z.schacht) Z.schacht.visible = z > 84; if (Z.kaverne) Z.kaverne.visible = z < (this.neu ? 116 : 96) || z < 138 && x < 40;
-    u.uTime.value += dt; this.pano?.update(dt, this.zones.kaverne?.visible); if (this.far) this.far.value.x = FOG.kaverne[0] * this.data.mood.fog * (0.72 + 0.55 * u.uVeil.value); u.uLamp.value.copy(lamp); u.uLampOn.value += (on - u.uLampOn.value) * Math.min(1, dt * 2.5); u.uGuide.value += (guide - u.uGuide.value) * Math.min(1, dt); this.px.value = this.ctx.renderer.domElement.height; this.light();
+    u.uTime.value += dt; if (this.pano) { this.pano.update(dt, this.zones.kaverne?.visible); u.uLuftK.value = 0.88 * this.mix; if (this.pano.known && !this.mid) this.middle(); } if (this.far) this.far.value.x = FOG.kaverne[0] * this.data.mood.fog * (0.72 + 0.55 * u.uVeil.value); u.uLamp.value.copy(lamp); u.uLampOn.value += (on - u.uLampOn.value) * Math.min(1, dt * 2.5); u.uGuide.value += (guide - u.uGuide.value) * Math.min(1, dt); this.px.value = this.ctx.renderer.domElement.height; this.light();
+  }
+  // Felsen im Abgrund, sobald bekannt ist, wo im Rundbild der helle Fluchtpunkt liegt: der Blick dorthin bleibt frei
+  middle() {
+    const g = this.uniforms.uGap.value, { geo, feet, lamps } = this.mid = mittelgrund({ r: rng(hashString(this.data.seed + '|mittelgrund')), seed: hashString(this.data.seed + '|mitte'), rim: this.uniforms.uRim.value, x0: RIM.x, floor: -RIM.drop, way: g[0].x, clear: [[g[0].x, 0.17], [g[1].x, 0.05], [g[2].x, 0.05]], low: this.low }), m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: ROCK_V, fragmentShader: ROCK_F, side: THREE.DoubleSide })); m.matrixAutoUpdate = false; m.frustumCulled = false; this.zones.kaverne.add(m); this.mid.mesh = m; this.spray(feet);
+    const P = [], A = [], I = []; for (const [x, y, z, k] of lamps) { const q = P.length / 3; for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(x, y, z); A.push(u, v, k); } I.push(q, q + 1, q + 2, q, q + 2, q + 3); } // Lichter der Stelen: kleiner Kern, weiter Schein
+    const l = new THREE.BufferGeometry(); l.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); l.setAttribute('aC', new THREE.Float32BufferAttribute(A, 3)); l.setIndex(I); const L = new THREE.Mesh(l, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, vertexShader: 'attribute vec3 aC; varying vec2 vU; varying float vI; uniform float uTime; void main(){ vU=aC.xy; vI=.86+.14*sin(uTime*1.7+position.x)*sin(uTime*2.9+position.z); vec4 p=viewMatrix*vec4(position,1.); p.xy+=aC.xy*6.5*aC.z; gl_Position=projectionMatrix*p; }', fragmentShader: 'varying vec2 vU; varying float vI; void main(){ float r=length(vU); gl_FragColor=vec4((vec3(1.,.66,.32)*.34*pow(max(1.-r,0.),2.5)+vec3(1.,.86,.62)*smoothstep(.10,.04,r))*vI,1.); }' })); L.matrixAutoUpdate = false; L.frustumCulled = false; L.renderOrder = 3; this.zones.kaverne.add(L);
+  }
+  // Gischtdunst: Bänke dicht hinter der Kante verwischen die Linie, an der unser Wasser endet, und kleine Schwaden liegen um die Füße der Felsen im tieferen See
+  spray(feet) {
+    const P = [], U = [], I = [], R = this.uniforms.uRim.value, bank = (cx, z, w, lo, hi, k, bow) => { const n = 14, s = P.length; for (let i = 0; i <= n; i++) { const u = i / n * 2 - 1; for (const v of [0, 1]) { const q = P.length / 3; P.push(cx + u * w, lo + v * (hi - lo), z + bow * u * u * w); U.push(u, v, k, s * 0.37 % 7 + w); if (i < n && !v) I.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); } } };
+    bank(RIM.x, R - 34, 190, -34, 34, 0.85, -0.10); bank(RIM.x, R - 9, 150, -16, 17, 0.95, -0.05); bank(RIM.x, R + 12, 120, -0.6, 7, 0.6, 0.04); for (const [x, z, r] of feet) bank(x, z + r * 1.1, r * 2.2, -RIM.drop - 2, -RIM.drop + 14 + r * 0.5, 0.8, 0);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('aU', new THREE.Float32BufferAttribute(U, 4)); g.setIndex(I);
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide, vertexShader: 'attribute vec4 aU; varying vec4 vU; varying vec3 vW; void main(){ vU=aU; vW=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }', fragmentShader: `${AIR_GLSL}
+uniform sampler2D uNoise; uniform float uTime; varying vec4 vU; varying vec3 vW;
+void main(){ vec3 d=vW-cameraPosition; float l=length(d); d/=l; float t=uTime*.006; vec2 p=vec2(vU.x*vU.w*.0085+vU.w,vW.y*.013); float n=texture2D(uNoise,p+vec2(t,-t*1.4)).r*.55+texture2D(uNoise,p*2.6+vec2(-t*1.3,-t*3.)).g*.30+texture2D(uNoise,p*6.+vec2(t*2.,-t*6.)).b*.15;
+  float v=vU.y, hill=1.-smoothstep(.30,.98,v+(n-.5)*1.5), a=hill*smoothstep(0.,.16,v)*smoothstep(1.,.62,abs(vU.x)+(n-.5)*.5)*(.55+.9*n)*vU.z*smoothstep(9.,40.,l); if(a<.004) discard;
+  gl_FragColor=vec4(air(cameraPosition,normalize(vec3(d.x,d.y*.5+.03,d.z)))*(1.+.28*(n-.4)),min(a,.95)); }` })); m.matrixAutoUpdate = false; m.frustumCulled = false; m.renderOrder = 2; this.zones.kaverne.add(m);
   }
   get ready() { return !!this.zones.schacht; }
   dispose() { this.bild?.dispose(); this.pano?.dispose(); const seen = new Set(); for (const root of [this.group, this.air]) root.traverse(o => { o.geometry?.dispose(); for (const m of [].concat(o.material || [])) if (!seen.has(m)) { seen.add(m); m.dispose(); } }); this.group.removeFromParent(); }

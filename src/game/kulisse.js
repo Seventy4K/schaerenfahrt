@@ -16,18 +16,10 @@ vec2 pano(vec3 d){ return vec2(inv(atan(d.x,-d.z)/1.92,.62,.38),inv(asin(clamp(d
 const blank = (W, H) => { const t = new THREE.DataTexture(null, W, H); t.source.dataReady = false; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; };
 const _p = new THREE.Vector2();
 
-export class Kulisse {
-  // bild = Rundbild (rundbild.js), das nach und nach feinere Stufen liefert. Ohne bild, oder wenn das Rechnen scheitert, das feste Bild
-  constructor(uniforms, renderer, bild, blick = 0) { // blick = Richtung der Öffnung (0 = nach -z, positiv = rechts), das Bild dreht sich mit
-    this.blick = blick; this.bild = bild; this.queue = []; this.now = null; this.next = null; this.part = null; this.seen = false; this.uniforms = { ...uniforms, uPano: { value: null }, uInfo: { value: null }, uPanoB: { value: null }, uInfoB: { value: null }, uMix: { value: 0 }, uBlick: { value: blick }, uDa: { value: 0 } };
-    if (!bild) this.fixed(); else bild.attach({
-      gaps: g => this.gaps(g), begin: (W, H) => { this.part = [blank(W, H), blank(1024, 384)]; for (const t of this.part) { renderer.initTexture(t); t.generateMipmaps = false; } this.rows = H; },
-      part: (y, n, c, i) => { const [a, b] = this.part, k = a.image.width / 1024; this.rows -= n; if (!this.rows) a.generateMipmaps = b.generateMipmaps = true; for (const [t, p, W, h, d] of [[a, y, a.image.width, n, c], [b, y / k, 1024, n / k, i]]) { const s = new THREE.DataTexture(d, W, h); s.needsUpdate = true; renderer.copyTextureToTexture(s, t, null, _p.set(0, p)); s.dispose(); } }, // Streifen für Streifen auf die Grafikkarte, damit kein Bild lange stockt
-      done: () => { this.queue.push(this.part); this.part = null; }, image: (...a) => { this.queue.push(a.slice(0, 2).map(i => { const t = new THREE.Texture(i); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; renderer.initTexture(t); i.close(); return t; })); },
-      fail: () => { this.part?.forEach(t => t.dispose()); this.part = null; if (!this.now && !this.queue.length) this.fixed(); } });
-    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }', fragmentShader: `
-uniform sampler2D uPano,uInfo,uPanoB,uInfoB,uNoise; uniform float uTime,uDim,uVeil,uDa,uMix,uBlick; uniform vec3 uTint; varying vec3 vD; ${MAP_GLSL}${GAP_GLSL}
-void main(){ vec3 wd=normalize(vD), d=vec3(wd.x*cos(uBlick)+wd.z*sin(uBlick),wd.y,wd.z*cos(uBlick)-wd.x*sin(uBlick)); vec2 uv=pano(d); if(abs(uv.x-.5)>.4995){ gl_FragColor=vec4(vec3(.05,.07,.08)*uDim,1.); return; }
+// Farbe des Rundbilds in Blickrichtung wd, samt Wolken, Fließen und Stimmung
+const BILD_GLSL = `
+uniform sampler2D uPano,uInfo,uPanoB,uInfoB,uNoise; uniform float uTime,uDim,uVeil,uDa,uMix,uBlick; uniform vec3 uTint; ${MAP_GLSL}${GAP_GLSL}
+vec3 bild(vec3 wd){ vec3 d=vec3(wd.x*cos(uBlick)+wd.z*sin(uBlick),wd.y,wd.z*cos(uBlick)-wd.x*sin(uBlick)); vec2 uv=pano(d); if(abs(uv.x-.5)>.4995)return vec3(.05,.07,.08)*uDim;
   vec3 c=mix(texture2D(uPano,uv).rgb,texture2D(uPanoB,uv).rgb,uMix); c*=1.-.45*smoothstep(.10,.35,min(c.g,c.b)-c.r); // Adern in der Ferne nur ahnen lassen
   vec3 info=mix(texture2D(uInfo,uv).rgb,texture2D(uInfoB,uv).rgb,uMix); vec2 q=info.rg; float far=q.r; // far 0..1 = 100 m bis 17 km, logarithmisch
   // Wasserfälle: das Bild liefert weiche Bahnen, hier fließen Strähnen langsam hinab, ferne langsamer. Zwei feste Tempi statt eines je Bildpunkt, sonst verzerrt sich das Muster mit der Zeit
@@ -41,14 +33,28 @@ void main(){ vec3 wd=normalize(vD), d=vec3(wd.x*cos(uBlick)+wd.z*sin(uBlick),wd.
   float th=mix(.66,.50,uVeil), hang=smoothstep(.62,.10,abs(e-.10)), k1=smoothstep(th,th+.26,n)*smoothstep(.38,.46,far)*hang*.72, k2=smoothstep(th-.05,th+.2,m)*smoothstep(.56,.66,far)*hang*.62;
   float lit=pow(max(dot(wd,normalize(vec3(sin(uGap[0].x+.04),.02,-cos(uGap[0].x+.04)))),0.),5.); vec3 fog=mix(vec3(.20,.28,.31),vec3(.60,.70,.72),lit); float clear=1.-.85*gap(wd,n); k1*=clear; k2*=clear; c=mix(c,fog*1.05,k2); c=mix(c,fog*.88,k1);
   c=mix(fog*(.62+.5*n),c,uDa); // noch kein Bild: nur heller Dunst, aus dem es dann auftaucht
-  c=mix(c,c*c*(3.-2.*c),.45); c*=mix(uTint,vec3(dot(uTint,vec3(.333))),.55*smoothstep(.35,.85,c.g)); /* helle Stellen bleiben fast weiß, sonst wirkt es eingefärbt */ gl_FragColor=vec4(c*uDim,1.); }` })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 901; this.mesh.matrixAutoUpdate = false;
+  c=mix(c,c*c*(3.-2.*c),.45); c*=mix(uTint,vec3(dot(uTint,vec3(.333))),.55*smoothstep(.35,.85,c.g)); /* helle Stellen bleiben fast weiß, sonst wirkt es eingefärbt */ return c*uDim; }`;
+
+export class Kulisse {
+  // bild = Rundbild (rundbild.js), das nach und nach feinere Stufen liefert. Ohne bild, oder wenn das Rechnen scheitert, das feste Bild
+  constructor(uniforms, renderer, bild, blick = 0) { // blick = Richtung der Öffnung (0 = nach -z, positiv = rechts), das Bild dreht sich mit
+    this.blick = blick; this.bild = bild; this.queue = []; this.now = null; this.next = null; this.part = null; this.seen = false; this.uniforms = { ...uniforms, uPano: { value: null }, uInfo: { value: null }, uPanoB: { value: null }, uInfoB: { value: null }, uMix: { value: 0 }, uBlick: { value: blick }, uDa: { value: 0 } };
+    if (!bild) this.fixed(); else bild.attach({
+      gaps: g => this.gaps(g), begin: (W, H) => { this.part = [blank(W, H), blank(1024, 384)]; for (const t of this.part) { renderer.initTexture(t); t.generateMipmaps = false; } this.rows = H; },
+      part: (y, n, c, i) => { const [a, b] = this.part, k = a.image.width / 1024; this.rows -= n; if (!this.rows) a.generateMipmaps = b.generateMipmaps = true; for (const [t, p, W, h, d] of [[a, y, a.image.width, n, c], [b, y / k, 1024, n / k, i]]) { const s = new THREE.DataTexture(d, W, h); s.needsUpdate = true; renderer.copyTextureToTexture(s, t, null, _p.set(0, p)); s.dispose(); } }, // Streifen für Streifen auf die Grafikkarte, damit kein Bild lange stockt
+      done: () => { this.queue.push(this.part); this.part = null; }, image: (...a) => { this.queue.push(a.slice(0, 2).map(i => { const t = new THREE.Texture(i); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; renderer.initTexture(t); i.close(); return t; })); },
+      fail: () => { this.part?.forEach(t => t.dispose()); this.part = null; if (!this.now && !this.queue.length) this.fixed(); } });
+    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20), new THREE.ShaderMaterial({ uniforms: this.uniforms, side: THREE.BackSide, depthWrite: false, vertexShader: 'varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }', fragmentShader: BILD_GLSL + 'varying vec3 vD; void main(){ gl_FragColor=vec4(bild(normalize(vD)),1.); }' })); this.mesh.frustumCulled = false; this.mesh.renderOrder = 901; this.mesh.matrixAutoUpdate = false;
+    // Dasselbe Bild klein und weich als Luftfarbe (AIR_GLSL in hoehle.js): So nehmen Dunst, Fels, Wasser und Fälle vorn die Farben an, die hinten in derselben Richtung stehen
+    this.R = renderer; this.luft = new THREE.WebGLRenderTarget(128, 64, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.luft.texture.wrapS = THREE.RepeatWrapping; this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: this.uniforms, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 vU; void main(){ vU=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: BILD_GLSL + 'varying vec2 vU; void main(){ float a=clamp((vU.x-.5)*6.28318-uBlick,-1.88,1.88)+uBlick, e=(vU.y-.5)*3.14159; gl_FragColor=vec4(bild(vec3(sin(a)*cos(e),sin(e),-cos(a)*cos(e))),1.); }' })); this.quad.frustumCulled = false; this.wait = 0; this.cam = new THREE.Camera();
   }
   fixed() { const t = [tex(farbe), tex(daten)]; Promise.all(t.map(t => t.userData.p)).then(a => { if (this.gone || !a[0]) return t.forEach(t => t.dispose()); this.gaps(GAPS); this.queue.push(t); }); }
-  gaps(g) { this.uniforms.uGap.value.forEach((v, i) => { v.fromArray(g, i * 3); v.x += this.blick; }); }
+  gaps(g) { this.known = true; this.uniforms.uGap.value.forEach((v, i) => { v.fromArray(g, i * 3); v.x += this.blick; }); }
   update(dt, visible) { // Neue Stufen weich einblenden; sieht gerade keiner hin, sofort
     const u = this.uniforms, step = visible ? dt : 9; if (!this.now && this.queue.length) { this.now = this.queue.pop(); this.drop(); [u.uPano.value, u.uInfo.value] = [u.uPanoB.value, u.uInfoB.value] = this.now; }
     if (this.now) u.uDa.value = Math.min(1, u.uDa.value + step / 5); if (this.now && !this.next && this.queue.length) { this.next = this.queue.pop(); this.drop(); [u.uPanoB.value, u.uInfoB.value] = this.next; u.uMix.value = 0; }
-    if (this.next && (u.uMix.value = Math.min(1, u.uMix.value + step / 2.5)) === 1) { this.now.forEach(t => t.dispose()); this.now = this.next; this.next = null; [u.uPano.value, u.uInfo.value] = this.now; u.uMix.value = 0; } }
+    if (this.next && (u.uMix.value = Math.min(1, u.uMix.value + step / 2.5)) === 1) { this.now.forEach(t => t.dispose()); this.now = this.next; this.next = null; [u.uPano.value, u.uInfo.value] = this.now; u.uMix.value = 0; }
+    if (visible && (this.wait -= dt) <= 0) { this.wait = 0.25; const R = this.R, old = R.getRenderTarget(); R.setRenderTarget(this.luft); R.render(this.quad, this.cam); R.setRenderTarget(old); } }
   drop() { this.queue.flat().forEach(t => t.dispose()); this.queue = []; }
-  dispose() { this.gone = true; this.bild?.dispose(); this.drop(); for (const l of [this.now, this.next, this.part]) l?.forEach(t => t.dispose()); }
+  dispose() { this.gone = true; this.luft.dispose(); this.quad.geometry.dispose(); this.quad.material.dispose(); this.bild?.dispose(); this.drop(); for (const l of [this.now, this.next, this.part]) l?.forEach(t => t.dispose()); }
 }

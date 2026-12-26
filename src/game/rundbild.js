@@ -1,7 +1,7 @@
 // Rechnet das Rundbild einer Höhle aus ihrem Seed, auf dem Gerät und nebenher: tools/kulisse/kulisse.c als WebAssembly in Hintergrund-Fäden.
 // Beginnt mit dem Schacht, erst grob, dann feiner. Das fertige Bild bleibt auf dem Gerät gespeichert, beim nächsten Besuch ist es sofort da.
 import bytes from '../data/rundbild.wasm';
-const BILD = 2, KEEP = 12; // Fassung der Regeln; so viele Bilder bleiben gespeichert
+const BILD = 3, KEEP = 12; // Fassung der Regeln; so viele Bilder bleiben gespeichert
 const DW = 1024, DH = 384;
 
 const WORK = `let x,W,H,B,C,D,m; onmessage=async e=>{ const d=e.data; try {

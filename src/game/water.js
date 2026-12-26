@@ -137,6 +137,9 @@ void main(){
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
+  #ifdef USE_FOG
+  float aus=smoothstep(uCut+120.,uCut+8.,vW.z+(fb-.5)*60.)*smoothstep(9.,60.,dist); if(aus>0.) gl_FragColor=mix(gl_FragColor,vec4(texture2D(uFogSky,gl_FragCoord.xy*uFogPx).rgb,1.),aus*.92); // zum Absturz hin löst sich der See im Dunst der Ferne auf, statt an einer Linie zu enden
+  #endif
 }`;
 
 export class Water {
